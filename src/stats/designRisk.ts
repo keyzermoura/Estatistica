@@ -1,0 +1,745 @@
+/**
+ * Diagnóstico de Espaço Amostral, Graus de Liberdade (ν / GL) e Risco de Delineamento.
+ *
+ * Calcula, antes da execução em bancada, a decomposição de graus de liberdade
+ * por fonte de variação, o impacto no fator de abrangência k (t de Student),
+ * a largura do intervalo de confiança para σ (via χ²), o erro relativo de s,
+ * os riscos α/β e recomendações acionáveis adaptadas a cada família de método.
+ *
+ * Referências:
+ * - JCGM 100:2008 (GUM) §G.4 (Welch–Satterthwaite) e JCGM 101:2008 (Monte Carlo)
+ * - AIAG MSA 4th Ed. (2010) — Gage R&R cruzado e concordância de atributo
+ * - Montgomery (2020) — Design and Analysis of Experiments (ANOVA aninhada e fatorial)
+ * - ISO 5725-2:2019 — Precisão de métodos de medição
+ * - Eurachem/CITAC Guide (2012) & ABNT NBR ISO/IEC 17025:2017
+ */
+
+import type { DesignInput } from '../lib/types';
+import { chi2Inv, fInv, normalInv, tInv } from './distributions';
+import { powerTTest } from './sampleSize';
+
+export type DofRiskLevel = 'critical' | 'warning' | 'adequate' | 'robust';
+
+export interface VarianceComponentDof {
+  id: string;
+  label: string;
+  formula: string;
+  dof: number;
+  risk: DofRiskLevel;
+  kFactor: number | null;
+  uncertaintyInflationPct: number | null;
+  relativeSdErrorPct: number | null;
+  sigmaLowerMult: number | null;
+  sigmaUpperMult: number | null;
+  helpTopic: string;
+  note: string;
+}
+
+export interface DesignRiskRecommendation {
+  id: string;
+  kind: 'optimize' | 'mitigate' | 'warning';
+  title: string;
+  description: string;
+  helpTopic?: string;
+}
+
+export interface AttributePrecisionRisk {
+  samples: number;
+  raters: number;
+  replicates: number;
+  borderlineSamples: number;
+  expectedAccuracy: number;
+  ciLower: number;
+  ciUpper: number;
+  ciHalfWidthPct: number;
+  risk: DofRiskLevel;
+}
+
+export interface DesignRiskAssessment {
+  designType: DesignInput['designType'];
+  profileId: string;
+  overallRisk: DofRiskLevel;
+  headline: string;
+  bottleneckLabel: string;
+  bottleneckDof: number | null;
+  effectiveDof: number | null;
+  expectedK: number | null;
+  uncertaintyInflationPct: number | null;
+  expectedRelativeSdErrorPct: number | null;
+  sigmaCiMult: [number, number] | null;
+  producerRiskAlpha: number;
+  consumerRiskBeta: number | null;
+  achievedPower: number | null;
+  components: VarianceComponentDof[];
+  attributeRisk: AttributePrecisionRisk | null;
+  recommendations: DesignRiskRecommendation[];
+}
+
+export function classifyDofRisk(dof: number): DofRiskLevel {
+  if (!Number.isFinite(dof) || dof <= 3) return 'critical';
+  if (dof < 10) return 'warning';
+  if (dof < 15) return 'adequate';
+  return 'robust';
+}
+
+export function worstRisk(levels: DofRiskLevel[]): DofRiskLevel {
+  const order: Record<DofRiskLevel, number> = {
+    critical: 0,
+    warning: 1,
+    adequate: 2,
+    robust: 3,
+  };
+  let worst: DofRiskLevel = 'robust';
+  for (const level of levels) {
+    if (order[level] < order[worst]) worst = level;
+  }
+  return worst;
+}
+
+/**
+ * Calcula métricas de estabilidade estatística para um dado número de graus de liberdade ν.
+ */
+export function computeDofMetrics(dof: number, confidence = 0.95): {
+  risk: DofRiskLevel;
+  kFactor: number | null;
+  uncertaintyInflationPct: number | null;
+  relativeSdErrorPct: number | null;
+  sigmaLowerMult: number | null;
+  sigmaUpperMult: number | null;
+} {
+  if (!Number.isFinite(dof) || dof < 1) {
+    return {
+      risk: 'critical',
+      kFactor: null,
+      uncertaintyInflationPct: null,
+      relativeSdErrorPct: null,
+      sigmaLowerMult: null,
+      sigmaUpperMult: null,
+    };
+  }
+  const alpha = Math.max(1e-6, Math.min(0.5, 1 - confidence));
+  const zCrit = normalInv(1 - alpha / 2);
+  const kFactor = tInv(1 - alpha / 2, dof);
+  const uncertaintyInflationPct = zCrit > 0 ? ((kFactor / zCrit) - 1) * 100 : null;
+  const relativeSdErrorPct = (1 / Math.sqrt(2 * dof)) * 100;
+
+  const chiUpper = chi2Inv(1 - alpha / 2, dof);
+  const chiLower = chi2Inv(alpha / 2, dof);
+  const sigmaLowerMult = chiUpper > 0 ? Math.sqrt(dof / chiUpper) : null;
+  const sigmaUpperMult = chiLower > 0 ? Math.sqrt(dof / chiLower) : null;
+
+  return {
+    risk: classifyDofRisk(dof),
+    kFactor,
+    uncertaintyInflationPct,
+    relativeSdErrorPct,
+    sigmaLowerMult,
+    sigmaUpperMult,
+  };
+}
+
+function makeComponent(
+  id: string,
+  label: string,
+  formula: string,
+  dof: number,
+  confidence: number,
+  helpTopic: string,
+  note: string,
+): VarianceComponentDof {
+  const metrics = computeDofMetrics(dof, confidence);
+  return {
+    id,
+    label,
+    formula,
+    dof: Number.isFinite(dof) ? Math.max(0, dof) : 0,
+    ...metrics,
+    helpTopic,
+    note,
+  };
+}
+
+/** Intervalo exato de Clopper–Pearson para proporção k/n. */
+function clopperPearson(successes: number, n: number, confidence = 0.95): [number, number] {
+  if (n <= 0) return [0, 1];
+  const alpha = 1 - confidence;
+  const lower =
+    successes <= 0
+      ? 0
+      : 1 / (1 + ((n - successes + 1) / successes) * fInv(1 - alpha / 2, 2 * (n - successes + 1), 2 * successes));
+  const upper =
+    successes >= n
+      ? 1
+      : 1 / (1 + ((n - successes) / ((successes + 1) * fInv(1 - alpha / 2, 2 * (successes + 1), 2 * (n - successes)))));
+  return [Math.max(0, Math.min(1, lower)), Math.max(0, Math.min(1, upper))];
+}
+
+/**
+ * Avalia o risco de graus de liberdade e espaço amostral para qualquer delineamento do sistema.
+ */
+export function evaluateDesignRisk(
+  input: DesignInput,
+  profileId = 'analytical',
+): DesignRiskAssessment {
+  const confidence = input.confidence > 0 && input.confidence < 1 ? input.confidence : 0.95;
+  const alpha = input.alpha > 0 && input.alpha < 1 ? input.alpha : 1 - confidence;
+  const reps = Math.max(1, Math.round(input.nReplicates));
+  const analysts = Math.max(1, Math.round(input.nAnalysts));
+  const days = Math.max(1, Math.round(input.nDays));
+  const labs = Math.max(1, Math.round(input.nLabs));
+  const samples = Math.max(1, Math.round(input.nSamples));
+  const levelsCount = Math.max(1, input.levels.length || input.nLevels || 1);
+  const ratio = Math.max(0.05, Number.isFinite(input.varianceRatio) ? input.varianceRatio : 0.5);
+  const labRatio = Math.max(0.05, Number.isFinite(input.betweenLabRatio) ? input.betweenLabRatio : 0.5);
+
+  const components: VarianceComponentDof[] = [];
+  const recommendations: DesignRiskRecommendation[] = [];
+  let effectiveDof: number | null = null;
+  let attributeRisk: AttributePrecisionRisk | null = null;
+  let nPerGroupForPower = reps;
+
+  if (input.designType === 'nested_destructive') {
+    const a = Math.max(2, analysts);
+    const b = Math.max(1, samples);
+    const n = Math.max(2, reps);
+    const dofE = a * b * (n - 1);
+    const dofBA = a * (b - 1);
+    const dofA = a - 1;
+    nPerGroupForPower = b * n;
+
+    components.push(
+      makeComponent(
+        'repeatability',
+        'Repetibilidade / Corpos de prova (Erro interno)',
+        `a·b·(n − 1) = ${a}·${b}·(${n} − 1)`,
+        dofE,
+        confidence,
+        'nested_destructive',
+        'Em ensaios destrutivos, inclui a variação intrínseca entre corpos de prova do mesmo lote.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'samples_in_operator',
+        'Entre amostras dentro de operador — B(A)',
+        `a·(b − 1) = ${a}·(${b} − 1)`,
+        dofBA,
+        confidence,
+        'homogeneity_lot',
+        dofBA === 0
+          ? 'Com b = 1 amostra/operador, a heterogeneidade entre amostras não é separável.'
+          : 'Captura heterogeneidade entre amostras/sublotes retirados para cada operador.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'operators',
+        'Entre operadores (Reprodutibilidade — A)',
+        `a − 1 = ${a} − 1`,
+        dofA,
+        confidence,
+        'fixed_vs_random',
+        'Poucos operadores restringem fortemente o GL da reprodutibilidade se tratados como fator aleatório.',
+      ),
+    );
+
+    // Satterthwaite esperado para σ²_GRR = σ²_e + σ²_A (assumindo σ_sample ≈ 0,5·σ_e e σ_op ≈ ratio·σ_e)
+    const sigmaE2 = 1;
+    const sigmaSample2 = 0.25;
+    const sigmaOp2 = ratio * ratio;
+    const msE = sigmaE2;
+    const msBA = sigmaE2 + n * sigmaSample2;
+    const msA = sigmaE2 + n * sigmaSample2 + b * n * sigmaOp2;
+    const sigmaGrr2 = sigmaE2 + sigmaOp2;
+
+    if (dofBA > 0 && dofA > 0 && dofE > 0) {
+      const termE = (msE * msE) / dofE;
+      const termBA = ((msBA / (b * n)) ** 2) / dofBA;
+      const termA = ((msA / (b * n)) ** 2) / dofA;
+      effectiveDof = (sigmaGrr2 * sigmaGrr2) / (termE + termBA + termA);
+    } else if (dofA > 0 && dofE > 0) {
+      // Colapsa para modelo aninhado 2 níveis (operador -> corpos de prova)
+      const msA2 = sigmaE2 + n * sigmaOp2;
+      const termE = (((1 - 1 / n) * msE) ** 2) / dofE;
+      const termA = ((msA2 / n) ** 2) / dofA;
+      effectiveDof = (sigmaGrr2 * sigmaGrr2) / (termE + termA);
+    } else {
+      effectiveDof = dofE;
+    }
+
+    components.push(
+      makeComponent(
+        'effective_grr',
+        'ν efetivo esperado de σ_GRR (Welch–Satterthwaite)',
+        `Satterthwaite (σ_op/σ_e = ${ratio.toFixed(2)})`,
+        effectiveDof,
+        confidence,
+        'welch_satterthwaite',
+        'Controla diretamente o fator k de abrangência e a largura do IC do Gage R&R destrutivo.',
+      ),
+    );
+
+    // Recomendações específicas para ensaio destrutivo
+    if (dofBA < 6) {
+      const nextB = Math.max(b + 2, 4);
+      const nextDofBA = a * (nextB - 1);
+      recommendations.push({
+        id: 'destr-samples',
+        kind: 'optimize',
+        title: `Aumente amostras por operador (b = ${b} → ${nextB})`,
+        description: `Elevar b de ${b} para ${nextB} sobe ν_B(A) de ${dofBA} para ${nextDofBA} e melhora a estabilidade do termo intermediário da ANOVA aninhada sem exigir novos operadores.`,
+        helpTopic: 'nested_destructive',
+      });
+    }
+    if (dofE < 12) {
+      const nextN = Math.max(n + 1, 3);
+      recommendations.push({
+        id: 'destr-reps',
+        kind: 'optimize',
+        title: `Eleve corpos de prova por amostra (n = ${n} → ${nextN})`,
+        description: `Com n = ${nextN}, ν_repetibilidade sobe de ${dofE} para ${a * b * (nextN - 1)}, reduzindo o erro relativo de s_r para ${(100 / Math.sqrt(2 * a * b * (nextN - 1))).toFixed(1)}%.`,
+        helpTopic: 'chi2_sigma_ci',
+      });
+    }
+    if (dofA <= 2) {
+      recommendations.push({
+        id: 'destr-fixed-op',
+        kind: 'mitigate',
+        title: `Apenas ${a} operadores disponíveis (ν_A = ${dofA})? Avalie Fator Fixo`,
+        description: `Quando o laboratório possui apenas ${a} técnicos qualificados, a componente aleatória entre operadores tem IC muito largo. Documente operador como fator fixo (comparação de viés entre operadores) ou incorpore variabilidade histórica de lote como Tipo B.`,
+        helpTopic: 'fixed_vs_random',
+      });
+    }
+    recommendations.push({
+      id: 'destr-homog',
+      kind: 'mitigate',
+      title: 'Confirme homogeneidade prévia do lote e considere Monte Carlo',
+      description: 'Em ensaios destrutivos caros onde não é possível ampliar N, verifique homogeneidade do lote (evitando confundir variação da peça com erro do método) e valide a incerteza final via Monte Carlo (JCGM 101).',
+      helpTopic: 'monte_carlo_jcgm101',
+    });
+  } else if (input.designType === 'gage_rr') {
+    const p = Math.max(2, samples);
+    const a = Math.max(2, analysts);
+    const n = Math.max(2, reps);
+    const dofE = p * a * (n - 1);
+    const dofPA = (p - 1) * (a - 1);
+    const dofP = p - 1;
+    const dofA = a - 1;
+    nPerGroupForPower = p * n;
+
+    components.push(
+      makeComponent(
+        'repeatability',
+        'Repetibilidade do equipamento — EV',
+        `p·a·(n − 1) = ${p}·${a}·(${n} − 1)`,
+        dofE,
+        confidence,
+        'gage_rr_crossed',
+        'Geralmente é o componente com mais GL no Gage R&R cruzado.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'parts',
+        'Variação Peça-a-Peça — PV',
+        `p − 1 = ${p} − 1`,
+        dofP,
+        confidence,
+        'gage_rr_crossed',
+        'Controla a estabilidade de %GRR (variação total) e do número de categorias distintas (ndc). AIAG recomenda p ≥ 10 (ν_P ≥ 9).',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'interaction',
+        'Interação Peça × Operador — PA',
+        `(p − 1)·(a − 1) = ${p - 1}·${a - 1}`,
+        dofPA,
+        confidence,
+        'gage_rr_crossed',
+        'Usada como denominador do teste F de Operador e Peça quando a interação é significativa.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'operators',
+        'Entre Operadores — AV (Reprodutibilidade)',
+        `a − 1 = ${a} − 1`,
+        dofA,
+        confidence,
+        'fixed_vs_random',
+        'Gargalo clássico do Gage R&R: mesmo com 90 leituras (10×3×3), ν_A = 2!',
+      ),
+    );
+
+    // Welch-Satterthwaite esperado para σ²_GRR = σ²_e + σ²_PA + σ²_A
+    const sigmaE2 = 1;
+    const sigmaPA2 = 0.1;
+    const sigmaA2 = ratio * ratio;
+    const msE = sigmaE2;
+    const msPA = sigmaE2 + n * sigmaPA2;
+    const msA = sigmaE2 + n * sigmaPA2 + p * n * sigmaA2;
+    const sigmaGrr2 = sigmaE2 + sigmaPA2 + sigmaA2;
+    const cE = 1 - 1 / n;
+    const cPA = 1 / n - 1 / (p * n);
+    const cA = 1 / (p * n);
+    const denom =
+      ((cE * msE) ** 2) / Math.max(1, dofE) +
+      ((cPA * msPA) ** 2) / Math.max(1, dofPA) +
+      ((cA * msA) ** 2) / Math.max(1, dofA);
+    effectiveDof = denom > 0 ? (sigmaGrr2 * sigmaGrr2) / denom : dofE;
+
+    components.push(
+      makeComponent(
+        'effective_grr',
+        'ν efetivo esperado de σ_GRR (Welch–Satterthwaite)',
+        `Satterthwaite (σ_AV/σ_EV = ${ratio.toFixed(2)})`,
+        effectiveDof,
+        confidence,
+        'welch_satterthwaite',
+        'Se a variação entre operadores (AV) for grande frente à repetibilidade (EV), ν_eff cai em direção a ν_A.',
+      ),
+    );
+
+    if (p < 10) {
+      recommendations.push({
+        id: 'grr-parts',
+        kind: 'optimize',
+        title: `Amplie o número de peças (p = ${p} → 10)`,
+        description: `Com ${p} peças (ν_P = ${dofP}), o erro relativo na variação do processo é de ${(100 / Math.sqrt(2 * dofP)).toFixed(1)}%, podendo distorcer %GRR e ndc. Subir para 10 peças reduz esse erro para 23,6% (padrão AIAG MSA).`,
+        helpTopic: 'gage_rr_crossed',
+      });
+    }
+    if (a <= 3) {
+      recommendations.push({
+        id: 'grr-operators',
+        kind: 'mitigate',
+        title: `Gargalo inerente em Operadores (a = ${a} → ν_A = ${dofA})`,
+        description: `Mesmo no desenho clássico AIAG (10×3×3 = 90 medições), ν_A = 2. Se %AV dominar %GRR, a incerteza expandida sofrerá alta penalidade de k. Se todos os técnicos do setor participam do estudo, interprete Operador como fator fixo ou avalie o critério %GRR sobre Tolerância (usando σ_tol).`,
+        helpTopic: 'fixed_vs_random',
+      });
+    }
+    if (n < 3 && p * a < 20) {
+      recommendations.push({
+        id: 'grr-reps',
+        kind: 'optimize',
+        title: `Aumente réplicas por peça×operador (n = ${n} → 3)`,
+        description: `Como o ensaio dimensional é não destrutivo, adicionar a 3ª réplica dobra ν_repetibilidade de ${dofE} para ${p * a * 2} com baixo custo marginal.`,
+        helpTopic: 'degrees_of_freedom',
+      });
+    }
+  } else if (input.designType === 'iso5725') {
+    const p = Math.max(2, labs);
+    const n = Math.max(2, reps);
+    const dofR = p * (n - 1);
+    const dofL = p - 1;
+    const dofBigR =
+      ((1 + labRatio * labRatio) ** 2) /
+      (1 / Math.max(1, dofR) + (labRatio ** 4) / Math.max(1, dofL));
+    effectiveDof = dofBigR;
+    nPerGroupForPower = n;
+
+    components.push(
+      makeComponent(
+        'repeatability',
+        'Repetibilidade intralaboratorial (s_r)',
+        `p·(n − 1) = ${p}·(${n} − 1)`,
+        dofR,
+        confidence,
+        'degrees_of_freedom',
+        'Combina as variâncias internas dos p laboratórios participantes (por nível).',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'between_labs',
+        'Entre laboratórios (s_L)',
+        `p − 1 = ${p} − 1`,
+        dofL,
+        confidence,
+        'degrees_of_freedom',
+        'ISO 5725-2 recomenda p ≥ 8 laboratórios (ν_L ≥ 7) para reprodutibilidade confiável.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'reproducibility',
+        'ν efetivo de Reprodutibilidade (s_R)',
+        `Satterthwaite (s_L/s_r = ${labRatio.toFixed(2)})`,
+        dofBigR,
+        confidence,
+        'welch_satterthwaite',
+        'Define a estabilidade do limite de reprodutibilidade R = 2,8·s_R.',
+      ),
+    );
+
+    if (p < 8) {
+      recommendations.push({
+        id: 'iso-labs',
+        kind: 'optimize',
+        title: `Aumente o número de laboratórios participantes (p = ${p} → 8)`,
+        description: `Com ${p} laboratórios, ν_L = ${dofL} gera erro relativo de ${(100 / Math.sqrt(2 * dofL)).toFixed(1)}% em s_L. A ISO 5725-2 preconiza p ≥ 8 para estimar s_R com precisão adequada.`,
+        helpTopic: 'degrees_of_freedom',
+      });
+    }
+  } else if (input.designType === 'attribute_agreement') {
+    const raters = Math.max(2, analysts);
+    const items = Math.max(2, samples);
+    const r = Math.max(2, reps);
+    const borderline = Math.min(items, Math.max(0, Math.round(input.nBorderlineSamples ?? 0)));
+    const expectedAcc = 0.9;
+    const expectedSuccesses = Math.round(items * expectedAcc);
+    const [ciLower, ciUpper] = clopperPearson(expectedSuccesses, items, confidence);
+    const ciHalfWidthPct = ((ciUpper - ciLower) / 2) * 100;
+
+    let risk: DofRiskLevel = 'robust';
+    if (items < 15 || ciHalfWidthPct > 15) risk = 'critical';
+    else if (items < 30 || ciHalfWidthPct > 10) risk = 'warning';
+    else if (items < 50) risk = 'adequate';
+
+    attributeRisk = {
+      samples: items,
+      raters,
+      replicates: r,
+      borderlineSamples: borderline,
+      expectedAccuracy: expectedAcc,
+      ciLower,
+      ciUpper,
+      ciHalfWidthPct,
+      risk,
+    };
+
+    if (items < 30) {
+      recommendations.push({
+        id: 'attr-items',
+        kind: 'optimize',
+        title: `Aumente o número de itens avaliados (N = ${items} → 30 ou 50)`,
+        description: `Para uma taxa de acerto esperada de 90%, com ${items} itens o IC 95% exato vai de ${(ciLower * 100).toFixed(1)}% a ${(ciUpper * 100).toFixed(1)}% (±${ciHalfWidthPct.toFixed(1)} p.p.). AIAG MSA recomenda 30 a 50 itens.`,
+        helpTopic: 'attribute_kappa_ci',
+      });
+    }
+    if (borderline < Math.max(4, Math.round(items * 0.2))) {
+      recommendations.push({
+        id: 'attr-borderline',
+        kind: 'mitigate',
+        title: 'Inclua ao menos 20% a 30% de amostras limítrofes (borderline)',
+        description: 'Sem itens próximos à fronteira de decisão, o índice Kappa pode parecer artificialmente alto (próximo de 1,0) mesmo que o critério visual/qualitativo seja ambíguo.',
+        helpTopic: 'attribute_kappa_ci',
+      });
+    }
+  } else {
+    // crossed, crd, rbd, factorial
+    const a = Math.max(1, analysts);
+    const d = Math.max(1, days);
+    const r = Math.max(2, reps);
+    const eq = Math.max(1, Math.round(input.nEquipments));
+    const groupsPerLevel =
+      input.designType === 'crossed'
+        ? a * d * eq
+        : input.designType === 'rbd'
+          ? d
+          : input.designType === 'factorial'
+            ? 1 << Math.max(1, input.factors.length || 2)
+            : 1;
+
+    const dofRepSingleLevel = groupsPerLevel * (r - 1);
+    const dofRepPooled = levelsCount * dofRepSingleLevel;
+    const dofBetweenGroups = Math.max(0, groupsPerLevel - 1);
+    const dofDays = Math.max(0, d - 1);
+    nPerGroupForPower = Math.max(2, r * Math.max(1, d));
+
+    components.push(
+      makeComponent(
+        'repeatability_level',
+        'Repetibilidade por nível isolado',
+        `${groupsPerLevel} grupo(s) × (${r} − 1)`,
+        dofRepSingleLevel,
+        confidence,
+        'degrees_of_freedom',
+        'GL disponível ao avaliar a precisão de um único nível de concentração/faixa.',
+      ),
+    );
+    if (levelsCount > 1) {
+      components.push(
+        makeComponent(
+          'repeatability_pooled',
+          `Repetibilidade agrupada — Pooled (${levelsCount} níveis)`,
+          `${levelsCount} níveis × ${dofRepSingleLevel}`,
+          dofRepPooled,
+          confidence,
+          'variance_pooling',
+          'Válida quando os níveis possuem variância homogênea (Cochran/Levene não significativo).',
+        ),
+      );
+    }
+    if (input.designType === 'crossed' || input.designType === 'rbd') {
+      components.push(
+        makeComponent(
+          'between_days',
+          'Entre dias / corridas independentes',
+          `d − 1 = ${d} − 1`,
+          dofDays,
+          confidence,
+          'degrees_of_freedom',
+          'Componente mais crítico em precisão intermediária: poucos dias elevam fortemente k.',
+        ),
+      );
+      if (input.designType === 'crossed' && a > 1) {
+        components.push(
+          makeComponent(
+            'between_analysts',
+            'Entre analistas',
+            `a − 1 = ${a} − 1`,
+            a - 1,
+            confidence,
+            'fixed_vs_random',
+            'Se o laboratório possui apenas 2 analistas, considere efeito fixo ou combine com múltiplos dias.',
+          ),
+        );
+      }
+      // Welch-Satterthwaite aproximado para precisão intermediária (s²_PI = s²_r + s²_entre)
+      const dofBetweenEff = Math.max(1, dofBetweenGroups);
+      const s2r = 1;
+      const s2b = ratio * ratio;
+      const msE = s2r;
+      const msB = s2r + r * s2b;
+      const s2pi = s2r + s2b;
+      const denom =
+        (((1 - 1 / r) * msE) ** 2) / Math.max(1, dofRepSingleLevel) +
+        ((msB / r) ** 2) / dofBetweenEff;
+      effectiveDof = denom > 0 ? (s2pi * s2pi) / denom : dofRepSingleLevel;
+
+      components.push(
+        makeComponent(
+          'effective_pi',
+          'ν efetivo esperado de Precisão Intermediária (s_PI)',
+          `Satterthwaite (σ_entre/σ_r = ${ratio.toFixed(2)})`,
+          effectiveDof,
+          confidence,
+          'welch_satterthwaite',
+          'Determina o fator k para incerteza top-down e intervalos de tolerância (perfil de exatidão).',
+        ),
+      );
+    } else {
+      effectiveDof = levelsCount > 1 ? dofRepPooled : dofRepSingleLevel;
+    }
+
+    // Trade-off inteligente: muitas réplicas e poucos dias
+    if ((input.designType === 'crossed' || input.designType === 'rbd') && d <= 2 && r >= 4) {
+      const totalPerCell = d * r;
+      const suggestedDays = Math.min(totalPerCell, Math.max(4, Math.floor(totalPerCell / 2)));
+      const suggestedReps = Math.max(2, Math.floor(totalPerCell / suggestedDays));
+      recommendations.push({
+        id: 'tradeoff-days-reps',
+        kind: 'optimize',
+        title: `Troca de mesmo custo: ${d} dias × ${r} réplicas → ${suggestedDays} dias × ${suggestedReps} réplicas`,
+        description: `Mantendo praticamente o mesmo número de ensaios (${suggestedDays * suggestedReps} vs. ${totalPerCell}), ν_dias sobe de ${dofDays} para ${suggestedDays - 1}, reduzindo drasticamente a inflação de k.`,
+        helpTopic: 'degrees_of_freedom',
+      });
+    }
+    if (dofRepSingleLevel < 6 && levelsCount > 1) {
+      recommendations.push({
+        id: 'pool-levels',
+        kind: 'mitigate',
+        title: `Aproveite a Variância Agrupada (Pooled: ν = ${dofRepPooled})`,
+        description: `Cada nível isolado tem apenas ν = ${dofRepSingleLevel}. Confirmando homocedasticidade na etapa de Análise (Cochran/Levene), o pooling eleva os graus de liberdade para ${dofRepPooled}.`,
+        helpTopic: 'variance_pooling',
+      });
+    }
+  }
+
+  // Recomendação transversal de Monte Carlo se ν efetivo < 10
+  if (effectiveDof !== null && effectiveDof < 10) {
+    recommendations.push({
+      id: 'use-monte-carlo',
+      kind: 'mitigate',
+      title: `ν efetivo baixo (${effectiveDof.toFixed(1)} < 10): valide a incerteza por Monte Carlo`,
+      description: 'Com poucos graus de liberdade, a aproximação linear de Welch–Satterthwaite é sensível e penaliza k. Na etapa Análise → Incerteza, execute a Simulação de Monte Carlo (JCGM 101) para propagar a distribuição t exata.',
+      helpTopic: 'monte_carlo_jcgm101',
+    });
+  }
+
+  // Poder estatístico e risco do consumidor β (para métodos quantitativos)
+  let achievedPower: number | null = null;
+  let consumerRiskBeta: number | null = null;
+  if (input.designType !== 'attribute_agreement') {
+    const sigma = input.sigma > 0 ? input.sigma : 1;
+    const effect = input.effect > 0 ? input.effect : sigma * 0.5;
+    achievedPower = powerTTest(Math.max(2, nPerGroupForPower), effect, sigma, {
+      alpha,
+      sides: 2,
+      design: 'two_sample',
+    });
+    consumerRiskBeta = Math.max(0, 1 - achievedPower);
+    if (achievedPower < 0.8) {
+      recommendations.push({
+        id: 'low-power',
+        kind: 'warning',
+        title: `Risco do Consumidor elevado (β = ${(consumerRiskBeta * 100).toFixed(1)}%)`,
+        description: `O poder estimado (${(achievedPower * 100).toFixed(1)}%) está abaixo de 80% para detectar um efeito de ${effect} (com σ = ${sigma}). Há chance elevada de não detectar desvios reais do método.`,
+        helpTopic: 'power_alpha_beta',
+      });
+    }
+  }
+
+  // Identifica o gargalo principal e o nível global
+  let overallRisk: DofRiskLevel = 'robust';
+  let bottleneckLabel = 'Espaço amostral equilibrado';
+  let bottleneckDof: number | null = effectiveDof;
+
+  if (attributeRisk) {
+    overallRisk = attributeRisk.risk;
+    bottleneckLabel = `Amostras de atributo (N = ${attributeRisk.samples})`;
+    bottleneckDof = null;
+  } else if (components.length > 0) {
+    // O risco global considera o ν efetivo (se existir) e os componentes estruturais
+    const sortedByDof = [...components].sort((x, y) => x.dof - y.dof);
+    const lowest = sortedByDof[0];
+    bottleneckLabel = lowest.label;
+    bottleneckDof = lowest.dof;
+    overallRisk = worstRisk(components.map((c) => c.risk));
+  }
+
+  const effMetrics =
+    effectiveDof !== null ? computeDofMetrics(effectiveDof, confidence) : null;
+
+  const headline =
+    attributeRisk
+      ? attributeRisk.risk === 'critical'
+        ? `Precisão binomial crítica (±${attributeRisk.ciHalfWidthPct.toFixed(1)} p.p. no IC 95%) — amplie o número de itens.`
+        : attributeRisk.risk === 'warning'
+          ? `Atenção à precisão do Kappa/acerto (±${attributeRisk.ciHalfWidthPct.toFixed(1)} p.p.) — AIAG recomenda ≥ 30 itens.`
+          : `Espaço amostral de atributo adequado (${attributeRisk.samples} itens; IC ±${attributeRisk.ciHalfWidthPct.toFixed(1)} p.p.).`
+      : overallRisk === 'critical'
+        ? `Gargalo crítico de Graus de Liberdade em "${bottleneckLabel}" (ν = ${bottleneckDof !== null ? bottleneckDof.toFixed(1).replace(/\.0$/, '') : '0'}).`
+        : overallRisk === 'warning'
+          ? `Graus de liberdade moderados/baixos em "${bottleneckLabel}" (ν = ${bottleneckDof !== null ? bottleneckDof.toFixed(1).replace(/\.0$/, '') : '—'}) — verifique impacto no fator k.`
+          : overallRisk === 'adequate'
+            ? `Delineamento equilibrado (ν efetivo ≈ ${effectiveDof?.toFixed(1) ?? '—'}), adequado para validação rotineira.`
+            : `Espaço amostral robusto (ν efetivo ≈ ${effectiveDof?.toFixed(1) ?? '—'}) com baixa penalidade em k.`;
+
+  return {
+    designType: input.designType,
+    profileId,
+    overallRisk,
+    headline,
+    bottleneckLabel,
+    bottleneckDof,
+    effectiveDof,
+    expectedK: effMetrics?.kFactor ?? null,
+    uncertaintyInflationPct: effMetrics?.uncertaintyInflationPct ?? null,
+    expectedRelativeSdErrorPct: effMetrics?.relativeSdErrorPct ?? null,
+    sigmaCiMult:
+      effMetrics?.sigmaLowerMult !== null &&
+      effMetrics?.sigmaUpperMult !== null &&
+      effMetrics
+        ? [effMetrics.sigmaLowerMult, effMetrics.sigmaUpperMult]
+        : null,
+    producerRiskAlpha: alpha,
+    consumerRiskBeta,
+    achievedPower,
+    components,
+    attributeRisk,
+    recommendations,
+  };
+}

@@ -18,9 +18,12 @@ import {
   sigmaFromRange,
   sigmaFromTolerance,
 } from '../../stats/design';
+import { evaluateDesignRisk } from '../../stats/designRisk';
 import { saveDesign, updateValidation } from '../../lib/repository';
 import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
+import { DesignRiskPanel } from '../../components/DesignRiskPanel';
+import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
 import {
   Alert,
@@ -116,6 +119,19 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
   const selectedKeys = useMemo(
     () => bundle.parameters.filter((parameter) => parameter.selected).map((parameter) => parameter.key),
     [bundle.parameters],
+  );
+
+  const riskAssessment = useMemo(
+    () =>
+      evaluateDesignRisk(
+        {
+          ...input,
+          levels: parseList(levelsText),
+          factors: parseList(factorsText),
+        },
+        profile.id,
+      ),
+    [input, levelsText, factorsText, profile.id],
   );
 
   const update = <K extends keyof DesignInput>(key: K, value: DesignInput[K]) => {
@@ -438,7 +454,25 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             }
           />
           <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Tipo de delineamento" className="sm:col-span-2">
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1">
+                  <span>Tipo de delineamento</span>
+                  <HelpTerm
+                    topic={
+                      input.designType === 'nested_destructive'
+                        ? 'nested_destructive'
+                        : input.designType === 'gage_rr'
+                          ? 'gage_rr_crossed'
+                          : input.designType === 'attribute_agreement'
+                            ? 'attribute_kappa_ci'
+                            : 'degrees_of_freedom'
+                    }
+                  />
+                </span>
+              }
+              className="sm:col-span-2"
+            >
               <Select
                 value={input.designType}
                 disabled={locked}
@@ -454,13 +488,33 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               </Select>
             </Field>
             <Input label="Semente" type="number" value={input.seed} disabled={locked} onChange={(e) => update('seed', Number(e.target.value))} />
-            <Input label="Confiança" type="number" step="0.01" min="0.5" max="0.999" value={input.confidence} disabled={locked} onChange={(e) => update('confidence', Number(e.target.value))} hint={attribute ? 'Usada nos intervalos de κ.' : undefined} />
+            <Input
+              label={
+                <span className="inline-flex items-center gap-1">
+                  <span>Confiança</span>
+                  <HelpTerm topic={attribute ? 'attribute_kappa_ci' : 'coverage_factor_k'} />
+                </span>
+              }
+              type="number"
+              step="0.01"
+              min="0.5"
+              max="0.999"
+              value={input.confidence}
+              disabled={locked}
+              onChange={(e) => update('confidence', Number(e.target.value))}
+              hint={attribute ? 'Usada nos intervalos de κ.' : undefined}
+            />
             {attribute ? (
               <>
                 <Input label="Avaliadores" type="number" min="2" value={input.nAnalysts} disabled={locked} onChange={(e) => update('nAnalysts', Number(e.target.value))} hint="AIAG MSA recomenda pelo menos 3." />
                 <Input label="Réplicas por avaliador" type="number" min="2" value={input.nReplicates} disabled={locked} onChange={(e) => update('nReplicates', Number(e.target.value))} hint="Permite estimar a concordância intra-avaliador." />
                 <Input
-                  label="Itens (amostras)"
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Itens (amostras)</span>
+                      <HelpTerm topic="attribute_kappa_ci" />
+                    </span>
+                  }
                   type="number"
                   min="2"
                   value={input.nSamples}
@@ -469,7 +523,12 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   hint="Inclua casos claros de cada categoria e itens limítrofes."
                 />
                 <Input
-                  label="Itens limítrofes (incluídos no total)"
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Itens limítrofes (incluídos no total)</span>
+                      <HelpTerm topic="attribute_kappa_ci" />
+                    </span>
+                  }
                   type="number"
                   min="0"
                   max={input.nSamples}
@@ -492,29 +551,168 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               </>
             ) : (
               <>
-                <Input label="Poder" type="number" step="0.01" min="0.5" max="0.99" value={input.power} disabled={locked} onChange={(e) => update('power', Number(e.target.value))} />
-                <Input label="α (bilateral)" type="number" step="0.01" min="0.001" max="0.2" value={input.alpha} disabled={locked} onChange={(e) => update('alpha', Number(e.target.value))} />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Poder (1 − β)</span>
+                      <HelpTerm topic="power_alpha_beta" />
+                    </span>
+                  }
+                  type="number"
+                  step="0.01"
+                  min="0.5"
+                  max="0.99"
+                  value={input.power}
+                  disabled={locked}
+                  onChange={(e) => update('power', Number(e.target.value))}
+                />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>α (bilateral)</span>
+                      <HelpTerm topic="power_alpha_beta" />
+                    </span>
+                  }
+                  type="number"
+                  step="0.01"
+                  min="0.001"
+                  max="0.2"
+                  value={input.alpha}
+                  disabled={locked}
+                  onChange={(e) => update('alpha', Number(e.target.value))}
+                />
                 <Input label="σ esperado" type="number" step="any" value={input.sigma} disabled={locked} onChange={(e) => update('sigma', Number(e.target.value))} hint={input.sigmaSource ? `Origem: ${input.sigmaSource}` : 'Dado piloto; sem piloto use T/6 ou faixa/6 e registre.'} />
-                <Input label="Efeito mínimo detectável" type="number" step="any" value={input.effect} disabled={locked} onChange={(e) => update('effect', Number(e.target.value))} />
-                <Input label="Margem de equivalência (TOST)" type="number" step="any" value={input.margin} disabled={locked} onChange={(e) => update('margin', Number(e.target.value))} />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Efeito mínimo detectável</span>
+                      <HelpTerm topic="power_alpha_beta" />
+                    </span>
+                  }
+                  type="number"
+                  step="any"
+                  value={input.effect}
+                  disabled={locked}
+                  onChange={(e) => update('effect', Number(e.target.value))}
+                />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Margem de equivalência (TOST)</span>
+                      <HelpTerm topic="tost_equivalence" />
+                    </span>
+                  }
+                  type="number"
+                  step="any"
+                  value={input.margin}
+                  disabled={locked}
+                  onChange={(e) => update('margin', Number(e.target.value))}
+                />
                 <Input label="Precisão alvo (semi-amplitude)" type="number" step="any" value={input.targetPrecision} disabled={locked} onChange={(e) => update('targetPrecision', Number(e.target.value))} />
-                <Input label="Erro relativo admitido em s" type="number" step="0.01" value={input.relativeSdError} disabled={locked} onChange={(e) => update('relativeSdError', Number(e.target.value))} />
-                <Input label="Razão de variâncias" type="number" step="0.1" value={input.varianceRatio} disabled={locked} onChange={(e) => update('varianceRatio', Number(e.target.value))} />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Erro relativo admitido em s</span>
+                      <HelpTerm topic="chi2_sigma_ci" />
+                    </span>
+                  }
+                  type="number"
+                  step="0.01"
+                  value={input.relativeSdError}
+                  disabled={locked}
+                  onChange={(e) => update('relativeSdError', Number(e.target.value))}
+                />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Razão de variâncias</span>
+                      <HelpTerm topic="welch_satterthwaite" />
+                    </span>
+                  }
+                  type="number"
+                  step="0.1"
+                  value={input.varianceRatio}
+                  disabled={locked}
+                  onChange={(e) => update('varianceRatio', Number(e.target.value))}
+                />
                 <Input label="Razão entre laboratórios" type="number" step="0.1" value={input.betweenLabRatio} disabled={locked} onChange={(e) => update('betweenLabRatio', Number(e.target.value))} />
-                <Input label="Níveis (n)" type="number" min="2" value={input.nLevels} disabled={locked} onChange={(e) => update('nLevels', Number(e.target.value))} />
-                <Input label={physical ? 'Operadores' : 'Analistas'} type="number" min="1" value={input.nAnalysts} disabled={locked} onChange={(e) => update('nAnalysts', Number(e.target.value))} hint={physical ? 'O estudo de precisão exige pelo menos 2 operadores.' : undefined} />
-                <Input label="Dias" type="number" min="1" value={input.nDays} disabled={locked} onChange={(e) => update('nDays', Number(e.target.value))} />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Níveis (n)</span>
+                      <HelpTerm topic="variance_pooling" />
+                    </span>
+                  }
+                  type="number"
+                  min="2"
+                  value={input.nLevels}
+                  disabled={locked}
+                  onChange={(e) => update('nLevels', Number(e.target.value))}
+                />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>{physical ? 'Operadores' : 'Analistas'}</span>
+                      <HelpTerm topic="fixed_vs_random" />
+                    </span>
+                  }
+                  type="number"
+                  min="1"
+                  value={input.nAnalysts}
+                  disabled={locked}
+                  onChange={(e) => update('nAnalysts', Number(e.target.value))}
+                  hint={physical ? 'O estudo de precisão exige pelo menos 2 operadores.' : undefined}
+                />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>Dias</span>
+                      <HelpTerm topic="degrees_of_freedom" />
+                    </span>
+                  }
+                  type="number"
+                  min="1"
+                  value={input.nDays}
+                  disabled={locked}
+                  onChange={(e) => update('nDays', Number(e.target.value))}
+                />
                 <Input label="Equipamentos" type="number" min="1" value={input.nEquipments} disabled={locked} onChange={(e) => update('nEquipments', Number(e.target.value))} />
                 <Input label="Lotes" type="number" min="1" value={input.nLots} disabled={locked} onChange={(e) => update('nLots', Number(e.target.value))} />
-                <Input label={physicalDestructive ? 'Corpos de prova por amostra' : 'Réplicas'} type="number" min="2" value={input.nReplicates} disabled={locked} onChange={(e) => update('nReplicates', Number(e.target.value))} hint={physicalDestructive ? 'Cada corpo de prova é consumido uma única vez.' : undefined} />
+                <Input
+                  label={
+                    <span className="inline-flex items-center gap-1">
+                      <span>{physicalDestructive ? 'Corpos de prova por amostra' : 'Réplicas'}</span>
+                      <HelpTerm topic={physicalDestructive ? 'nested_destructive' : 'degrees_of_freedom'} />
+                    </span>
+                  }
+                  type="number"
+                  min="2"
+                  value={input.nReplicates}
+                  disabled={locked}
+                  onChange={(e) => update('nReplicates', Number(e.target.value))}
+                  hint={physicalDestructive ? 'Cada corpo de prova é consumido uma única vez.' : undefined}
+                />
                 <Input label="Laboratórios" type="number" min="2" value={input.nLabs} disabled={locked} onChange={(e) => update('nLabs', Number(e.target.value))} />
                 <Input
                   label={
-                    physicalDestructive
-                      ? 'Amostras por operador (aninhado)'
-                      : input.designType === 'gage_rr'
-                        ? 'Peças (Gage R&R)'
-                        : 'Amostras (aninhado)'
+                    <span className="inline-flex items-center gap-1">
+                      <span>
+                        {physicalDestructive
+                          ? 'Amostras por operador (aninhado)'
+                          : input.designType === 'gage_rr'
+                            ? 'Peças (Gage R&R)'
+                            : 'Amostras (aninhado)'}
+                      </span>
+                      <HelpTerm
+                        topic={
+                          physicalDestructive
+                            ? 'homogeneity_lot'
+                            : input.designType === 'gage_rr'
+                              ? 'gage_rr_crossed'
+                              : 'degrees_of_freedom'
+                        }
+                      />
+                    </span>
                   }
                   type="number"
                   min={physicalDestructive ? '1' : '2'}
@@ -662,9 +860,20 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </div>
 
+      <DesignRiskPanel assessment={riskAssessment} />
+
       <Card>
         <CardHeader
-          title={attribute ? 'Aleatorização e cegamento' : 'Curva de poder'}
+          title={
+            attribute ? (
+              'Aleatorização e cegamento'
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <span>Curva de poder</span>
+                <HelpTerm topic="power_alpha_beta" />
+              </span>
+            )
+          }
           description={
             attribute
               ? 'A semente reproduz os códigos das amostras e a ordem de apresentação. O avaliador não deve ver a referência.'

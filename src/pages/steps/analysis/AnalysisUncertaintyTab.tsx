@@ -9,6 +9,7 @@ import type { UncertaintyResult } from '../../../stats/uncertainty';
 import { defaultDivisor } from '../../../stats/uncertainty';
 import type { MonteCarloResult } from '../../../stats/monteCarlo';
 import { fmt } from '../../../stats/distributions';
+import { HelpTerm } from '../../../components/StatisticalHelp';
 import { Alert, Badge, Button, Card, CardBody, CardHeader, Input } from '../../../components/ui';
 
 const DISTRIBUTION_LABELS: Record<UncertaintyDistribution, string> = {
@@ -144,7 +145,12 @@ export function AnalysisUncertaintyTab({
                   <th className="text-right">Divisor</th>
                   <th className="text-right">c_i</th>
                   <th className="text-right">u_i</th>
-                  <th className="text-right">ν</th>
+                  <th className="text-right">
+                    <span className="inline-flex items-center gap-0.5">
+                      <span>ν</span>
+                      <HelpTerm topic="degrees_of_freedom" />
+                    </span>
+                  </th>
                   <th />
                 </tr>
               </thead>
@@ -280,12 +286,18 @@ export function AnalysisUncertaintyTab({
               <p className="mt-1 font-mono text-xs leading-relaxed text-ink-700 dark:text-ink-200">
                 u_c = {fmt(uncertaintyPreview.combined)}
                 <br />
-                ν_eff ={' '}
-                {uncertaintyPreview.effectiveDof === null
-                  ? '—'
-                  : uncertaintyPreview.effectiveDof.toFixed(2)}
+                <span className="inline-flex items-center gap-1">
+                  ν_eff ={' '}
+                  {uncertaintyPreview.effectiveDof === null
+                    ? '—'
+                    : uncertaintyPreview.effectiveDof.toFixed(2)}
+                  <HelpTerm topic="welch_satterthwaite" />
+                </span>
                 <br />
-                k = {fmt(uncertaintyPreview.coverageFactor)}
+                <span className="inline-flex items-center gap-1">
+                  k = {fmt(uncertaintyPreview.coverageFactor)}
+                  <HelpTerm topic="coverage_factor_k" />
+                </span>
                 <br />
                 U = {fmt(uncertaintyPreview.expanded)}
               </p>
@@ -385,8 +397,9 @@ export function AnalysisUncertaintyTab({
           <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
-                  Validação por Monte Carlo (JCGM 101 / GUM Supl. 1)
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  <span>Validação por Monte Carlo (JCGM 101 / GUM Supl. 1)</span>
+                  <HelpTerm topic="monte_carlo_jcgm101" />
                 </p>
                 <p className="text-xs text-ink-500">
                   Propagação de distribuições empíricas via pseudorandom com semente fixada.

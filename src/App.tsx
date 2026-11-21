@@ -6,6 +6,7 @@ import { initDb } from './lib/db';
 import { loadSettings } from './lib/repository';
 import { seedIfEmpty } from './lib/seed';
 import { AppProvider } from './lib/app-context';
+import { StatisticalHelpProvider } from './components/StatisticalHelp';
 import { ToastProvider } from './components/ui';
 import { Shell } from './components/layout/Shell';
 import { Dashboard } from './pages/Dashboard';
@@ -75,17 +76,19 @@ export function App() {
   return (
     <AppProvider initialSettings={settings}>
       <ToastProvider>
-        <HashRouter>
-          <Shell>
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="/validation/:id" element={<ValidationWizard />} />
-              <Route path="/validation/:id/:step" element={<ValidationWizard />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Shell>
-        </HashRouter>
+        <StatisticalHelpProvider>
+          <HashRouter>
+            <Shell>
+              <Routes>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="/validation/:id" element={<ValidationWizard />} />
+                <Route path="/validation/:id/:step" element={<ValidationWizard />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Shell>
+          </HashRouter>
+        </StatisticalHelpProvider>
       </ToastProvider>
     </AppProvider>
   );

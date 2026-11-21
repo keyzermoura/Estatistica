@@ -167,8 +167,8 @@ export function Input({
   wrapperClassName,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & {
-  label?: string;
-  hint?: string;
+  label?: ReactNode;
+  hint?: ReactNode;
   error?: string;
   wrapperClassName?: string;
 }) {
@@ -214,8 +214,8 @@ export function Select({
   children,
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & {
-  label?: string;
-  hint?: string;
+  label?: ReactNode;
+  hint?: ReactNode;
   error?: string;
   wrapperClassName?: string;
 }) {
