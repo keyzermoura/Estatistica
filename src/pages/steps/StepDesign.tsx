@@ -23,6 +23,7 @@ import { saveDesign, updateValidation } from '../../lib/repository';
 import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
+import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
 import {
@@ -881,6 +882,15 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         profileId={profile.id}
         locked={locked}
         onApplyOptimization={applyOptimizedPatch}
+      />
+
+      <StudyDiagram
+        input={{
+          ...input,
+          levels: parseList(levelsText),
+          factors: parseList(factorsText),
+        }}
+        assessment={riskAssessment}
       />
 
       <Card>

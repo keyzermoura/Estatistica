@@ -11,6 +11,7 @@ import {
   dunnettTest,
   tukeyHsd,
 } from '../../../stats/postHoc';
+import { analyzeOrderAndCarryOver } from '../../../stats/carryOver';
 import { Alert, Badge, Button, Card, CardBody, CardHeader, useToast } from '../../../components/ui';
 import {
   ExportableChartCard,
@@ -134,6 +135,11 @@ export function AnalysisQcTab({
         cellGroups.filter((g) => g.values.length >= 2).length >= 2 ? cellGroups : groupedByLevel,
       ),
     [cellGroups, groupedByLevel],
+  );
+
+  const carryOverDiagnostic = useMemo(
+    () => analyzeOrderAndCarryOver(activeNumericMeasurements, 0.05),
+    [activeNumericMeasurements],
   );
 
   const handleExportAllChartsZip = async () => {
@@ -743,6 +749,124 @@ export function AnalysisQcTab({
                     </span>
                   ) : null}
                 </div>
+              </div>
+            ) : null}
+
+            {/* Diagnóstico de Ordem de Execução (Deriva Temporal) & Arraste (Carry-Over — Cap. 12) */}
+            {carryOverDiagnostic ? (
+              <div
+                className={`rounded-xl border p-3 lg:col-span-2 ${
+                  carryOverDiagnostic.status === 'warning'
+                    ? 'border-amber-300 bg-amber-50/60 dark:border-amber-800 dark:bg-amber-950/25'
+                    : 'border-ink-200 dark:border-ink-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-2 dark:border-ink-800">
+                  <div>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-600 dark:text-ink-300">
+                      <span>Ordem de execução, deriva temporal &amp; arraste (Carry-Over)</span>
+                      <HelpTerm topic="carryover_order_effect" />
+                    </p>
+                    <p className="text-[11px] text-ink-400">
+                      Avalia independência sequencial dos resíduos centrados por nível (e_t = y_t − ȳ_nível) ao longo da ordem real de ensaio (n = {carryOverDiagnostic.n}).
+                    </p>
+                  </div>
+                  <Badge tone={carryOverDiagnostic.status === 'warning' ? 'warning' : 'success'}>
+                    {carryOverDiagnostic.status === 'warning'
+                      ? 'Dependência sequencial detectada'
+                      : 'Ordem independente'}
+                  </Badge>
+                </div>
+
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+                  <div className="rounded-lg border border-ink-200/80 bg-white/70 p-2.5 text-xs dark:border-ink-800 dark:bg-ink-900/50">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                      Deriva por ordem (e_t vs. ordem)
+                    </p>
+                    {carryOverDiagnostic.orderDrift ? (
+                      <div className="mt-1 space-y-0.5 font-mono text-[11px]">
+                        <p>
+                          r = {fmt(carryOverDiagnostic.orderDrift.r, 3)} · p = {fmt(carryOverDiagnostic.orderDrift.pValue, 4)}
+                        </p>
+                        <p className="text-ink-500">
+                          inclinação = {fmt(carryOverDiagnostic.orderDrift.slope, 4)} / corrida
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-ink-400">Dados insuficientes</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-ink-200/80 bg-white/70 p-2.5 text-xs dark:border-ink-800 dark:bg-ink-900/50">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                      Arraste / Carry-Over (e_t vs. y_&#123;t−1&#125;)
+                    </p>
+                    {carryOverDiagnostic.carryOver ? (
+                      <div className="mt-1 space-y-0.5 font-mono text-[11px]">
+                        <p>
+                          r = {fmt(carryOverDiagnostic.carryOver.r, 3)} · p = {fmt(carryOverDiagnostic.carryOver.pValue, 4)}
+                        </p>
+                        <p className="text-ink-500">
+                          Δ (após alto − baixo) = {fmt(carryOverDiagnostic.carryOver.highLowDelta, 4)}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-ink-400">Variação insuficiente em y_(t−1)</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-ink-200/80 bg-white/70 p-2.5 text-xs dark:border-ink-800 dark:bg-ink-900/50">
+                    <p className="text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                      Durbin–Watson &amp; Autocorrelação lag-1
+                    </p>
+                    {carryOverDiagnostic.durbinWatson !== null ? (
+                      <div className="mt-1 space-y-0.5 font-mono text-[11px]">
+                        <p>
+                          d = {fmt(carryOverDiagnostic.durbinWatson, 2)} · r₁ = {fmt(carryOverDiagnostic.lag1Autocorr, 3)}
+                        </p>
+                        <p className="text-ink-500">
+                          {carryOverDiagnostic.autocorrStatus === 'independent'
+                            ? 'Faixa independente (1,45–2,55)'
+                            : carryOverDiagnostic.autocorrStatus === 'positive_autocorr'
+                              ? 'Autocorrelação positiva (d < 1,45)'
+                              : 'Autocorrelação negativa (d > 2,55)'}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-ink-400">Resíduos constantes</p>
+                    )}
+                  </div>
+                </div>
+
+                {carryOverDiagnostic.warnings.length > 0 ? (
+                  <ul className="mt-2.5 list-disc space-y-1 pl-4 text-xs text-amber-800 dark:text-amber-300">
+                    {carryOverDiagnostic.warnings.map((w) => (
+                      <li key={w}>{w}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-emerald-700 dark:text-emerald-300">
+                    {carryOverDiagnostic.summary}
+                  </p>
+                )}
+
+                {carryOverDiagnostic.points.length >= 5 ? (
+                  <div className="mt-3">
+                    <ExportableChartCard
+                      title="Resíduos Centrados por Ordem de Execução"
+                      subtitle="e_t = y_t − ȳ_nível vs. sequência real de ensaio (busca por deriva ou padrões cíclicos)"
+                      filenameBase="residuos-ordem-execucao-carryover"
+                    >
+                      <ResidualPlot
+                        data={carryOverDiagnostic.points.map((pt) => ({
+                          x: pt.runOrder,
+                          y: pt.residual,
+                        }))}
+                        height={180}
+                      />
+                    </ExportableChartCard>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

@@ -11,6 +11,7 @@ export * from './normality';
 export * from './variance';
 export * from './anova';
 export * from './postHoc';
+export * from './carryOver';
 export * from './gagerr';
 export * from './nested';
 export * from './gageBiasLinearity';
