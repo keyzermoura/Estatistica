@@ -296,6 +296,15 @@ export async function composeReport(
                       : ''
                   }`
                 : 'Homogeneidade do lote não verificada; a repetibilidade do ensaio destrutivo pressupõe amostras homogêneas dentro do lote.',
+              ...(bundle.validation.reportConfig.nestedPoolNonSignificant
+                ? ['Pooling condicional de B(A) habilitado (Bancroft / Montgomery: agrupa amostras ao erro residual quando p > 0,25 para ampliar GL).']
+                : []),
+              ...(bundle.validation.reportConfig.nestedOperatorEffect === 'fixed'
+                ? ['Efeito de Operador modelado como Fator Fixo (equipe fechada): viés entre técnicos testado via ANOVA F sem injetar componente aleatório de baixos GL em σ²_GRR.']
+                : []),
+              ...(bundle.validation.reportConfig.nestedCiMethod === 'mls'
+                ? ['Intervalo de confiança de σ_GRR e %P/T calculado via MLS (Modified Large Sample — Burdick & Graybill / Ting et al.), robusto para GL baixos.']
+                : []),
             ]
           : []),
         ...((bundle.method.lsl !== null && bundle.method.usl === null) ||

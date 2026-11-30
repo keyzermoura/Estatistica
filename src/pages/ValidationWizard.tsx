@@ -119,6 +119,17 @@ export function ValidationWizard() {
                   bundle.validation.reportConfig.homogeneityJustification ?? null,
               }
             : undefined,
+        nestedModel:
+          profile.id === 'physical-destructive'
+            ? {
+                poolNonSignificantSamples:
+                  bundle.validation.reportConfig.nestedPoolNonSignificant === true,
+                operatorEffect:
+                  bundle.validation.reportConfig.nestedOperatorEffect ?? 'random',
+                ciMethod:
+                  bundle.validation.reportConfig.nestedCiMethod ?? 'satterthwaite',
+              }
+            : undefined,
         conformity: toleranceProfile
           ? {
               rule: bundle.validation.reportConfig.conformityRule ?? 'guard_band',

@@ -163,10 +163,10 @@ export const STATISTICAL_GLOSSARY: Record<GlossaryTopicId, GlossaryEntry> = {
     practicalExample:
       'Em um ensaio destrutivo com 2 operadores × 2 amostras × 2 corpos de prova (N = 8): ν_E = 4, ν_B(A) = 2 e ν_A = 1. Apenas subindo para 3 operadores × 4 amostras × 3 corpos de prova (N = 36), ν_E salta para 24 e ν_B(A) para 9, estabilizando o modelo.',
     whatToDo: [
-      'Nunca use b = 1 amostra/operador se precisar separar variação de amostra da variação de operador (use b ≥ 3 a 5 sempre que viável).',
-      'Garanta homogeneidade prévia do lote de corpos de prova para que a variação material não infle artificialmente a repetibilidade do método.',
-      'Se o laboratório só dispõe de 2 ou 3 técnicos, considere avaliar Operador como fator fixo (viés entre operadores) e usar dados históricos de lote para estabilizar σ_r.',
-      'Valide a incerteza final com Monte Carlo (JCGM 101) quando ν_GRR < 10.',
+      'No Delineamento, priorize aumentar amostras por operador (b ≥ 5–6) com n = 2–3 CPs (use o Otimizador Automático de GL em 1 clique).',
+      'Na etapa Análise → Parâmetros (card Modelagem Estatística Destrutiva), habilite o Pooling condicional de B(A) (p > 0,25) quando o lote for homogêneo para multiplicar os GL do denominador do teste F.',
+      'Se a equipe for fechada (2–3 técnicos fixos), selecione Efeito de Operador = Fixo para testar viés sistemático via ANOVA F sem inflar σ²_GRR por ν_A = 1–2.',
+      'Ative o método de IC MLS (Burdick & Graybill / Ting et al.) para intervalos de confiança robustos com GL baixos e valide a incerteza final via Monte Carlo (JCGM 101).',
     ],
     references: [
       'Montgomery, D. C. (2020) — Cap. 14: Nested and Split-Plot Designs',

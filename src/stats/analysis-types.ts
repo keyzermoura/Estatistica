@@ -156,6 +156,13 @@ export interface AnalysisOptions {
   studyModel?: 'crossed' | 'nested_day';
   /** Habilitar explicitamente o modelo aninhado Dia > Peça > Réplica no perfil dimensional. */
   useNestedDayModel?: boolean;
+  /** Opções de mitigação de GL baixos na ANOVA aninhada destrutiva. */
+  nestedModel?: {
+    poolNonSignificantSamples?: boolean;
+    poolingAlpha?: number;
+    operatorEffect?: 'random' | 'fixed';
+    ciMethod?: 'satterthwaite' | 'mls';
+  };
 }
 
 /** Opções da verificação de homogeneidade do lote (ensaio destrutivo). */

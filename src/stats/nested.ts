@@ -37,7 +37,7 @@ import type { Verdict } from '../lib/types';
 import type { AnalysisChart, AnalysisTable } from './analysis-types';
 import { anovaOneWay, type AnovaResult, type AnovaRow } from './anova';
 import { mean, sd } from './descriptive';
-import { fCdf, fInv, fmt } from './distributions';
+import { chi2Inv, fCdf, fInv, fmt } from './distributions';
 import {
   DEFAULT_GAGERR_CRITERIA,
   chiSquareSdInterval,
@@ -160,11 +160,129 @@ export interface NestedFactorLabels {
   replicateLabel?: string;
 }
 
+export type NestedOperatorEffect = 'random' | 'fixed';
+export type NestedCiMethod = 'satterthwaite' | 'mls';
+
+export interface MlsMeanSquareTerm {
+  ms: number;
+  /** Magnitude positiva do coeficiente (> 0). */
+  coefficient: number;
+  df: number;
+}
+
+/**
+ * Intervalo de confiança Modified Large Sample (MLS — Graybill & Wang 1980;
+ * Ting et al. 1990; Burdick & Graybill 1992) para combinação linear de quadrados
+ * médios independentes: θ̂ = Σ c_i·MS_i − Σ d_j·MS_j (c_i > 0, d_j > 0).
+ *
+ * Mantém cobertura nominal próxima de (1 − α) mesmo com graus de liberdade baixos
+ * (ν = 1..5) ou diferenças de quadrados médios que desestabilizam Satterthwaite.
+ */
+export function mlsVarianceInterval(
+  positiveTerms: readonly MlsMeanSquareTerm[],
+  negativeTerms: readonly MlsMeanSquareTerm[] = [],
+  confidence = 0.95,
+): { lower: number; upper: number; estimate: number } | null {
+  if (!(confidence > 0 && confidence < 1)) return null;
+  const pos = positiveTerms.filter(
+    (t) =>
+      Number.isFinite(t.ms) &&
+      t.ms >= 0 &&
+      Number.isFinite(t.coefficient) &&
+      t.coefficient > 0 &&
+      Number.isFinite(t.df) &&
+      t.df >= 1,
+  );
+  const neg = negativeTerms.filter(
+    (t) =>
+      Number.isFinite(t.ms) &&
+      t.ms >= 0 &&
+      Number.isFinite(t.coefficient) &&
+      t.coefficient > 0 &&
+      Number.isFinite(t.df) &&
+      t.df >= 1,
+  );
+  if (pos.length === 0) return null;
+
+  const alpha = 1 - confidence;
+  const termGH = (df: number) => {
+    const fInfUpper = chi2Inv(1 - alpha / 2, df) / df;
+    const fInfLower = chi2Inv(alpha / 2, df) / df;
+    const G = 1 - 1 / fInfUpper;
+    const H = 1 / fInfLower - 1;
+    return { G, H };
+  };
+
+  const posGH = pos.map((t) => termGH(t.df));
+  const negGH = neg.map((t) => termGH(t.df));
+
+  const thetaHat =
+    pos.reduce((acc, t) => acc + t.coefficient * t.ms, 0) -
+    neg.reduce((acc, t) => acc + t.coefficient * t.ms, 0);
+
+  let vL = 0;
+  let vU = 0;
+  for (let i = 0; i < pos.length; i++) {
+    const term = pos[i].coefficient * pos[i].ms;
+    vL += (posGH[i].G * term) ** 2;
+    vU += (posGH[i].H * term) ** 2;
+  }
+  for (let j = 0; j < neg.length; j++) {
+    const term = neg[j].coefficient * neg[j].ms;
+    vL += (negGH[j].H * term) ** 2;
+    vU += (negGH[j].G * term) ** 2;
+  }
+  for (let i = 0; i < pos.length; i++) {
+    for (let j = 0; j < neg.length; j++) {
+      const fUij = fInv(1 - alpha / 2, pos[i].df, neg[j].df);
+      const fLij = 1 / fInv(1 - alpha / 2, neg[j].df, pos[i].df);
+      const Gi = posGH[i].G;
+      const Hi = posGH[i].H;
+      const Gj = negGH[j].G;
+      const Hj = negGH[j].H;
+      const Gij = ((fUij - 1) ** 2 - Gi * Gi * fUij * fUij - Hj * Hj) / fUij;
+      const Hij = ((1 - fLij) ** 2 - Hi * Hi * fLij * fLij - Gj * Gj) / fLij;
+      const prod = pos[i].coefficient * pos[i].ms * neg[j].coefficient * neg[j].ms;
+      vL += Gij * prod;
+      vU += Hij * prod;
+    }
+  }
+
+  const lower = Math.max(0, thetaHat - Math.sqrt(Math.max(0, vL)));
+  const upper = Math.max(lower, Math.max(0, thetaHat + Math.sqrt(Math.max(0, vU))));
+  return { lower, upper, estimate: Math.max(0, thetaHat) };
+}
+
+export function mlsSdInterval(
+  positiveTerms: readonly MlsMeanSquareTerm[],
+  negativeTerms: readonly MlsMeanSquareTerm[] = [],
+  confidence = 0.95,
+  effectiveDf: number | null = null,
+): GageRRConfidenceInterval | null {
+  const varCi = mlsVarianceInterval(positiveTerms, negativeTerms, confidence);
+  if (!varCi) return null;
+  const fallbackDf = positiveTerms.find((t) => Number.isFinite(t.df) && t.df >= 1)?.df ?? 1;
+  return {
+    lower: Math.sqrt(varCi.lower),
+    upper: Math.sqrt(varCi.upper),
+    df: effectiveDf !== null && Number.isFinite(effectiveDf) ? effectiveDf : fallbackDf,
+    confidence,
+    method: 'MLS (Burdick & Graybill / Ting et al.)',
+  };
+}
+
 export interface NestedAnovaOptions {
   /** Nível de significância dos testes F; padrão 0,05. */
   alpha?: number;
   /** Rótulos semânticos personalizados dos níveis hierárquicos. */
   labels?: NestedFactorLabels;
+  /**
+   * Pooling condicional de B(A) com o erro residual quando p_B(A) > poolingAlpha
+   * (regra de Bancroft / Montgomery / AIAG MSA). Eleva os GL do denominador de F_A.
+   */
+  poolNonSignificantSamples?: boolean;
+  /** Limiar de p-valor para pooling de B(A); padrão 0,25. */
+  poolingAlpha?: number;
 }
 
 export interface NestedVarianceComponent {
@@ -210,6 +328,15 @@ export interface NestedAnovaResult {
   twoLevel: boolean;
   /** Resultado do ISO 5725-2 no caso de dois níveis; nulo em três níveis. */
   iso5725: Iso5725Result | null;
+  /** Verdadeiro quando B(A) foi agrupado (pooled) ao erro residual (p_B(A) > poolingAlpha). */
+  pooledSamples?: boolean;
+  poolingAlpha?: number;
+  originalPValueSamples?: number | null;
+  originalDfE?: number;
+  originalDfBA?: number;
+  pooledDf?: number | null;
+  pooledMs?: number | null;
+  operatorMeans?: Record<string, number>;
   method: string;
   reference: string;
   interpretation: string;
@@ -472,24 +599,49 @@ export function anovaNested(
   }
   const totalSs = ssA + ssBA + ssE;
   const dfA = operators - 1;
-  const dfBA = operators * (samplesPerOperator - 1);
-  const dfE = operators * samplesPerOperator * (replicates - 1);
+  const origDfBA = operators * (samplesPerOperator - 1);
+  const origDfE = operators * samplesPerOperator * (replicates - 1);
   const msA = ssA / dfA;
-  const msBA = ssBA / dfBA;
-  const msE = ssE / dfE;
-  const fA = msBA > 0 ? msA / msBA : null;
-  const fBA = msE > 0 ? msBA / msE : null;
-  const pA = pFromF(fA, dfA, dfBA);
-  const pBA = pFromF(fBA, dfBA, dfE);
+  const origMsBA = ssBA / origDfBA;
+  const origMsE = ssE / origDfE;
+  const fBA = origMsE > 0 ? origMsBA / origMsE : null;
+  const pBA = pFromF(fBA, origDfBA, origDfE);
+
+  const poolingAlpha = options.poolingAlpha ?? 0.25;
+  const shouldPool =
+    options.poolNonSignificantSamples === true &&
+    pBA !== null &&
+    pBA > poolingAlpha;
+
+  const ssPool = ssBA + ssE;
+  const dfPool = origDfBA + origDfE;
+  const msPool = ssPool / dfPool;
+
+  const dfBA = shouldPool ? 0 : origDfBA;
+  const dfE = shouldPool ? dfPool : origDfE;
+  const msBA: number | null = shouldPool ? null : origMsBA;
+  const msE = shouldPool ? msPool : origMsE;
+
+  const fA = shouldPool
+    ? msPool > 0
+      ? msA / msPool
+      : null
+    : origMsBA > 0
+      ? msA / origMsBA
+      : null;
+  const pA = pFromF(fA, dfA, shouldPool ? dfPool : origDfBA);
 
   const rawE = msE;
-  const rawBA = (msBA - msE) / replicates;
-  const rawA = (msA - msBA) / (samplesPerOperator * replicates);
+  const rawBA = shouldPool ? 0 : (origMsBA - origMsE) / replicates;
+  const rawA = shouldPool
+    ? (msA - msPool) / (samplesPerOperator * replicates)
+    : (msA - origMsBA) / (samplesPerOperator * replicates);
+
   const sampleDf =
-    rawBA > 0
+    !shouldPool && rawBA > 0
       ? satterthwaite([
-          { ms: msBA, coefficient: 1 / replicates, df: dfBA },
-          { ms: msE, coefficient: -1 / replicates, df: dfE },
+          { ms: origMsBA, coefficient: 1 / replicates, df: origDfBA },
+          { ms: origMsE, coefficient: -1 / replicates, df: origDfE },
         ])
       : null;
   const operatorDf =
@@ -501,9 +653,9 @@ export function anovaNested(
             df: dfA,
           },
           {
-            ms: msBA,
+            ms: shouldPool ? msPool : origMsBA,
             coefficient: -1 / (samplesPerOperator * replicates),
-            df: dfBA,
+            df: shouldPool ? dfPool : origDfBA,
           },
         ])
       : null;
@@ -514,26 +666,32 @@ export function anovaNested(
 
   const repeatability = buildNestedComponent(
     'repeatability',
-    options.labels?.replicateLabel
-      ? `Repetibilidade (${options.labels.replicateLabel.toLowerCase()}) (σ²_e)`
-      : 'Repetibilidade (σ²_e)',
+    shouldPool
+      ? `Repetibilidade agrupada — pool B(A)+E (σ²_e)`
+      : options.labels?.replicateLabel
+        ? `Repetibilidade (${options.labels.replicateLabel.toLowerCase()}) (σ²_e)`
+        : 'Repetibilidade (σ²_e)',
     rawE,
     dfE,
-    'σ²_e = MS_E',
+    shouldPool ? 'σ²_e = MS_pool = (SS_B(A) + SS_E)/(ν_B(A) + ν_E)' : 'σ²_e = MS_E',
   );
   const sample = buildNestedComponent(
     'sample',
     options.labels?.levelBALabel ? `${options.labels.levelBALabel} (σ²_B(A))` : 'Amostra(operador) (σ²_B(A))',
     rawBA,
     sampleDf,
-    'σ²_B(A) = max(0, (MS_B(A) − MS_E)/n)',
+    shouldPool
+      ? `Agrupado ao erro (p = ${fmt(pBA)} > ${fmt(poolingAlpha)})`
+      : 'σ²_B(A) = max(0, (MS_B(A) − MS_E)/n)',
   );
   const operator = buildNestedComponent(
     'operator',
     options.labels?.levelALabel ? `${options.labels.levelALabel} (σ²_A)` : 'Operador (σ²_A)',
     rawA,
     operatorDf,
-    'σ²_A = max(0, (MS_A − MS_B(A))/(b·n))',
+    shouldPool
+      ? 'σ²_A = max(0, (MS_A − MS_pool)/(b·n))'
+      : 'σ²_A = max(0, (MS_A − MS_B(A))/(b·n))',
   );
   const totalVariance = repeatability.variance + sample.variance + operator.variance;
   const warnings: string[] = [];
@@ -544,47 +702,84 @@ export function anovaNested(
     );
   }
   if (dfE < 1) warnings.push('Sem graus de liberdade residuais: não é possível estimar a repetibilidade.');
-  if (dfBA < 1) warnings.push(`Sem graus de liberdade para ${baName.toLowerCase()}.`);
-  if (replicates < 3) {
+  if (!shouldPool && dfBA < 1) warnings.push(`Sem graus de liberdade para ${baName.toLowerCase()}.`);
+  if (replicates < 3 && !shouldPool) {
     warnings.push(`Menos de 3 réplicas por ${baName.toLowerCase()}: a repetibilidade é estimada com poucos graus de liberdade.`);
   }
 
-  const rows: AnovaRow[] = [
-    {
-      source: `${aName} (A)`,
-      df: dfA,
-      ss: ssA,
-      ms: msA,
-      f: fA,
-      p: pA,
-      eta2: totalSs > 0 ? ssA / totalSs : null,
-    },
-    {
-      source: `${baName} (B(A))`,
-      df: dfBA,
-      ss: ssBA,
-      ms: msBA,
-      f: fBA,
-      p: pBA,
-      eta2: totalSs > 0 ? ssBA / totalSs : null,
-    },
-    {
-      source: `Erro (${rName.toLowerCase()})`,
-      df: dfE,
-      ss: ssE,
-      ms: msE,
-      f: null,
-      p: null,
-    },
-    {
-      source: 'Total',
-      df: dfA + dfBA + dfE,
-      ss: totalSs,
-      ms: null,
-      f: null,
-      p: null,
-    },
-  ];
+  const rows: AnovaRow[] = shouldPool
+    ? [
+        {
+          source: `${aName} (A)`,
+          df: dfA,
+          ss: ssA,
+          ms: msA,
+          f: fA,
+          p: pA,
+          eta2: totalSs > 0 ? ssA / totalSs : null,
+        },
+        {
+          source: `${baName} (B(A) — agrupado ao erro; p = ${fmt(pBA)} > ${fmt(poolingAlpha)})`,
+          df: origDfBA,
+          ss: ssBA,
+          ms: origMsBA,
+          f: fBA,
+          p: pBA,
+          eta2: totalSs > 0 ? ssBA / totalSs : null,
+        },
+        {
+          source: `Erro agrupado — pool (B(A) + ${rName.toLowerCase()})`,
+          df: dfPool,
+          ss: ssPool,
+          ms: msPool,
+          f: null,
+          p: null,
+        },
+        {
+          source: 'Total',
+          df: dfA + dfPool,
+          ss: totalSs,
+          ms: null,
+          f: null,
+          p: null,
+        },
+      ]
+    : [
+        {
+          source: `${aName} (A)`,
+          df: dfA,
+          ss: ssA,
+          ms: msA,
+          f: fA,
+          p: pA,
+          eta2: totalSs > 0 ? ssA / totalSs : null,
+        },
+        {
+          source: `${baName} (B(A))`,
+          df: origDfBA,
+          ss: ssBA,
+          ms: origMsBA,
+          f: fBA,
+          p: pBA,
+          eta2: totalSs > 0 ? ssBA / totalSs : null,
+        },
+        {
+          source: `Erro (${rName.toLowerCase()})`,
+          df: origDfE,
+          ss: ssE,
+          ms: origMsE,
+          f: null,
+          p: null,
+        },
+        {
+          source: 'Total',
+          df: dfA + origDfBA + origDfE,
+          ss: totalSs,
+          ms: null,
+          f: null,
+          p: null,
+        },
+      ];
 
   const interpretations: string[] = [];
   if (pA !== null) {
@@ -594,7 +789,11 @@ export function anovaNested(
         : `Sem evidência de efeito de ${aName.toLowerCase()} (F = ${fmt(fA)}, p = ${fmt(pA)} ≥ ${fmt(alpha)}).`,
     );
   }
-  if (pBA !== null) {
+  if (shouldPool) {
+    interpretations.push(
+      `Pooling condicional aplicado: ${baName.toLowerCase()} não significativo (p = ${fmt(pBA)} > ${fmt(poolingAlpha)}) foi agrupado ao erro residual, elevando os GL do denominador de ${origDfBA} para ${dfPool} (Bancroft / Montgomery).`,
+    );
+  } else if (pBA !== null) {
     interpretations.push(
       pBA < alpha
         ? `Efeito de ${baName.toLowerCase()} significativo (F = ${fmt(fBA)}, p = ${fmt(pBA)} < ${fmt(alpha)}); há variação de amostragem.`
@@ -630,8 +829,29 @@ export function anovaNested(
     },
     twoLevel: false,
     iso5725: null,
-    method: `ANOVA aninhada balanceada de três níveis (${aName} > ${baName} > ${rName})`,
-    reference: REFERENCE,
+    ...(shouldPool
+      ? {
+          pooledSamples: true,
+          poolingAlpha,
+          originalPValueSamples: pBA,
+          originalDfE: origDfE,
+          originalDfBA: origDfBA,
+          pooledDf: dfPool,
+          pooledMs: msPool,
+        }
+      : {
+          pooledSamples: false,
+          originalPValueSamples: pBA,
+          originalDfE: origDfE,
+          originalDfBA: origDfBA,
+        }),
+    operatorMeans: Object.fromEntries(operatorMeans),
+    method: shouldPool
+      ? `ANOVA aninhada reduzida com pooling de B(A) (${aName} > pool[${baName} + ${rName}])`
+      : `ANOVA aninhada balanceada de três níveis (${aName} > ${baName} > ${rName})`,
+    reference: shouldPool
+      ? `${REFERENCE} Bancroft (1964) / AIAG MSA (pooling p > ${poolingAlpha}).`
+      : REFERENCE,
     interpretation: interpretations.join(' '),
     warnings,
   };
@@ -1040,6 +1260,22 @@ export interface GageRRNestedOptions {
   labels?: NestedFactorLabels;
   /** Modo do estudo: 'destructive' (ensaio destrutivo: Operador > Amostra > Réplica) ou 'nested_day' (dimensional: Dia > Peça > Réplica). */
   mode?: 'destructive' | 'nested_day';
+  /** Pooling condicional de B(A) com o erro residual quando p_B(A) > poolingAlpha (padrão false). */
+  poolNonSignificantSamples?: boolean;
+  /** Limiar de p-valor para pooling de B(A); padrão 0,25. */
+  poolingAlpha?: number;
+  /** Efeito de operador: 'random' (componente aleatório em σ²_GRR) ou 'fixed' (teste de viés sem inflar σ²_GRR). */
+  operatorEffect?: NestedOperatorEffect;
+  /** Método de intervalo de confiança para σ_GRR e %P/T: 'satterthwaite' ou 'mls' (Burdick & Graybill). */
+  ciMethod?: NestedCiMethod;
+}
+
+export interface OperatorBiasTestResult {
+  f: number | null;
+  p: number | null;
+  significant: boolean;
+  maxDiff: number;
+  operatorMeans: Record<string, number>;
 }
 
 export interface GageRRNestedComponent {
@@ -1089,9 +1325,14 @@ export interface GageRRNestedResult {
   rawMetrics: Record<string, number | null>;
   intervals: {
     sigmaGrr: GageRRConfidenceInterval | null;
+    sigmaGrrMls?: GageRRConfidenceInterval | null;
     grrPct: GageRRConfidenceInterval | null;
     ptPct: GageRRConfidenceInterval | null;
   };
+  operatorEffect?: NestedOperatorEffect;
+  ciMethod?: NestedCiMethod;
+  pooledSamples?: boolean;
+  operatorBiasTest?: OperatorBiasTestResult | null;
   ndc: number | null;
   tables: AnalysisTable[];
   charts: AnalysisChart[];
@@ -1220,12 +1461,31 @@ function extractNestedMatrix(input: GageRRNestedInput, labels?: NestedFactorLabe
   };
 }
 
-function nestedDegreesOfFreedom(anova: NestedAnovaResult): {
+function nestedDegreesOfFreedom(
+  anova: NestedAnovaResult,
+  operatorEffect: NestedOperatorEffect = 'random',
+): {
   sample: number | null;
   operator: number | null;
   grr: number | null;
 } {
   const { replicates: n, samplesPerOperator: b, dfA, dfBA, dfE, msA, msBA, msE } = anova;
+
+  // Quando Operador é modelado como fator fixo, σ²_GRR = σ²_e com GL = dfE (ou dfPool).
+  if (operatorEffect === 'fixed') {
+    return {
+      sample:
+        !anova.twoLevel && !anova.pooledSamples && msBA !== null && anova.components.sample.variance > 0
+          ? satterthwaite([
+              { ms: msBA, coefficient: 1 / n, df: dfBA },
+              { ms: msE, coefficient: -1 / n, df: dfE },
+            ])
+          : null,
+      operator: null,
+      grr: dfE > 0 ? dfE : null,
+    };
+  }
+
   if (anova.twoLevel || b === 1) {
     return {
       sample: null,
@@ -1245,6 +1505,29 @@ function nestedDegreesOfFreedom(anova: NestedAnovaResult): {
           : null,
     };
   }
+
+  // Modelo reduzido com pooling de B(A) ao erro residual (MS_E = MS_pool, dfE = dfPool)
+  if (anova.pooledSamples) {
+    const bn = b * n;
+    return {
+      sample: null,
+      operator:
+        anova.components.operator.variance > 0
+          ? satterthwaite([
+              { ms: msA, coefficient: 1 / bn, df: dfA },
+              { ms: msE, coefficient: -1 / bn, df: dfE },
+            ])
+          : null,
+      grr:
+        anova.components.repeatability.variance + anova.components.operator.variance > 0
+          ? satterthwaite([
+              { ms: msA, coefficient: 1 / bn, df: dfA },
+              { ms: msE, coefficient: 1 - 1 / bn, df: dfE },
+            ])
+          : null,
+    };
+  }
+
   if (msBA === null) {
     return { sample: null, operator: null, grr: null };
   }
@@ -1272,6 +1555,54 @@ function nestedDegreesOfFreedom(anova: NestedAnovaResult): {
           ])
         : null,
   };
+}
+
+function computeNestedMlsGrrInterval(
+  anova: NestedAnovaResult,
+  operatorEffect: NestedOperatorEffect,
+  confidence: number,
+  effectiveDf: number | null,
+): GageRRConfidenceInterval | null {
+  const { replicates: n, samplesPerOperator: b, dfA, dfBA, dfE, msA, msBA, msE } = anova;
+  if (operatorEffect === 'fixed') {
+    return mlsSdInterval([{ ms: msE, coefficient: 1, df: dfE }], [], confidence, effectiveDf);
+  }
+  if (anova.twoLevel || b === 1) {
+    return mlsSdInterval(
+      [
+        { ms: msA, coefficient: 1 / n, df: dfA },
+        { ms: msE, coefficient: 1 - 1 / n, df: dfE },
+      ],
+      [],
+      confidence,
+      effectiveDf,
+    );
+  }
+  if (anova.pooledSamples) {
+    const bn = b * n;
+    return mlsSdInterval(
+      [
+        { ms: msA, coefficient: 1 / bn, df: dfA },
+        { ms: msE, coefficient: 1 - 1 / bn, df: dfE },
+      ],
+      [],
+      confidence,
+      effectiveDf,
+    );
+  }
+  if (msBA === null || dfBA < 1) {
+    return mlsSdInterval([{ ms: msE, coefficient: 1, df: dfE }], [], confidence, effectiveDf);
+  }
+  const bn = b * n;
+  return mlsSdInterval(
+    [
+      { ms: msE, coefficient: 1, df: dfE },
+      { ms: msA, coefficient: 1 / bn, df: dfA },
+    ],
+    [{ ms: msBA, coefficient: 1 / bn, df: dfBA }],
+    confidence,
+    effectiveDf,
+  );
 }
 
 function componentTable(
@@ -1317,6 +1648,7 @@ function intervalTable(
   components: GageRRNestedComponent[],
   intervals: GageRRNestedResult['intervals'],
   metrics: GageRRNestedMetric[],
+  ciMethod: NestedCiMethod = 'satterthwaite',
 ): AnalysisTable {
   const rows: Array<Array<string | number>> = [];
   const grrSd = components.find((component) => component.key === 'grr')?.standardDeviation ?? null;
@@ -1324,12 +1656,22 @@ function intervalTable(
   const ptPct = metrics.find((metric) => metric.key === 'pt_pct')?.value ?? null;
   if (intervals.sigmaGrr) {
     rows.push([
-      'σ_GRR',
+      ciMethod === 'mls' ? 'σ_GRR (MLS — Burdick & Graybill)' : 'σ_GRR',
       round6(grrSd) ?? '—',
       round6(intervals.sigmaGrr.df) ?? '—',
       round6(intervals.sigmaGrr.lower) ?? '—',
       round6(intervals.sigmaGrr.upper) ?? '—',
       `${fmt(intervals.sigmaGrr.confidence * 100)}%`,
+    ]);
+  }
+  if (ciMethod !== 'mls' && intervals.sigmaGrrMls) {
+    rows.push([
+      'σ_GRR (MLS comparativo — GL baixos)',
+      round6(grrSd) ?? '—',
+      round6(intervals.sigmaGrrMls.df) ?? '—',
+      round6(intervals.sigmaGrrMls.lower) ?? '—',
+      round6(intervals.sigmaGrrMls.upper) ?? '—',
+      `${fmt(intervals.sigmaGrrMls.confidence * 100)}%`,
     ]);
   }
   if (intervals.grrPct) {
@@ -1353,10 +1695,16 @@ function intervalTable(
     ]);
   }
   return {
-    title: 'Intervalos de confiança (Satterthwaite)',
+    title:
+      ciMethod === 'mls'
+        ? 'Intervalos de confiança (MLS — Burdick & Graybill)'
+        : 'Intervalos de confiança (Satterthwaite)',
     columns: ['Métrica', 'Estimativa', 'gl efetivos', 'IC inferior', 'IC superior', 'Confiança'],
     rows,
-    note: `IC de σ_GRR por χ²; IC de %GRR pela razão de variâncias GRR/amostra com quantis F. ${CI_REFERENCE}`,
+    note:
+      ciMethod === 'mls'
+        ? `IC de σ_GRR e %P/T pelo método Modified Large Sample (MLS — Graybill & Wang 1980; Ting et al. 1990; Burdick & Graybill 1992), robusto para graus de liberdade baixos. ${CI_REFERENCE}`
+        : `IC de σ_GRR por χ² (Satterthwaite) com comparativo MLS (Burdick & Graybill); IC de %GRR pela razão de variâncias GRR/amostra com quantis F. ${CI_REFERENCE}`,
   };
 }
 
@@ -1364,6 +1712,7 @@ function anovaTable(
   rows: AnovaRow[],
   twoLevel: boolean,
   labels?: NestedFactorLabels,
+  pooledSamples = false,
 ): AnalysisTable {
   const aName = labels?.levelALabel ?? 'Operador';
   const baName = labels?.levelBALabel ?? 'Amostra(Operador)';
@@ -1371,7 +1720,9 @@ function anovaTable(
   return {
     title: twoLevel
       ? 'ANOVA aninhada de dois níveis (ISO 5725-2)'
-      : 'ANOVA aninhada de três níveis',
+      : pooledSamples
+        ? 'ANOVA aninhada reduzida (pooling condicional de B(A))'
+        : 'ANOVA aninhada de três níveis',
     columns: ['Fonte', 'gl', 'SS', 'MS', 'F', 'p'],
     rows: rows.map((row) => [
       row.source,
@@ -1383,7 +1734,9 @@ function anovaTable(
     ]),
     note: twoLevel
       ? `${aName} > ${rName}: σ²_B(A) não é separável; resultado delegado ao ISO 5725-2.`
-      : `${aName} > ${baName} > ${rName}. F_A = MS_A/MS_B(A); F_B(A) = MS_B(A)/MS_E.`,
+      : pooledSamples
+        ? `${aName} > pool[${baName} + ${rName}]: termo B(A) não significativo (p > 0,25) agrupado ao erro residual (Bancroft / Montgomery). F_A = MS_A/MS_pool.`
+        : `${aName} > ${baName} > ${rName}. F_A = MS_A/MS_B(A); F_B(A) = MS_B(A)/MS_E.`,
   };
 }
 
@@ -1515,14 +1868,24 @@ export function gageRRNested(
   const criteria = normalizeCriteria(options.criteria);
   const mode = options.mode ?? 'destructive';
   const labels = options.labels;
+  const operatorEffect: NestedOperatorEffect = options.operatorEffect ?? 'random';
+  const ciMethod: NestedCiMethod = options.ciMethod ?? 'satterthwaite';
+  const poolNonSignificantSamples = options.poolNonSignificantSamples === true;
+  const poolingAlpha = options.poolingAlpha ?? 0.25;
   const baLabel = labels?.levelBALabel ?? (mode === 'nested_day' ? 'Peça (dentro do dia)' : 'Amostra(operador)');
 
   const data = extractNestedMatrix(input, labels);
-  const anova = anovaNested(data.observations, { alpha, labels });
-  const dfs = nestedDegreesOfFreedom(anova);
+  const anova = anovaNested(data.observations, {
+    alpha,
+    labels,
+    poolNonSignificantSamples,
+    poolingAlpha,
+  });
+  const dfs = nestedDegreesOfFreedom(anova, operatorEffect);
   const repVariance = anova.components.repeatability.variance;
   const sampleVariance = anova.components.sample.variance;
-  const operatorVariance = anova.components.operator.variance;
+  const operatorVariance =
+    operatorEffect === 'fixed' ? 0 : anova.components.operator.variance;
   const grrVariance = repVariance + operatorVariance;
   const totalVariance = grrVariance + sampleVariance;
   const totalSd = safeSqrt(totalVariance);
@@ -1536,19 +1899,39 @@ export function gageRRNested(
         : 0
       : null;
 
+  // Teste de viés sistemático entre operadores (especialmente relevante quando Fator Fixo)
+  const opMeansRecord = anova.operatorMeans ?? {};
+  const opMeanValues = Object.values(opMeansRecord);
+  const maxOpDiff =
+    opMeanValues.length >= 2
+      ? Math.max(...opMeanValues) - Math.min(...opMeanValues)
+      : 0;
+  const operatorBiasTest: OperatorBiasTestResult = {
+    f: anova.fA,
+    p: anova.pA,
+    significant: anova.pA !== null && anova.pA < alpha,
+    maxDiff: maxOpDiff,
+    operatorMeans: opMeansRecord,
+  };
+
   const sampleLabel = anova.twoLevel
     ? `${baLabel} — não estimável (b = 1)`
-    : mode === 'nested_day'
-      ? `${baLabel} — variação do produto (σ²_peça(dia))`
-      : `${baLabel} — variação de amostragem (σ²_amostra)`;
+    : anova.pooledSamples
+      ? `${baLabel} — agrupado ao erro (pool; p > ${fmt(poolingAlpha)})`
+      : mode === 'nested_day'
+        ? `${baLabel} — variação do produto (σ²_peça(dia))`
+        : `${baLabel} — variação de amostragem (σ²_amostra)`;
 
   const operLabel =
-    mode === 'nested_day'
-      ? `Reprodutibilidade entre dias (σ²_dia)`
-      : `Reprodutibilidade (σ²_oper)`;
+    operatorEffect === 'fixed'
+      ? `Operador (Fator fixo — avaliado por teste F de viés)`
+      : mode === 'nested_day'
+        ? `Reprodutibilidade entre dias (σ²_dia)`
+        : `Reprodutibilidade (σ²_oper)`;
 
-  const repLabel =
-    mode === 'nested_day'
+  const repLabel = anova.pooledSamples
+    ? 'Repetibilidade agrupada — pool B(A)+E (σ²_e)'
+    : mode === 'nested_day'
       ? 'Repetibilidade intra-peça (σ²_rep)'
       : 'Repetibilidade (σ²_e)';
 
@@ -1570,7 +1953,9 @@ export function gageRRNested(
       truncated: false,
       estimable: true,
       df: anova.dfE,
-      formula: 'σ²_e = MS_E',
+      formula: anova.pooledSamples
+        ? 'σ²_e = MS_pool = (SS_B(A) + SS_E)/(ν_B(A) + ν_E)'
+        : 'σ²_e = MS_E',
     },
     {
       key: 'sample',
@@ -1578,37 +1963,55 @@ export function gageRRNested(
       variance: sampleVariance,
       rawVariance: anova.components.sample.rawVariance,
       truncated: anova.components.sample.truncated,
-      estimable: !anova.twoLevel,
+      estimable: !anova.twoLevel && !anova.pooledSamples,
       df: dfs.sample,
       formula: anova.twoLevel
         ? 'σ²_amostra não estimável com b = 1'
-        : mode === 'nested_day'
-          ? 'σ²_peça(dia) = max(0, (MS_B(A) − MS_E)/n)'
-          : 'σ²_amostra = max(0, (MS_B(A) − MS_E)/n)',
+        : anova.pooledSamples
+          ? `Agrupado ao erro residual (p = ${fmt(anova.originalPValueSamples)} > ${fmt(poolingAlpha)})`
+          : mode === 'nested_day'
+            ? 'σ²_peça(dia) = max(0, (MS_B(A) − MS_E)/n)'
+            : 'σ²_amostra = max(0, (MS_B(A) − MS_E)/n)',
     },
     {
       key: 'operator',
       label: operLabel,
       variance: operatorVariance,
-      rawVariance: anova.components.operator.rawVariance,
-      truncated: anova.components.operator.truncated,
-      estimable: true,
+      rawVariance: operatorEffect === 'fixed' ? null : anova.components.operator.rawVariance,
+      truncated: operatorEffect === 'fixed' ? false : anova.components.operator.truncated,
+      estimable: operatorEffect !== 'fixed',
       df: dfs.operator,
-      formula: anova.twoLevel
-        ? 'σ²_oper = max(0, (MS_A − MS_E)/n)'
-        : mode === 'nested_day'
-          ? 'σ²_dia = max(0, (MS_A − MS_B(A))/(b·n))'
-          : 'σ²_oper = max(0, (MS_A − MS_B(A))/(b·n))',
+      formula:
+        operatorEffect === 'fixed'
+          ? `Fator fixo: F = ${fmt(anova.fA)}, p = ${fmt(anova.pA)} (não compõe σ²_GRR)`
+          : anova.twoLevel
+            ? 'σ²_oper = max(0, (MS_A − MS_E)/n)'
+            : anova.pooledSamples
+              ? 'σ²_oper = max(0, (MS_A − MS_pool)/(b·n))'
+              : mode === 'nested_day'
+                ? 'σ²_dia = max(0, (MS_A − MS_B(A))/(b·n))'
+                : 'σ²_oper = max(0, (MS_A − MS_B(A))/(b·n))',
     },
     {
       key: 'grr',
       label: mode === 'nested_day' ? 'Precisão intermediária / GRR (σ²_GRR)' : 'Gage R&R (σ²_GRR)',
       variance: grrVariance,
-      rawVariance: repVariance + anova.components.operator.rawVariance,
-      truncated: repVariance + anova.components.operator.rawVariance < 0,
+      rawVariance:
+        operatorEffect === 'fixed'
+          ? repVariance
+          : repVariance + anova.components.operator.rawVariance,
+      truncated:
+        operatorEffect === 'fixed'
+          ? false
+          : repVariance + anova.components.operator.rawVariance < 0,
       estimable: true,
       df: dfs.grr,
-      formula: mode === 'nested_day' ? 'σ²_GRR = σ²_rep + σ²_dia' : 'σ²_GRR = σ²_e + σ²_oper',
+      formula:
+        operatorEffect === 'fixed'
+          ? 'σ²_GRR = σ²_e (Operador modelado como fator fixo)'
+          : mode === 'nested_day'
+            ? 'σ²_GRR = σ²_rep + σ²_dia'
+            : 'σ²_GRR = σ²_e + σ²_oper',
     },
     {
       key: 'total',
@@ -1642,20 +2045,28 @@ export function gageRRNested(
     };
   });
 
+  const sigmaGrrSatterthwaite = chiSquareSdInterval(grrVariance, dfs.grr, confidence);
+  const sigmaGrrMls = computeNestedMlsGrrInterval(anova, operatorEffect, confidence, dfs.grr);
+  const primarySigmaGrrCi = ciMethod === 'mls' ? sigmaGrrMls : sigmaGrrSatterthwaite;
+
   const intervals = {
-    sigmaGrr: chiSquareSdInterval(grrVariance, dfs.grr, confidence),
+    sigmaGrr: primarySigmaGrrCi,
+    sigmaGrrMls,
     grrPct: ratioPctInterval(grrVariance, sampleVariance, dfs.grr, dfs.sample, confidence),
     ptPct:
       tolerance !== null && grrVariance > 0
         ? (() => {
-            const base = chiSquareSdInterval(grrVariance, dfs.grr, confidence);
+            const base = primarySigmaGrrCi;
             if (!base) return null;
             return {
               lower: (100 * k * base.lower) / tolerance,
               upper: (100 * k * base.upper) / tolerance,
               df: base.df,
               confidence,
-              method: 'Satterthwaite (derivado de σ_GRR)',
+              method:
+                ciMethod === 'mls'
+                  ? 'MLS — Burdick & Graybill (derivado de σ_GRR)'
+                  : 'Satterthwaite (derivado de σ_GRR)',
             };
           })()
         : null,
@@ -1740,6 +2151,26 @@ export function gageRRNested(
       'Com b = 1, σ²_amostra não é estimável; o modelo de dois níveis do ISO 5725-2 foi usado e σ²_GRR = s_r² + s_L².',
     );
   }
+  if (anova.pooledSamples) {
+    notes.push(
+      `Pooling condicional de B(A) aplicado (p = ${fmt(anova.originalPValueSamples)} > ${fmt(poolingAlpha)}): GL do erro elevados de ${anova.originalDfE} para ${anova.pooledDf} (Bancroft / Montgomery).`,
+    );
+  }
+  if (operatorEffect === 'fixed') {
+    notes.push(
+      `Operador modelado como Fator Fixo (equipe fechada): σ²_GRR = σ²_e (ν = ${dfs.grr ?? '—'}); diferença entre operadores avaliada por teste F (F = ${fmt(operatorBiasTest.f)}, p = ${fmt(operatorBiasTest.p)}, amplitude = ${fmt(operatorBiasTest.maxDiff)}).`,
+    );
+    if (operatorBiasTest.significant) {
+      warnings.push(
+        `Viés sistemático significativo entre operadores (F = ${fmt(operatorBiasTest.f)}, p = ${fmt(operatorBiasTest.p)} < ${fmt(alpha)}; amplitude máxima = ${fmt(operatorBiasTest.maxDiff)}). Padronize/treine os operadores antes de liberar o método.`,
+      );
+    }
+  }
+  if (ciMethod === 'mls') {
+    notes.push(
+      'Intervalos de confiança de σ_GRR e %P/T calculados pelo método Modified Large Sample (MLS — Burdick & Graybill 1992 / Ting et al. 1990), robusto para GL baixos.',
+    );
+  }
   const truncated = components
     .filter((component) => component.truncated)
     .map((component) => component.label);
@@ -1753,9 +2184,9 @@ export function gageRRNested(
     warnings.push('Variância total nula; %GRR, %P/T e ndc não definidos.');
   } else if (grrVariance <= 0) {
     warnings.push('σ_GRR = 0; ndc não definido (tende ao infinito) e IC de %GRR não estimável.');
-  } else if (sampleVariance <= 0) {
+  } else if (sampleVariance <= 0 && !anova.pooledSamples) {
     warnings.push('σ_amostra = 0; ndc = 0 e IC de %GRR não estimável.');
-  } else if (intervals.grrPct === null) {
+  } else if (intervals.grrPct === null && !anova.pooledSamples) {
     warnings.push('Intervalo de %GRR não estimável com os graus de liberdade disponíveis.');
   }
   if (mode !== 'nested_day') {
@@ -1779,20 +2210,28 @@ export function gageRRNested(
     notes.push('ICs por Satterthwaite para σ_GRR, %GRR e %P/T.');
   } else {
     notes.push('Modelo aninhado: Operador > Amostra(Operador) > Réplica; componentes estimados pelo método dos momentos.');
-    notes.push('σ²_GRR = σ²_e + σ²_oper. A componente entre amostras é reportada separadamente como variação de amostragem e não compõe σ²_GRR.');
+    notes.push(
+      operatorEffect === 'fixed'
+        ? 'σ²_GRR = σ²_e (Operador como fator fixo; diferenças sistemáticas entre técnicos são testadas via ANOVA F sem inflar o componente aleatório de reprodutibilidade).'
+        : 'σ²_GRR = σ²_e + σ²_oper. A componente entre amostras é reportada separadamente como variação de amostragem e não compõe σ²_GRR.',
+    );
     notes.push('Em ensaio destrutivo cada réplica é um corpo de prova distinto; a repetibilidade inclui a variação entre corpos de prova.');
-    notes.push('ICs por Satterthwaite para σ_GRR, %GRR e %P/T; o IC de %GRR usa a razão de variâncias GRR/amostra e quantis F.');
-    notes.push('Premissas: delineamento balanceado, componentes aleatórios, resíduos normais e independentes, amostras homogêneas dentro do lote.');
+    notes.push(
+      ciMethod === 'mls'
+        ? 'ICs por MLS (Burdick & Graybill) para σ_GRR e %P/T; IC de %GRR pela razão de variâncias GRR/amostra.'
+        : 'ICs por Satterthwaite para σ_GRR, %GRR e %P/T (com comparativo MLS disponível na tabela); o IC de %GRR usa a razão de variâncias GRR/amostra e quantis F.',
+    );
+    notes.push('Premissas: delineamento balanceado, resíduos normais e independentes, amostras homogêneas dentro do lote.');
   }
   if (homogeneity) {
     notes.push(`Homogeneidade do lote: ${homogeneity.interpretation}`);
   }
 
   const tables: AnalysisTable[] = [
-    anovaTable(anova.rows, anova.twoLevel, labels),
+    anovaTable(anova.rows, anova.twoLevel, labels, anova.pooledSamples === true),
     sampleTable(data, labels),
     componentTable(components, mode),
-    intervalTable(components, intervals, metrics),
+    intervalTable(components, intervals, metrics, ciMethod),
   ];
   if (homogeneity) tables.push(homogeneity.table);
 
@@ -1840,6 +2279,10 @@ export function gageRRNested(
     metrics,
     rawMetrics,
     intervals,
+    operatorEffect,
+    ciMethod,
+    pooledSamples: anova.pooledSamples === true,
+    operatorBiasTest,
     ndc,
     tables,
     charts: buildCharts(data, labels),

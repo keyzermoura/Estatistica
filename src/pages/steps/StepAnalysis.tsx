@@ -67,6 +67,7 @@ import {
   AnalysisParametersTab,
   AnalysisQcTab,
   AnalysisUncertaintyTab,
+  DestructiveModelCard,
 } from './analysis';
 
 function newUncertaintyItem(validationId: string): UncertaintyItem {
@@ -1046,7 +1047,31 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
       {/* Conteúdo Renderizado por Aba Desacoplada */}
       {activeTab === 'parameters' ? (
-        <AnalysisParametersTab parameters={analysis.parameters} />
+        <div className="space-y-4">
+          {profile.id === 'physical-destructive' ? (
+            <DestructiveModelCard
+              reportConfig={bundle.validation.reportConfig}
+              locked={locked}
+              onSave={(patch: Partial<ReportConfig>) => {
+                if (locked) return;
+                updateValidation(
+                  {
+                    ...bundle.validation,
+                    reportConfig: {
+                      ...bundle.validation.reportConfig,
+                      ...patch,
+                    },
+                  },
+                  bundle.validation.responsible.trim() || 'sistema',
+                  'Atualização da modelagem estatística destrutiva (mitigação de GL)',
+                );
+                toast.push('Modelagem estatística destrutiva aplicada e recalculada.');
+                reload();
+              }}
+            />
+          ) : null}
+          <AnalysisParametersTab parameters={analysis.parameters} />
+        </div>
       ) : null}
 
       {activeTab === 'qc' ? (

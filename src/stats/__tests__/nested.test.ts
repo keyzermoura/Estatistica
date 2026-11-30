@@ -4,10 +4,12 @@ import {
   NESTED_DESTRUCTIVE_WARNING,
   anovaNested,
   buildDesign,
+  chi2Inv,
   gageRRNested,
   gagerrNested,
   homogeneityCheck,
   iso5725Analysis,
+  mlsVarianceInterval,
   nestedDesignN,
   rerandomize,
   type GageRRNestedResult,
@@ -650,5 +652,118 @@ describe('homogeneityCheck — validação de entrada', () => {
 describe('alias gagerrNested', () => {
   it('aponta para a mesma implementação', () => {
     expect(gagerrNested).toBe(gageRRNested);
+  });
+});
+
+describe('Mitigação de GL baixos em ANOVA aninhada destrutiva (Pooling, Fator Fixo, MLS)', () => {
+  // Amostras homogêneas dentro de cada operador (p_B(A) > 0,25) + leve diferença entre operadores
+  const homogeneousSamplesY = [
+    [
+      [10.0, 10.4, 9.6],
+      [10.1, 10.3, 9.7],
+    ],
+    [
+      [10.8, 11.2, 10.5],
+      [10.9, 11.1, 10.6],
+    ],
+  ];
+
+  // Amostras fortemente heterogêneas dentro de cada operador (p_B(A) << 0,05)
+  const heterogeneousSamplesY = [
+    [
+      [10.0, 10.1, 9.9],
+      [14.0, 14.1, 13.9],
+    ],
+    [
+      [10.2, 10.3, 10.1],
+      [14.2, 14.3, 14.1],
+    ],
+  ];
+
+  it('aplica pooling condicional de B(A) quando p_B(A) > 0,25 e amplia os GL do erro', () => {
+    const unpooled = gageRRNested({ y: homogeneousSamplesY, tolerance: 6 });
+    const pooled = gageRRNested(
+      { y: homogeneousSamplesY, tolerance: 6 },
+      { poolNonSignificantSamples: true, poolingAlpha: 0.25 },
+    );
+
+    expect(unpooled.anova.pBA!).toBeGreaterThan(0.25);
+    expect(pooled.pooledSamples).toBe(true);
+    expect(pooled.anova.pooledSamples).toBe(true);
+    // dfBA original (2) + dfE original (8) = 10
+    expect(pooled.anova.dfE).toBe(10);
+    expect(pooled.anova.pooledDf).toBe(10);
+    expect(pooled.anova.components.sample.variance).toBe(0);
+    expect(pooled.tables[0].title).toContain('pooling condicional');
+  });
+
+  it('NÃO aplica pooling de B(A) quando há heterogeneidade real entre amostras (p_B(A) ≤ 0,25)', () => {
+    const result = gageRRNested(
+      { y: heterogeneousSamplesY, tolerance: 10 },
+      { poolNonSignificantSamples: true, poolingAlpha: 0.25 },
+    );
+
+    expect(result.anova.pBA!).toBeLessThan(0.05);
+    expect(result.pooledSamples).toBe(false);
+    expect(result.anova.dfBA).toBe(2);
+    expect(result.anova.dfE).toBe(8);
+    expect(result.anova.components.sample.variance).toBeGreaterThan(1);
+  });
+
+  it('modela Operador como Fator Fixo (sem colapso de ν_A em σ_GRR) e alerta viés sistemático', () => {
+    const fixed = gageRRNested(
+      { y: homogeneousSamplesY, tolerance: 6 },
+      { poolNonSignificantSamples: true, operatorEffect: 'fixed' },
+    );
+
+    expect(fixed.operatorEffect).toBe('fixed');
+    expect(fixed.rawMetrics.variance_operator).toBe(0);
+    expect(fixed.rawMetrics.variance_grr).toBeCloseTo(fixed.rawMetrics.variance_repeatability!, 10);
+    // GL de GRR não colapsa para ν_A = 1; permanece em dfPool = 10
+    expect(fixed.rawMetrics.df_grr).toBe(10);
+    expect(fixed.operatorBiasTest).not.toBeNull();
+    expect(fixed.operatorBiasTest!.significant).toBe(true);
+    expect(fixed.operatorBiasTest!.maxDiff).toBeGreaterThan(0.5);
+    expect(fixed.warnings.some((w) => w.includes('Viés sistemático significativo'))).toBe(true);
+  });
+
+  it('mlsVarianceInterval coincide exatamente com o IC χ² exato para um único quadrado médio', () => {
+    const ms = 2.5;
+    const df = 6;
+    const ci = mlsVarianceInterval([{ ms, coefficient: 1, df }], [], 0.95);
+    expect(ci).not.toBeNull();
+    const expectedLower = (df * ms) / chi2Inv(0.975, df);
+    const expectedUpper = (df * ms) / chi2Inv(0.025, df);
+    expect(ci!.lower).toBeCloseTo(expectedLower, 6);
+    expect(ci!.upper).toBeCloseTo(expectedUpper, 6);
+  });
+
+  it('calcula IC MLS (Burdick & Graybill) robusto para σ_GRR e %P/T mesmo com GL baixos (a=2, b=2, n=2)', () => {
+    const lowDofY = [
+      [
+        [10.0, 10.4],
+        [10.2, 10.5],
+      ],
+      [
+        [10.9, 11.3],
+        [11.0, 11.5],
+      ],
+    ];
+
+    const resMls = gageRRNested(
+      { y: lowDofY, tolerance: 8 },
+      { ciMethod: 'mls', confidence: 0.95 },
+    );
+
+    expect(resMls.ciMethod).toBe('mls');
+    expect(resMls.intervals.sigmaGrr).not.toBeNull();
+    expect(resMls.intervals.sigmaGrr!.method).toContain('MLS');
+    const sigma = resMls.rawMetrics.sigma_grr!;
+    expect(resMls.intervals.sigmaGrr!.lower).toBeGreaterThanOrEqual(0);
+    expect(resMls.intervals.sigmaGrr!.lower).toBeLessThanOrEqual(sigma);
+    expect(resMls.intervals.sigmaGrr!.upper).toBeGreaterThanOrEqual(sigma);
+    expect(resMls.intervals.ptPct).not.toBeNull();
+    expect(resMls.intervals.ptPct!.method).toContain('MLS');
+    expect(resMls.tables.some((t) => t.title.includes('MLS'))).toBe(true);
   });
 });

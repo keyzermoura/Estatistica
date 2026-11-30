@@ -612,6 +612,11 @@ function nestedStudy(
         criteria: nativeCriteria,
         unit: unitOf(context.options),
         homogeneity,
+        poolNonSignificantSamples:
+          context.options.nestedModel?.poolNonSignificantSamples === true,
+        poolingAlpha: context.options.nestedModel?.poolingAlpha,
+        operatorEffect: context.options.nestedModel?.operatorEffect ?? 'random',
+        ciMethod: context.options.nestedModel?.ciMethod ?? 'satterthwaite',
       },
     );
     return {

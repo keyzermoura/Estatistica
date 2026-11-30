@@ -148,6 +148,12 @@ export interface ReportConfig {
   homogeneityCheck?: boolean;
   /** Justificativa técnica quando a homogeneidade do lote é rejeitada. */
   homogeneityJustification?: string;
+  /** Pooling condicional de B(A) quando p > 0,25 no ensaio destrutivo (Bancroft / Montgomery). */
+  nestedPoolNonSignificant?: boolean;
+  /** Efeito de operador no ensaio destrutivo: 'random' (padrão) ou 'fixed' (equipe fechada). */
+  nestedOperatorEffect?: 'random' | 'fixed';
+  /** Método de IC para σ_GRR no ensaio destrutivo: 'satterthwaite' ou 'mls' (Burdick & Graybill). */
+  nestedCiMethod?: 'satterthwaite' | 'mls';
 }
 
 export interface Validation {
@@ -596,6 +602,9 @@ export const DEFAULT_REPORT_CONFIG: ReportConfig = {
   individualLsl: null,
   homogeneityCheck: false,
   homogeneityJustification: '',
+  nestedPoolNonSignificant: false,
+  nestedOperatorEffect: 'random',
+  nestedCiMethod: 'satterthwaite',
 };
 
 export const DEFAULT_DESIGN_INPUT: DesignInput = {
