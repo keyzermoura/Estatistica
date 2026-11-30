@@ -245,6 +245,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       step={5}
       title="Relatório e assinaturas"
       description="Revise o documento auditável, ajuste a identidade do laboratório, assine eletronicamente e exporte em DOCX, PDF ou pacote de evidências."
+      decisionGuideId="step_report"
       locked={locked}
       help={
         <>

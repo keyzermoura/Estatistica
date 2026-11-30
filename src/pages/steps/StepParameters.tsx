@@ -15,6 +15,7 @@ import { saveParameters, updateValidation } from '../../lib/repository';
 import { getProfileForMethod } from '../../profiles/index';
 import { criterionText } from '../../lib/criteria';
 import { CriteriaTable } from '../../components/CriteriaTable';
+import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
 import {
   Alert,
@@ -102,6 +103,7 @@ export function StepParameters({ bundle, goTo, reload }: StepProps) {
       step={1}
       title="Parâmetros e critérios da validação"
       description="Escolha o que será demonstrado. Para cada parâmetro, registre a justificativa e os critérios de aceitação aplicáveis a esta validação."
+      decisionGuideId="step_parameters"
       locked={locked}
       help={
         <>
@@ -244,8 +246,9 @@ export function StepParameters({ bundle, goTo, reload }: StepProps) {
                       </div>
                     ) : null}
                     <div>
-                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
-                        Critérios específicos desta validação
+                      <p className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                        <span>Critérios específicos desta validação</span>
+                        <HelpTerm topic="acceptance_criteria_hierarchy" />
                       </p>
                       <p className="mb-1.5 text-[11px] text-ink-400">
                         Substituem o critério global da mesma métrica. Remova o específico para

@@ -51,6 +51,7 @@ import {
   computeNormalProbabilityPlot,
 } from '../../stats/normality';
 import { cn, objectHash, uid } from '../../lib/utils';
+import type { DecisionGuideId } from '../../lib/decisionGuides';
 import { StepShell } from '../../components/wizard';
 import {
   Alert,
@@ -735,6 +736,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       step={4}
       title="Análise estatística e incerteza"
       description="Resultados calculados a partir dos dados brutos, com fórmula, valor, critério e veredito. Nenhum resultado é concluído sem critério cadastrado."
+      decisionGuideId={`analysis_${activeTab}` as DecisionGuideId}
       locked={locked}
       help={
         <>

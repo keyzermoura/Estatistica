@@ -512,6 +512,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       step={3}
       title="Coleta de dados"
       description="Registre as medições na ordem de execução, importe uma planilha modelo e verifique faltantes, valores fora da faixa e desbalanceamento antes de analisar."
+      decisionGuideId="step_collection"
       locked={locked}
       help={
         <>

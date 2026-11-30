@@ -11,6 +11,8 @@ import {
   ScrollText,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import type { DecisionGuideId } from '../../lib/decisionGuides';
+import { DecisionGuidePanel } from '../DecisionGuidePanel';
 import { Alert, HelpTip } from '../ui';
 
 export const WIZARD_STEPS = [
@@ -90,6 +92,7 @@ export function StepShell({
   title,
   description,
   help,
+  decisionGuideId,
   children,
   footer,
   locked,
@@ -99,6 +102,7 @@ export function StepShell({
   title: string;
   description?: string;
   help?: ReactNode;
+  decisionGuideId?: DecisionGuideId;
   children: ReactNode;
   footer?: ReactNode;
   locked?: boolean;
@@ -125,6 +129,7 @@ export function StepShell({
           Esta validação foi aprovada. Para alterar dados, crie uma nova versão na etapa de Auditoria.
         </Alert>
       ) : null}
+      {decisionGuideId ? <DecisionGuidePanel guideId={decisionGuideId} /> : null}
       <div className="space-y-4">{children}</div>
       {footer ? <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink-200/80 bg-white/90 p-3 shadow-lift backdrop-blur dark:border-ink-800 dark:bg-ink-900/90">{footer}</div> : null}
     </section>

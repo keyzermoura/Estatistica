@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Save, SlidersHorizontal } from 'lucide-react';
 import type { ReportConfig } from '../../../lib/types';
 import { HelpTerm } from '../../../components/StatisticalHelp';
+import { LiveDecisionImpact } from '../../../components/DecisionGuidePanel';
 import { Badge, Button, Card, CardBody, CardHeader, Field, Select, Switch } from '../../../components/ui';
 
 export function DestructiveModelCard({
@@ -126,6 +127,22 @@ export function DestructiveModelCard({
               <option value="mls">MLS — Burdick & Graybill (robusto p/ GL baixos)</option>
             </Select>
           </Field>
+        </div>
+
+        <div className="md:col-span-3">
+          <LiveDecisionImpact
+            title={`Pooling B(A): ${poolNonSignificant ? 'Ativado (p > 0,25)' : 'Desativado'} · Operador: ${operatorEffect === 'fixed' ? 'Fixo' : 'Aleatório'} · IC: ${ciMethod === 'mls' ? 'MLS (Burdick & Graybill)' : 'Satterthwaite'}`}
+            theory={
+              `${operatorEffect === 'fixed' ? 'Operadores são tratados como equipe fechada (avaliados via teste F + comparações múltiplas Tukey HSD, sem somar σ²_oper à variância aleatória de GRR).' : 'Operadores são tratados como amostra aleatória da população (σ²_oper entra em σ²_GRR com ν_A = a − 1).'} ${poolNonSignificant ? 'Se p_B(A) > 0,25, a variação entre amostras é agrupada ao erro interno para elevar os GL.' : 'Amostras dentro de operador B(A) permanecem separadas do erro interno.'}`
+            }
+            impact={
+              ciMethod === 'mls'
+                ? 'O intervalo de confiança MLS preserva cobertura real de 95% mesmo com ν = 2–3, evitando subestimar ou explodir %P/T; todas as escolhas acima são registradas automaticamente nos Pressupostos do Relatório.'
+                : 'Com Welch–Satterthwaite clássico, poucos operadores (a = 2–3) podem produzir ICs largos se σ_oper for relevante — compare sempre com a coluna MLS ou ative MLS quando ν_eff < 10.'
+            }
+            tone={operatorEffect === 'fixed' || ciMethod === 'mls' ? 'success' : 'info'}
+            helpTopic="nested_destructive"
+          />
         </div>
       </CardBody>
     </Card>

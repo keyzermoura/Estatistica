@@ -18,6 +18,8 @@ import { saveMethod, updateValidation } from '../../lib/repository';
 import { getProfileForFamily } from '../../profiles/index';
 import { parseNumber } from '../../lib/utils';
 import { CriteriaTable } from '../../components/CriteriaTable';
+import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
+import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
 import {
   Alert,
@@ -129,6 +131,7 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
       step={0}
       title="Método e identificação"
       description="Registre o método analítico, a faixa declarada, as referências normativas e os critérios globais de aceitação. Esses dados aparecem no relatório e alimentam a avaliação."
+      decisionGuideId="step_method"
       locked={locked}
       help={
         <>
@@ -241,7 +244,12 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
             </Select>
           </Field>
           <Field
-            label="Família de ensaio"
+            label={
+              <span className="inline-flex items-center gap-1">
+                <span>Família de ensaio</span>
+                <HelpTerm topic="method_family_selection" />
+              </span>
+            }
             hint="Define o perfil estatístico aplicado. Validações antigas permanecem analíticas."
           >
             <Select
@@ -258,7 +266,14 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
               ))}
             </Select>
           </Field>
-          <Field label="Tipo de validação">
+          <Field
+            label={
+              <span className="inline-flex items-center gap-1">
+                <span>Tipo de validação</span>
+                <HelpTerm topic="verification_vs_validation" />
+              </span>
+            }
+          >
             <Select
               value={method.validationType}
               disabled={locked}
@@ -273,6 +288,29 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
               ))}
             </Select>
           </Field>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <LiveDecisionImpact
+              title={`${METHOD_FAMILY_LABELS[method.family]} · ${VALIDATION_TYPE_LABELS[method.validationType]}`}
+              theory={
+                method.family === 'physical-destructive'
+                  ? 'Ativa ANOVA Aninhada Destrutiva (Operador > Amostra(Operador) > Corpo de Prova), controle de consumo de CPs, verificação de homogeneidade do lote e mitigações de GL (Pooling B(A), Operador Fixo e IC MLS).'
+                  : method.family === 'dimensional' || method.family === 'physical-nondestructive'
+                    ? 'Ativa Gage R&R Cruzado (Peças × Operadores × Réplicas), avaliação de resolução (regra 10:1), %GRR (%P/T), ndc, viés/linearidade do instrumento e regra de decisão contra LSL/USL.'
+                    : method.family === 'attribute'
+                      ? 'Ativa estudo de concordância categórica (Kappa de Fleiss/Cohen, eficácia, FAR e FRR) com códigos cegos e amostragem de itens limítrofes (borderline).'
+                      : 'Ativa o perfil analítico completo (ICH Q2(R2) / ISO 5725): linearidade, LD/LQ, repetibilidade, precisão intermediária, recuperação/En, perfil de exatidão e incerteza Top-Down Eurachem.'
+              }
+              impact={
+                method.validationType === 'verification'
+                  ? 'Em Verificação de método normalizado, o sistema sugere um conjunto enxuto de parâmetros confirmatórios (precisão, exatidão/tendência e incerteza) — válido apenas se o protocolo da norma não tiver sido modificado.'
+                  : method.validationType === 'partial'
+                    ? 'Em Validação Parcial, documente explicitamente na Etapa 2 por que cada parâmetro omitido não foi impactado pela alteração do método.'
+                    : 'Em Validação Completa, todos os parâmetros críticos de desempenho da família serão sugeridos e avaliados contra critérios pré-definidos.'
+              }
+              tone={method.family === 'physical-destructive' ? 'warning' : 'info'}
+              helpTopic="method_family_selection"
+            />
+          </div>
           <Input
             label="Unidade"
             value={method.unit}

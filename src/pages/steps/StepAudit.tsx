@@ -189,6 +189,7 @@ export function StepAudit({ bundle, analysis, goTo, reload }: StepProps) {
       step={6}
       title="Auditoria, versões e aprovação"
       description="Revise a trilha completa, baixe snapshots, aprove a validação e bloqueie os dados. Alterações posteriores exigem justificativa e nova versão."
+      decisionGuideId="step_audit"
       locked={validation.locked}
       help={
         <>

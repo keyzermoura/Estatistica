@@ -16,6 +16,7 @@ import {
   VerdictBadge,
 } from '../../../components/ui';
 import { ConformityDensityChartPlot } from '../../../components/charts';
+import { LiveDecisionImpact } from '../../../components/DecisionGuidePanel';
 import { HelpTerm } from '../../../components/StatisticalHelp';
 import { ExplainableDecisionDrawer, type ExplainableDecisionData } from '../../../components/ExplainableDecisionDrawer';
 
@@ -135,12 +136,38 @@ export function AnalysisConformityTab({
             </Alert>
           ) : null}
 
+          <LiveDecisionImpact
+            title={
+              conformityRule === 'simple_acceptance'
+                ? 'Aceitação Simples (Risco Compartilhado — w = 0)'
+                : conformityRule === 'guard_band'
+                  ? `Banda de Guarda (w = ${guardBandFactor} · U — Proteção ao Consumidor)`
+                  : `Limiar de Probabilidade (P(conforme) ≥ ${(probabilityThreshold * 100).toFixed(0)}%)`
+            }
+            theory={
+              conformityRule === 'simple_acceptance'
+                ? 'Declara conforme sempre que o resultado medido estiver entre LSL e USL, sem descontar a incerteza U da fronteira (ILAC G8: risco compartilhado).'
+                : conformityRule === 'guard_band'
+                  ? `Recua os limites de aceitação para [LSL + ${guardBandFactor}·U, USL − ${guardBandFactor}·U]. Com g = 1 (U a 95%), limita o risco de falsa aceitação (PFA) a ≤ 2,5% na fronteira.`
+                  : `Integra a distribuição de probabilidade do mensurando dentro de [LSL, USL] (JCGM 106) e só aprova quando a probabilidade real de conformidade atingir pelo menos ${(probabilityThreshold * 100).toFixed(0)}%.`
+            }
+            impact={
+              conformityRule === 'simple_acceptance'
+                ? 'Atenção: para medições muito próximas de LSL/USL, a probabilidade real de o item estar fora de especificação (PFA) pode chegar a 50%. Só use se acordado com o cliente/norma.'
+                : conformityRule === 'guard_band'
+                  ? 'Protege o consumidor contra falsa aceitação, porém exige incerteza U pequena (e ν_eff adequado): se U for inflacionada por poucos GL, a zona de aceitação encolhe drasticamente.'
+                  : 'Oferece o controle probabilístico mais rigoroso (especialmente em limites unilaterais ou processos próximos da especificação), exigindo orçamento de incerteza fidedigno.'
+            }
+            tone={conformityRule === 'simple_acceptance' ? 'warning' : 'info'}
+            helpTopic="decision_rules_ilac_g8"
+          />
+
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <Field
               label={
                 <span className="inline-flex items-center gap-1">
                   <span>Regra de decisão</span>
-                  <HelpTerm topic="coverage_factor_k" />
+                  <HelpTerm topic="decision_rules_ilac_g8" />
                 </span>
               }
               className="lg:col-span-2"

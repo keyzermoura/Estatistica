@@ -23,6 +23,7 @@ import { saveDesign, updateValidation } from '../../lib/repository';
 import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
+import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
 import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
@@ -260,6 +261,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     <StepShell
       step={2}
       title="Delineamento e tamanho de amostra"
+      decisionGuideId="step_design"
       description={
         attribute
           ? 'Defina itens, avaliadores, réplicas e categorias de referência; a ordem e os códigos das amostras são aleatorizados por uma semente reproduzível.'
@@ -502,6 +504,56 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               </Select>
             </Field>
             <Input label="Semente" type="number" value={input.seed} disabled={locked} onChange={(e) => update('seed', Number(e.target.value))} />
+            <div className="sm:col-span-2 lg:col-span-3">
+              <LiveDecisionImpact
+                title={
+                  profile.designTemplates.find((t) => t.designType === input.designType)?.label ??
+                  input.designType
+                }
+                theory={
+                  input.designType === 'nested_destructive'
+                    ? 'Modelo puramente aninhado: Operador > Amostra(Operador) > Corpo de Prova. Cada CP é consumido uma única vez; repetibilidade e homogeneidade do lote ficam combinadas no erro interno.'
+                    : input.designType === 'gage_rr'
+                      ? 'Modelo fatorial cruzado (Peças × Operadores × Réplicas): mede as mesmas peças em todos os operadores, permitindo isolar repetibilidade (EV), reprodutibilidade (AV), interação Peça×Operador e variação Peça-a-Peça (PV).'
+                      : input.designType === 'split_plot'
+                        ? 'Modelo de 2 estratos de erro (Parcela Principal vs. Subparcela): aleatoriza o fator difícil por bloco (testado contra Erro A) e o fator fácil dentro de cada parcela (testado contra Erro B).'
+                        : input.designType === 'attribute_agreement'
+                          ? 'Modelo categórico cego (Itens × Avaliadores × Réplicas): gera códigos aleatorizados para ocultar a referência e avalia concordância intra/interavaliador (Kappa) e taxas de erro FAR/FRR.'
+                          : input.designType === 'iso5725'
+                            ? 'Estudo colaborativo interlaboratorial (ISO 5725-2): decompõe a variância total de reprodutibilidade em repetibilidade interna (s_r) e variância entre laboratórios (s_L), com cartas de consistência de Mandel h e k.'
+                            : 'Modelo para precisão e calibração: separa variabilidade entre dias/analistas/blocos da repetibilidade interna (s_r) e permite agrupamento (pooling) entre níveis homogêneos.'
+                }
+                impact={
+                  input.designType === 'nested_destructive'
+                    ? 'Principal risco de GL: b = 1 amostra/op zera ν_B(A) e poucos operadores (a = 2–3) restringem ν_A = a − 1. Use o Otimizador abaixo ou as mitigações (Pooling / Operador Fixo / MLS) na Análise.'
+                    : input.designType === 'gage_rr'
+                      ? 'Mesmo com 90 medições (10×3×3), ν_operador = 2. Garanta p ≥ 10 peças representativas do processo para estabilizar %GRR e ndc.'
+                      : input.designType === 'split_plot'
+                        ? 'O teste do fator difícil depende dos GL do Erro A: ν_EA = (blocos − 1)·(níveis_A − 1). Planeje ≥ 4 blocos para evitar baixa potência no fator principal.'
+                        : input.designType === 'attribute_agreement'
+                          ? 'A largura do IC do Kappa depende do nº de itens (N ≥ 30 recomendado) e da inclusão de 20–30% de amostras limítrofes (borderline).'
+                          : 'Evite acumular muitas réplicas em apenas 1–2 dias: distribuir o mesmo esforço em mais dias/blocos eleva ν_eff e reduz drasticamente o fator k de incerteza.'
+                }
+                tone={
+                  riskAssessment.overallRisk === 'critical'
+                    ? 'warning'
+                    : riskAssessment.overallRisk === 'robust'
+                      ? 'success'
+                      : 'info'
+                }
+                helpTopic={
+                  input.designType === 'nested_destructive'
+                    ? 'nested_destructive'
+                    : input.designType === 'gage_rr'
+                      ? 'gage_rr_crossed'
+                      : input.designType === 'split_plot'
+                        ? 'split_plot_ancova'
+                        : input.designType === 'attribute_agreement'
+                          ? 'attribute_kappa_ci'
+                          : 'degrees_of_freedom'
+                }
+              />
+            </div>
             <Input
               label={
                 <span className="inline-flex items-center gap-1">

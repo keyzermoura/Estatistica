@@ -24,7 +24,13 @@ export type GlossaryTopicId =
   | 'post_hoc_tukey_dunnett'
   | 'pseudoreplication'
   | 'carryover_order_effect'
-  | 'split_plot_ancova';
+  | 'split_plot_ancova'
+  | 'method_family_selection'
+  | 'acceptance_criteria_hierarchy'
+  | 'randomization_blinding'
+  | 'decision_rules_ilac_g8'
+  | 'outliers_data_integrity'
+  | 'electronic_signature_audit';
 
 export interface GlossaryEntry {
   id: GlossaryTopicId;
@@ -511,5 +517,165 @@ export const STATISTICAL_GLOSSARY: Record<GlossaryTopicId, GlossaryEntry> = {
       'Montgomery, D. C. (2020) — Caps. 14 e 15 (Split-Plot e ANCOVA)',
     ],
     relatedTopics: ['degrees_of_freedom', 'pseudoreplication', 'nested_destructive'],
+  },
+
+  method_family_selection: {
+    id: 'method_family_selection',
+    title: 'Família Estatística do Método',
+    symbol: 'Analítico · Dimensional · Físico · Atributo',
+    category: 'Delineamento',
+    summary:
+      'Define o modelo matemático, o delineamento experimental, as colunas de coleta e o orçamento de incerteza que serão aplicados durante toda a validação.',
+    theory:
+      'Métodos laboratoriais possuem estruturas físicas distintas: (1) Analítico/Químico foca em linearidade, LD/LQ, recuperação, precisão intermediária e perfil de exatidão (ICH Q2(R2) / ISO 5725); (2) Dimensional e Físico Não Destrutivo reutilizam as mesmas peças em Gage R&R cruzado (AIAG MSA) e avaliam %GRR, ndc e resolução frente à tolerância T = USL − LSL; (3) Físico Destrutivo consome cada corpo de prova uma única vez, exigindo ANOVA Aninhada e verificação de homogeneidade do lote; (4) Atributo classifica categorias (conforme/não conforme) via Kappa de Cohen/Fleiss, eficácia, FAR e FRR.',
+    formula: 'T = USL − LSL  |  Resolução ≤ 0,10 · T (regra 10:1 MSA)',
+    impactOnStudy:
+      'Escolher a família incorreta invalida todo o modelo estatístico: por exemplo, analisar um ensaio destrutivo como Gage R&R cruzado ignora que as peças não são reutilizadas e mistura variância do lote com repetibilidade; já tratar ensaio dimensional como analítico omite resolução, ndc e %P/T.',
+    practicalExample:
+      'Um ensaio de tração de fio cirúrgico (rompimento do corpo de prova) deve ser cadastrado como "Físico Destrutivo" com LSL/USL preenchidos — assim o sistema ativa automaticamente o modelo aninhado (Operador > Amostra(Operador) > CP), controle de consumo de CPs e mitigações de GL.',
+    whatToDo: [
+      'Confirme se a amostra é destruída no ensaio: se sim, use "Físico Destrutivo"; se a mesma peça é medida repetidamente, use "Dimensional" ou "Físico Não Destrutivo".',
+      'Se o resultado final for uma categoria/classe (Passa/Falha, Positivo/Negativo), selecione "Atributo".',
+      'Para perfis com tolerância (Dimensional e Físicos), informe LSL, USL e Resolução na mesma unidade das medições.',
+    ],
+    references: [
+      'ABNT NBR ISO/IEC 17025:2017, Cláusula 7.2.2',
+      'AIAG MSA 4th Edition (2010)',
+      'ICH Q2(R2) — Validation of Analytical Procedures (2023)',
+    ],
+    relatedTopics: ['verification_vs_validation', 'nested_destructive', 'gage_rr_crossed', 'attribute_kappa_ci'],
+  },
+
+  acceptance_criteria_hierarchy: {
+    id: 'acceptance_criteria_hierarchy',
+    title: 'Critérios de Aceitação & Precedência',
+    symbol: 'Específico da Validação > Global do Método',
+    category: 'Testes & Decisão',
+    summary:
+      'Regra de governança que determina o limite numérico usado para emitir o veredito (Conforme / Não conforme) sem ambiguidade ou pós-racionalização.',
+    theory:
+      'Segundo a ISO/IEC 17025:2017 (§7.2.2.3), os critérios de desempenho devem ser definidos ANTES da execução experimental, baseados no uso pretendido do método (fitness-for-purpose). O sistema mantém dois níveis: critérios globais no cadastro do Método (aplicáveis a todas as validações/verificações daquele método) e critérios específicos da Validação (que sobrescrevem o global apenas para aquela métrica quando há justificativa técnica documentada).',
+    formula: 'Veredito = Conforme se métrica satisfaz limite pré-definido; sem critério → "Não avaliado"',
+    impactOnStudy:
+      'Deixar métricas sem critério impede a emissão de veredito conclusivo ("Não avaliado"). Por outro lado, alterar critérios após observar resultados ruins sem justificativa técnica constitui desvio grave de integridade (p-hacking / viés de confirmação) em auditorias de acreditação.',
+    practicalExample:
+      'O método global exige CV ≤ 2,0% para repetibilidade. Em uma matriz biológica mais complexa, a equipe registra na Etapa 2 um critério específico CV ≤ 5,0% com a justificativa baseada na AOAC/FDA — o sistema risca o critério global de 2,0% e documenta a substituição no relatório.',
+    whatToDo: [
+      'Cadastre os critérios padrão do método na Etapa 1 (botão "Adicionar sugeridos" ou limites da norma de referência).',
+      'Na Etapa 2 (Parâmetros), justifique tanto a inclusão quanto a exclusão de cada parâmetro aplicável.',
+      'Use critérios específicos da validação somente quando a matriz, faixa ou norma daquele estudo justificar diferença frente ao padrão global.',
+    ],
+    references: [
+      'ABNT NBR ISO/IEC 17025:2017, §7.2.2.3 e §7.2.2.4',
+      'Eurachem Guide — The Fitness for Purpose of Analytical Methods (2014)',
+    ],
+    relatedTopics: ['verification_vs_validation', 'decision_rules_ilac_g8'],
+  },
+
+  randomization_blinding: {
+    id: 'randomization_blinding',
+    title: 'Aleatorização, Semente Reprodutível & Cegamento',
+    symbol: 'Seed PRNG (Mulberry32)',
+    category: 'Delineamento',
+    summary:
+      'Executar medições em ordem aleatória (e com códigos cegos em atributo) protege o estudo contra deriva instrumental, efeito de ordem e viés inconsciente do avaliador.',
+    theory:
+      'A aleatorização é o pilar do planejamento de experimentos (Fisher / Montgomery): ela converte fatores de ruído desconhecidos que variam no tempo (aquecimento do equipamento, fadiga do operador, degradação de reagente) em erro aleatório não enviesado, validando os testes F e t da ANOVA. A semente numérica (seed) torna a sequência 100% reprodutível para auditoria. Em estudos de atributo, o cegamento (códigos A-001, A-002...) garante que o avaliador não memorize classificações anteriores nem consulte a referência.',
+    formula: 'Ordem(i) = Permutação_reprodutível(1..N, seed)',
+    impactOnStudy:
+      'Executar todas as réplicas de um nível/operador em bloco sequencial sem aleatorização viola a independência dos erros, gera autocorrelação (Durbin–Watson baixo), mascara deriva temporal como diferença entre operadores e pode produzir falsos positivos graves na ANOVA.',
+    practicalExample:
+      'Se o Operador 1 mede todas as peças pela manhã (sala a 20 °C) e o Operador 2 mede à tarde (sala a 26 °C), a diferença térmica fica 100% confundida com o efeito do operador. Aleatorizar a ordem (ou bloquear por período) elimina esse viés.',
+    whatToDo: [
+      'Exporte a planilha-modelo já na ordem aleatorizada gerada na Etapa 3 (Delineamento) e siga a coluna # (Ordem) durante a bancada.',
+      'Em estudos de atributo, jamais exiba a coluna de referência ao avaliador durante a classificação.',
+      'Após a coleta, confira o painel "Ordem de Execução & Arraste (Carry-Over)" na aba Controle de Qualidade para auditar se houve deriva ou memória.',
+    ],
+    references: [
+      'Penn State STAT 502 (LibreTexts) — Cap. 1 & Cap. 12',
+      'Montgomery, D. C. (2020) — Principles of Experimental Design',
+      'AIAG MSA 4th Ed. — Attribute Agreement Analysis (Blinding)',
+    ],
+    relatedTopics: ['carryover_order_effect', 'pseudoreplication', 'split_plot_ancova'],
+  },
+
+  decision_rules_ilac_g8: {
+    id: 'decision_rules_ilac_g8',
+    title: 'Regras de Decisão & Banda de Guarda (ILAC G8)',
+    symbol: 'AL = USL − w  |  w = g · U',
+    category: 'Testes & Decisão',
+    summary:
+      'Define explicitamente como a incerteza de medição (U) é levada em conta ao declarar conformidade frente aos limites de especificação (LSL / USL), controlando o risco de falsa aceitação ou falsa rejeição.',
+    theory:
+      'A ISO/IEC 17025:2017 (§7.8.6) exige que toda declaração de conformidade explicite a regra de decisão e o nível de risco associado. Existem três abordagens principais segundo ILAC G8:2019 e JCGM 106:2012: (1) Aceitação Simples (w = 0, risco compartilhado): aceita se LSL ≤ y ≤ USL — o risco de falsa aceitação (PFA) chega a 50% exatamente na fronteira; (2) Banda de Guarda (w = g·U): encolhe a zona de aceitação para [LSL + w, USL − w] — com g = 1 (w = U a 95%), garante PFA ≤ 2,5% na fronteira (proteção ao consumidor); (3) Limiar de Probabilidade (Bayesiano/JCGM 106): declara conforme somente se P(LSL ≤ Y ≤ USL | y, u_c) ≥ p* (ex.: 95%).',
+    formula: 'Aceitação Simples: w = 0 (PFA ≤ 50%)  |  Banda de Guarda: w = g·U (g=1 → PFA ≤ 2,5%)  |  Probabilidade: P(conforme) ≥ p*',
+    impactOnStudy:
+      'Uma incerteza expandida U grande (ou inflacionada por GL baixos → k alto!) amplia a banda de guarda w = g·U e encolhe a janela operacional de aceitação. Em casos extremos (2U ≥ T), a zona de aceitação desaparece completamente, tornando impossível aprovar peças com guarda total.',
+    practicalExample:
+      'Para USL = 10,00 mm e U = 0,04 mm: com Aceitação Simples, um resultado de 9,99 mm é "Conforme" (com ~31% de chance real de estar fora de especificação). Com Banda de Guarda g = 1 (w = 0,04 mm), o limite de aceitação recua para 9,96 mm, classificando 9,99 mm como "Indeterminado / Zona de Guarda".',
+    whatToDo: [
+      'Verifique com o cliente ou norma do produto qual regra de decisão é exigida (ILAC G8 / ISO 14253-1 usa tipicamente Banda de Guarda com g = 1,0 ou 0,83).',
+      'Compare a incerteza expandida U com a Incerteza-Alvo (ex.: U ≤ T/6 ou TUR ≥ 4:1) antes de travar a regra.',
+      'Se a banda de guarda estiver muito larga por causa de ν_eff baixo, melhore os graus de liberdade no delineamento ou rode Monte Carlo (JCGM 101).',
+    ],
+    references: [
+      'ILAC-G8:09/2019 — Guidelines on Decision Rules and Statements of Conformity',
+      'JCGM 106:2012 — Evaluation of measurement data: The role of measurement uncertainty in conformity assessment',
+      'Eurachem / CITAC Guide — Use of uncertainty information in compliance assessment (2021)',
+    ],
+    relatedTopics: ['coverage_factor_k', 'power_alpha_beta', 'welch_satterthwaite'],
+  },
+
+  outliers_data_integrity: {
+    id: 'outliers_data_integrity',
+    title: 'Outliers (Grubbs) & Integridade de Dados (ALCOA+)',
+    symbol: 'G = max|x_i − x̄| / s',
+    category: 'Testes & Decisão',
+    summary:
+      'Sinaliza estatisticamente valores discrepantes sem jamais apagá-los automaticamente, preservando a integridade de dados e exigindo investigação de causa técnica.',
+    theory:
+      'O teste bilateral de Grubbs (ISO 5725-2 / ASTM E178) identifica o ponto mais distante da média em unidades de desvio-padrão amostral e compara G com o valor crítico G_crítico(n, α). Sob boas práticas laboratoriais (ALCOA+: Atribuível, Legível, Contemporâneo, Original, Exato) e ISO/IEC 17025, um teste estatístico é apenas um gatilho de investigação — nunca justificativa isolada para excluir um dado.',
+    formula: 'G = max|x_i − x̄| / s  |  G_crit = ((n−1)/√n) · √[t²/(n − 2 + t²)]',
+    impactOnStudy:
+      'Um único outlier real de erro grosseiro (ex.: bolha no injetor, erro de digitação) pode inflar s em 3× a 5× e reprovar injustamente precisão e linearidade. Em contrapartida, apagar pontos extremos sem causa técnica documentada mascara instabilidade real do método e é não conformidade crítica em auditorias.',
+    practicalExample:
+      'Em 12 medições ao redor de 100,0 mg/L, surge um valor de 118,5 mg/L (G = 2,98 > G_crit = 2,41, p < 0,01). A equipe investiga o cromatograma e encontra falha de integração do pico: registra a causa na coluna Observações e decide tecnicamente pela repetição documentada.',
+    whatToDo: [
+      'Nunca remova um outlier apenas porque "melhora o CV" ou "faz passar no critério".',
+      'Investigue causa raiz (erro de transcrição, preparo, equipamento, amostra fora de especificação) e documente na coluna Observações da Coleta.',
+      'Se não houver causa técnica atribuível, mantenha o dado original e reporte a análise de sensibilidade (com e sem o ponto) nas limitações do relatório.',
+    ],
+    references: [
+      'ISO 5725-2:2019 §7.3 (Testes de Grubbs e Cochran)',
+      'ASTM E178-16a — Standard Practice for Dealing With Outlying Observations',
+      'WHO / FDA Data Integrity Guidance (ALCOA+)',
+    ],
+    relatedTopics: ['randomization_blinding', 'carryover_order_effect', 'electronic_signature_audit'],
+  },
+
+  electronic_signature_audit: {
+    id: 'electronic_signature_audit',
+    title: 'Assinatura Eletrônica (21 CFR Part 11), Congelamento & Hash-Chain',
+    symbol: 'SHA-256 · Elaboração → Revisão → Aprovação',
+    category: 'Testes & Decisão',
+    summary:
+      'Garante rastreabilidade imutável do relatório final: quem elaborou, revisou e aprovou, o significado de cada assinatura e a prova criptográfica de integridade.',
+    theory:
+      'Em ambientes regulados (ISO/IEC 17025, ANVISA RDC 658/512, FDA 21 CFR Part 11), resultados analíticos precisam de controle de versão e trilha de auditoria à prova de adulteração. Cada evento gravado no sistema gera um hash SHA-256 encadeado ao registro anterior (hash-chain). O fluxo de assinaturas segue segregação hierárquica obrigatória: Elaboração → Revisão → Aprovação. Qualquer alteração posterior em medições, parâmetros ou critérios invalida automaticamente as assinaturas da versão vigente, exigindo nova revisão.',
+    formula: 'Hash_n = SHA256(Hash_{n−1} || timestamp || ator || ação || payload)',
+    impactOnStudy:
+      'Aprovar e bloquear a validação congela o dossiê completo para auditoria (não sendo mais possível alterar dados sem abrir uma nova versão formal v2, v3...). Exportar o Pacote de Evidências (ZIP) e o Manifesto Âncora (JSON) preserva prova independente fora do navegador.',
+    practicalExample:
+      'Após assinar Elaboração, Revisão e Aprovação na Etapa 6 e clicar em "Aprovar e bloquear" na Etapa 7, o auditor verifica a cadeia criptográfica (ícone verde "Cadeia íntegra") e confere o hash do PDF/DOCX com o manifesto âncora arquivado.',
+    whatToDo: [
+      'Na Etapa 5 (Análise), clique em "Congelar resultados" antes de emitir o relatório final para gravar o hash de entrada dos cálculos.',
+      'Siga a ordem de assinaturas com papéis distintos (Elaborador, Revisor Técnico e Aprovador) registrando o significado da assinatura.',
+      'Ao aprovar, exporte o Pacote de Evidências (ZIP) e o Manifesto Âncora na Etapa 7 (Auditoria) como backup permanente.',
+    ],
+    references: [
+      'FDA 21 CFR Part 11 — Electronic Records; Electronic Signatures',
+      'ABNT NBR ISO/IEC 17025:2017 §7.5 (Registros técnicos) e §7.11 (Controle de dados)',
+    ],
+    relatedTopics: ['outliers_data_integrity', 'acceptance_criteria_hierarchy'],
   },
 };
