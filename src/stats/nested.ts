@@ -47,6 +47,7 @@ import {
   type GageRRCriteria,
 } from './gagerr';
 import { iso5725Analysis, type Iso5725Result } from './iso5725';
+import { tukeyHsd } from './postHoc';
 
 export const NESTED_DESTRUCTIVE_WARNING =
   'Ensaio destrutivo: a repetibilidade inclui a variação entre corpos de prova e a validade do estudo depende da homogeneidade do lote.';
@@ -2233,6 +2234,35 @@ export function gageRRNested(
     componentTable(components, mode),
     intervalTable(components, intervals, metrics, ciMethod),
   ];
+  if (operatorEffect === 'fixed' && data.operators >= 2) {
+    const msDenom =
+      anova.twoLevel || anova.pooledSamples || anova.msBA === null ? anova.msE : anova.msBA;
+    const dfDenom =
+      anova.twoLevel || anova.pooledSamples || anova.msBA === null ? anova.dfE : anova.dfBA;
+    const opGroups = data.operatorLabels.map((op) => ({
+      group: op,
+      values: data.observations.filter((o) => o.operator === op).map((o) => o.value),
+    }));
+    const tukey = tukeyHsd(opGroups, alpha, { msError: msDenom, dfError: dfDenom });
+    if (tukey) {
+      const letterSummary = tukey.groups
+        .map((g) => `${g.group}: ${fmt(g.mean)} (${g.letters})`)
+        .join(' · ');
+      tables.push({
+        title: 'Comparações múltiplas entre operadores (Tukey HSD — Fator Fixo)',
+        columns: ['Par', 'Diferença', 'q', 'p-valor', 'IC 95% simultâneo', 'Conclusão'],
+        rows: tukey.pairs.map((p) => [
+          `${p.groupA} − ${p.groupB}`,
+          round6(p.diff) ?? '—',
+          round6(p.qStat) ?? '—',
+          formatP(p.pValue),
+          `[${fmt(p.ciLower)} ; ${fmt(p.ciUpper)}]`,
+          p.significant ? 'Difere (p < α)' : 'Equivalentes',
+        ]),
+        note: `Agrupamento (letras distintas diferem a α = ${fmt(alpha)}): ${letterSummary}. Denominador: MS = ${fmt(msDenom)} (gl = ${dfDenom}).`,
+      });
+    }
+  }
   if (homogeneity) tables.push(homogeneity.table);
 
   const rawMetrics: Record<string, number | null> = {

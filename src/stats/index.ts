@@ -10,6 +10,7 @@ export * from './outliers';
 export * from './normality';
 export * from './variance';
 export * from './anova';
+export * from './postHoc';
 export * from './gagerr';
 export * from './nested';
 export * from './gageBiasLinearity';

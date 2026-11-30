@@ -1078,6 +1078,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         <AnalysisQcTab
           analysis={analysis}
           attribute={attribute}
+          measurements={bundle.measurements}
           measurementValues={measurementValues}
           histogramResult={histogramResult}
           qqResult={qqResult}

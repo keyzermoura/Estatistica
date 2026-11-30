@@ -20,7 +20,11 @@ export type GlossaryTopicId =
   | 'verification_vs_validation'
   | 'homogeneity_lot'
   | 'attribute_kappa_ci'
-  | 'tost_equivalence';
+  | 'tost_equivalence'
+  | 'post_hoc_tukey_dunnett'
+  | 'pseudoreplication'
+  | 'carryover_order_effect'
+  | 'split_plot_ancova';
 
 export interface GlossaryEntry {
   id: GlossaryTopicId;
@@ -404,5 +408,108 @@ export const STATISTICAL_GLOSSARY: Record<GlossaryTopicId, GlossaryEntry> = {
       'USP <1220> / <1033> — Analytical Procedure Lifecycle & Equivalence Testing',
     ],
     relatedTopics: ['power_alpha_beta', 'degrees_of_freedom'],
+  },
+
+  post_hoc_tukey_dunnett: {
+    id: 'post_hoc_tukey_dunnett',
+    title: 'Comparações Múltiplas Pós-ANOVA (Tukey HSD & Dunnett)',
+    symbol: 'q(k, ν) & d(m, ν)',
+    category: 'Testes & Decisão',
+    summary:
+      'Quando a ANOVA indica diferença entre grupos (p < 0,05), identifica exatamente QUAIS operadores, lotes ou níveis diferem entre si sem inflar o erro Tipo I.',
+    theory:
+      'Executar vários testes t par-a-par após a ANOVA infla rapidamente a taxa de falso positivo global (com 5 grupos há 10 pares e o erro global sobe para ~40%). O teste de Tukey–Kramer HSD usa a distribuição da Amplitude Estudentizada Q(k, ν) para controlar o erro familiar em α para TODOS os pares (e gera letras de agrupamento CLD: A, B, AB). Já o teste de Dunnett compara vários grupos exclusivamente contra um controle/padrão de referência, sendo mais poderoso do que Tukey quando o objetivo é validar lotes ou modificações frente a uma referência.',
+    formula: 'Tukey: q = |x̄_i − x̄_j| / √[(MS_E/2)·(1/n_i + 1/n_j)]  |  Dunnett: t = |x̄_i − x̄_0| / √[MS_E·(1/n_i + 1/n_0)]',
+    impactOnStudy:
+      'Em vez de apenas saber "existe diferença entre operadores", você descobre objetivamente que "Op1 e Op2 são equivalentes (grupo A), enquanto Op3 apresenta viés positivo (grupo B)", direcionando treinamento ou ajuste de equipamento com precisão.',
+    practicalExample:
+      'Em um ensaio com 3 operadores (n = 5 cada), a ANOVA acusa p = 0,002. O Tukey HSD revela: Op3 vs Op1 (p < 0,001, dif = +2,1), Op3 vs Op2 (p < 0,001, dif = +2,0) e Op1 vs Op2 (p = 0,89, equivalentes). Letras: Op3 = A; Op1 = B; Op2 = B.',
+    whatToDo: [
+      'Consulte a tabela Tukey HSD e as letras de agrupamento na aba Controle de Qualidade sempre que a ANOVA for significativa.',
+      'Use o seletor de controle do teste de Dunnett quando quiser comparar novos lotes, analistas ou ajustes contra um grupo padrão/controle.',
+      'No ensaio destrutivo com Operador = Fator Fixo, use o pós-ANOVA para documentar qual técnico divergiu.',
+    ],
+    references: [
+      'Penn State STAT 502 (LibreTexts) — Cap. 2 (2.3 Tukey Test; 2.4 Dunnett & Multiple Comparisons)',
+      'Tukey (1953); Kramer (1956); Dunnett (1955); Piepho (2004)',
+    ],
+    relatedTopics: ['fixed_vs_random', 'degrees_of_freedom'],
+  },
+
+  pseudoreplication: {
+    id: 'pseudoreplication',
+    title: 'Pseudorréplica (Unidade Experimental vs. Unidade Amostral)',
+    symbol: 'Unidade Experimental ≠ Subamostra',
+    category: 'Delineamento',
+    summary:
+      'Ocorre quando múltiplas leituras ou subamostras da MESMA preparação são tratadas como réplicas independentes, inflando artificialmente os graus de liberdade.',
+    theory:
+      'Na teoria de delineamento experimental (PSU STAT 502 Cap. 7.1), a Unidade Experimental é a menor entidade que recebe o tratamento de forma independente (ex.: um preparo de amostra independente ou um corpo de prova distinto). Fazer 3 leituras consecutivas do mesmo frasco ou da mesma peça sem refazer o preparo gera Unidades Amostrais (subamostragem), que medem apenas ruído instrumental e NÃO repetibilidade completa do método.',
+    formula: 'Pseudorréplica subestima MS_E e infla ν_E de (u − 1) para (u·m − 1) → falsos positivos e U subestimada',
+    impactOnStudy:
+      'Tratar subamostras como réplicas independentes faz a incerteza expandida parecer artificialmente pequena e faz a ANOVA rejeitar hipóteses falsamente — uma das falhas mais apontadas em auditorias ISO/IEC 17025.',
+    practicalExample:
+      'Um analista prepara 1 única solução e injeta 6 vezes no HPLC, reportando repetibilidade com ν = 5. Na realidade, o preparo teve n = 1 (ν = 0)! O correto é realizar 6 preparos independentes (ou modelar preparo como fator aninhado acima das injeções).',
+    whatToDo: [
+      'Confirme no Diagrama do Estudo qual é a sua Unidade Experimental real antes de iniciar a coleta.',
+      'Se fizer múltiplas leituras instrumentais por preparo, tire a média por preparo ou modele "Preparo" como nível aninhado.',
+      'Fique atento ao alerta automático quando a maioria das células apresenta valores idênticos ou variância interna degenerada.',
+    ],
+    references: [
+      'Penn State STAT 502 (LibreTexts) — Cap. 7.1 (Experimental Unit and Replication)',
+      'Hurlbert, S. H. (1984) — Pseudoreplication and the design of ecological field experiments',
+    ],
+    relatedTopics: ['degrees_of_freedom', 'nested_destructive', 'homogeneity_lot'],
+  },
+
+  carryover_order_effect: {
+    id: 'carryover_order_effect',
+    title: 'Efeito de Ordem e Arraste (Carry-Over)',
+    symbol: 'y_t vs. y_{t−1} & Durbin–Watson (d)',
+    category: 'Testes & Decisão',
+    summary:
+      'Verifica se a ordem cronológica das corridas (deriva/aquecimento) ou o valor da amostra anterior (contaminação/arraste) influencia sistematicamente a medição atual.',
+    theory:
+      'Todos os modelos ANOVA e GUM pressupõem erros independentes ao longo do tempo. Na prática laboratorial (HPLC, espectrometria, ensaios mecânicos cíclicos), pode haver deriva progressiva (tendência linear com a ordem de corrida) ou efeito de arraste (carry-over — Cap. 12), onde uma amostra de concentração/força elevada deixa resíduo ou deformação que desloca positivamente a amostra seguinte. A estatística de Durbin–Watson (d ≈ 2 indica independência; d < 1,5 indica autocorrelação positiva) e a regressão dos resíduos contra y_{t−1} detectam ambos os desvios.',
+    formula: 'd = Σ(e_t − e_{t−1})² / Σe_t²  |  e_t = β₀ + β₁·y_{t−1} (arraste)  |  e_t = γ₀ + γ₁·ordem (deriva)',
+    impactOnStudy:
+      'Se existir carry-over ou deriva não detectada, amostras baixas medidas logo após amostras altas apresentarão viés positivo artificial, distorcendo linearidade, LQ e repetibilidade.',
+    practicalExample:
+      'Em uma sequência aleatorizada de 30 corridas, o diagnóstico aponta correlação positiva significativa entre o resíduo atual e o valor anterior (p = 0,008) e Durbin–Watson d = 1,18. A causa era tempo de lavagem (wash-out) insuficiente entre injeções.',
+    whatToDo: [
+      'Execute as corridas rigorosamente na ordem aleatorizada gerada pela semente do delineamento.',
+      'Se o teste de Carry-Over for significativo (p < 0,05), aumente o ciclo de lavagem/estabilização (wash-out) ou intercale brancos após níveis altos.',
+      'Se houver efeito de ordem (deriva), verifique estabilização térmica do equipamento ou recalibração intermediária.',
+    ],
+    references: [
+      'Penn State STAT 502 (LibreTexts) — Cap. 12 (Cross-over Designs & Carry-over Effects)',
+      'Durbin & Watson (1950/1951); ICH M10 (Bioanalytical Method Validation — Carry-over)',
+    ],
+    relatedTopics: ['degrees_of_freedom', 'power_alpha_beta'],
+  },
+
+  split_plot_ancova: {
+    id: 'split_plot_ancova',
+    title: 'Split-Plot (Parcelas Subdivididas) & ANCOVA',
+    symbol: 'MS_EA vs. MS_EB  |  y_ij = μ + τ_i + β(x_ij − x̄) + ε_ij',
+    category: 'Delineamento',
+    summary:
+      'Técnicas avançadas de DOE: Split-Plot lida com fatores difíceis de alterar (ex.: temperatura/lote); ANCOVA remove o ruído de uma covariável contínua medida no ensaio.',
+    theory:
+      'No delineamento Split-Plot (Cap. 8), fatores difíceis/caros de mudar (Fator A — Whole-Plot, ex.: temperatura de forno ou lote de reagente) são mantidos fixos enquanto se aleatorizam fatores fáceis (Fator B — Sub-Plot, ex.: velocidade ou operador). Isso cria DOIS estratos de erro distintos: A é testado contra o Erro da Parcela Principal (MS_EA), enquanto B e A×B são testados contra o Erro da Subparcela (MS_EB). Já na ANCOVA (Caps. 9–10), uma variável contínua concomitante X (ex.: temperatura ambiente, umidade ou espessura inicial do corpo de prova) entra como regressor linear para ajustar as médias dos grupos (LS-Means) e reduzir drasticamente o erro residual MS_E.',
+    formula: 'Split-Plot: F_A = MS_A/MS_EA ; F_B = MS_B/MS_EB  |  ANCOVA: ȳ_{i,adj} = ȳ_i − β̂·(x̄_i − x̄_..)',
+    impactOnStudy:
+      'Analisar um experimento Split-Plot como fatorial comum usa o erro errado para o fator A (gerando falsos positivos graves). E ignorar uma covariável contínua que varia durante o ensaio infla MS_E e faz perder poder estatístico sem necessidade.',
+    practicalExample:
+      'Em um ensaio de tração com 3 lotes, a espessura inicial do fio varia entre 0,30 e 0,34 mm. Sem ANCOVA, MS_E = 1,80 e o teste não detecta diferença. Com ANCOVA ajustando pela espessura (p_inclinações = 0,62 — paralelas), MS_E cai 74% para 0,46, recuperando poder estatístico sem gastar nenhum corpo de prova extra.',
+    whatToDo: [
+      'Em estudos de robustez com fatores difíceis de alterar, escolha o tipo de delineamento "Split-Plot" na Etapa 3 (Delineamento).',
+      'Use o Laboratório ANCOVA na aba Controle de Qualidade para testar se uma covariável contínua (temperatura, espessura, referência) explica o ruído residual e verificar a premissa de inclinações paralelas.',
+    ],
+    references: [
+      'Penn State STAT 502 (LibreTexts) — Cap. 8 (Split-Plot) e Caps. 9–10 (ANCOVA Part I & II)',
+      'Montgomery, D. C. (2020) — Caps. 14 e 15 (Split-Plot e ANCOVA)',
+    ],
+    relatedTopics: ['degrees_of_freedom', 'pseudoreplication', 'nested_destructive'],
   },
 };

@@ -38,6 +38,10 @@ export function AnalysisAssumptionsTab({
             <HelpTerm topic="variance_pooling" label="Variância Agrupada (Pooled)" />
             <HelpTerm topic="verification_vs_validation" label="Verificação vs. Validação" />
             <HelpTerm topic="tost_equivalence" label="Equivalência (TOST)" />
+            <HelpTerm topic="post_hoc_tukey_dunnett" label="Tukey HSD & Dunnett" />
+            <HelpTerm topic="pseudoreplication" label="Pseudorréplica (UE vs. UA)" />
+            <HelpTerm topic="carryover_order_effect" label="Ordem & Carry-Over" />
+            <HelpTerm topic="split_plot_ancova" label="Split-Plot & ANCOVA" />
           </div>
         </div>
       </CardBody>

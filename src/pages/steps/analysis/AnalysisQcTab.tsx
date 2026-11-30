@@ -1,10 +1,16 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Archive, BarChart3, HelpCircle } from 'lucide-react';
+import type { Measurement } from '../../../lib/types';
 import type { ValidationAnalysis } from '../../../stats/analysis';
 import type { HistogramResult, NormalProbabilityPlotResult } from '../../../stats/normality';
 import type { AnalysisChart } from '../../../stats/analysis-types';
 import { fmt } from '../../../stats/distributions';
 import { mandelHCritical, mandelKCritical } from '../../../stats/iso5725';
+import {
+  detectPseudoreplicationRisk,
+  dunnettTest,
+  tukeyHsd,
+} from '../../../stats/postHoc';
 import { Alert, Badge, Button, Card, CardBody, CardHeader, useToast } from '../../../components/ui';
 import {
   ExportableChartCard,
@@ -24,6 +30,7 @@ import { HelpTerm } from '../../../components/StatisticalHelp';
 export function AnalysisQcTab({
   analysis,
   attribute,
+  measurements = [],
   measurementValues,
   histogramResult,
   qqResult,
@@ -32,6 +39,7 @@ export function AnalysisQcTab({
 }: {
   analysis: ValidationAnalysis;
   attribute: boolean;
+  measurements?: Measurement[];
   measurementValues: number[];
   histogramResult: HistogramResult | null;
   qqResult: NormalProbabilityPlotResult | null;
@@ -40,7 +48,93 @@ export function AnalysisQcTab({
 }) {
   const [selectedDecision, setSelectedDecision] = useState<ExplainableDecisionData | null>(null);
   const [exportingAllCharts, setExportingAllCharts] = useState(false);
+  const [postHocFactor, setPostHocFactor] = useState<'level' | 'analyst'>('level');
+  const [postHocMethod, setPostHocMethod] = useState<'tukey' | 'dunnett'>('tukey');
+  const [dunnettControl, setDunnettControl] = useState<string>('');
   const toast = useToast();
+
+  const activeNumericMeasurements = useMemo(
+    () =>
+      measurements.filter(
+        (m) => m.value !== null && Number.isFinite(m.value),
+      ),
+    [measurements],
+  );
+
+  const groupedByLevel = useMemo<Array<{ group: string; values: number[] }>>(() => {
+    const map = new Map<string, number[]>();
+    for (const m of activeNumericMeasurements) {
+      const key = m.level?.trim() || 'Geral';
+      const arr = map.get(key) ?? [];
+      arr.push(m.value as number);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).map(([group, values]) => ({ group, values }));
+  }, [activeNumericMeasurements]);
+
+  const groupedByAnalyst = useMemo<Array<{ group: string; values: number[] }>>(() => {
+    const map = new Map<string, number[]>();
+    for (const m of activeNumericMeasurements) {
+      const key = m.analyst?.trim() || '';
+      if (!key) continue;
+      const arr = map.get(key) ?? [];
+      arr.push(m.value as number);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).map(([group, values]) => ({ group, values }));
+  }, [activeNumericMeasurements]);
+
+  const cellGroups = useMemo<Array<{ group: string; values: number[] }>>(() => {
+    const map = new Map<string, number[]>();
+    for (const m of activeNumericMeasurements) {
+      const key = [m.level?.trim() || 'Geral', m.analyst?.trim() || ''].filter(Boolean).join(' · ');
+      const arr = map.get(key) ?? [];
+      arr.push(m.value as number);
+      map.set(key, arr);
+    }
+    return Array.from(map.entries()).map(([group, values]) => ({ group, values }));
+  }, [activeNumericMeasurements]);
+
+  const effectivePostHocFactor =
+    postHocFactor === 'analyst' && groupedByAnalyst.length >= 2
+      ? 'analyst'
+      : groupedByLevel.length >= 2
+        ? 'level'
+        : groupedByAnalyst.length >= 2
+          ? 'analyst'
+          : 'level';
+
+  const activePostHocGroups =
+    effectivePostHocFactor === 'analyst' ? groupedByAnalyst : groupedByLevel;
+
+  const tukeyResult = useMemo(
+    () => (activePostHocGroups.length >= 2 ? tukeyHsd(activePostHocGroups, 0.05) : null),
+    [activePostHocGroups],
+  );
+
+  const resolvedControl = useMemo(() => {
+    if (!activePostHocGroups.length) return '';
+    if (dunnettControl && activePostHocGroups.some((g) => g.group === dunnettControl)) {
+      return dunnettControl;
+    }
+    return activePostHocGroups[0].group;
+  }, [activePostHocGroups, dunnettControl]);
+
+  const dunnettResult = useMemo(
+    () =>
+      activePostHocGroups.length >= 2 && resolvedControl
+        ? dunnettTest(activePostHocGroups, resolvedControl, 0.05)
+        : null,
+    [activePostHocGroups, resolvedControl],
+  );
+
+  const pseudorepDiagnostic = useMemo(
+    () =>
+      detectPseudoreplicationRisk(
+        cellGroups.filter((g) => g.values.length >= 2).length >= 2 ? cellGroups : groupedByLevel,
+      ),
+    [cellGroups, groupedByLevel],
+  );
 
   const handleExportAllChartsZip = async () => {
     setExportingAllCharts(true);
@@ -425,6 +519,230 @@ export function AnalysisQcTab({
                   </table>
                 </div>
                 <p className="mt-1 text-[11px] text-ink-500">{analysis.qc.anova.interpretation}</p>
+              </div>
+            ) : null}
+
+            {/* Pós-ANOVA: Comparações Múltiplas (Tukey–Kramer HSD & Dunnett) */}
+            {(tukeyResult || dunnettResult) ? (
+              <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800 lg:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-2 dark:border-ink-800">
+                  <div>
+                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                      <span>Comparações múltiplas pós-ANOVA (Tukey HSD &amp; Dunnett)</span>
+                      <HelpTerm topic="post_hoc_tukey_dunnett" />
+                    </p>
+                    <p className="text-[11px] text-ink-400">
+                      Controle da taxa de erro familiar (FWER = 5%) — identifica exatamente quais níveis ou operadores diferem entre si ou de um controle.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {groupedByLevel.length >= 2 && groupedByAnalyst.length >= 2 ? (
+                      <div className="inline-flex rounded-lg border border-ink-200 p-0.5 text-[11px] dark:border-ink-700">
+                        <button
+                          type="button"
+                          onClick={() => setPostHocFactor('level')}
+                          className={`rounded-md px-2 py-0.5 font-medium transition ${
+                            effectivePostHocFactor === 'level'
+                              ? 'bg-brand-600 text-white'
+                              : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800'
+                          }`}
+                        >
+                          Por Nível ({groupedByLevel.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPostHocFactor('analyst')}
+                          className={`rounded-md px-2 py-0.5 font-medium transition ${
+                            effectivePostHocFactor === 'analyst'
+                              ? 'bg-brand-600 text-white'
+                              : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800'
+                          }`}
+                        >
+                          Por Analista/Op. ({groupedByAnalyst.length})
+                        </button>
+                      </div>
+                    ) : null}
+                    <div className="inline-flex rounded-lg border border-ink-200 p-0.5 text-[11px] dark:border-ink-700">
+                      <button
+                        type="button"
+                        onClick={() => setPostHocMethod('tukey')}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                          postHocMethod === 'tukey'
+                            ? 'bg-sky-600 text-white'
+                            : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800'
+                        }`}
+                      >
+                        Tukey HSD (todos pares)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPostHocMethod('dunnett')}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                          postHocMethod === 'dunnett'
+                            ? 'bg-sky-600 text-white'
+                            : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800'
+                        }`}
+                      >
+                        Dunnett (vs. Controle)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {postHocMethod === 'tukey' && tukeyResult ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-medium text-ink-500">
+                        Agrupamento por letras (CLD, α = 5%):
+                      </span>
+                      {tukeyResult.groups.map((g) => (
+                        <span
+                          key={g.group}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-200 bg-ink-50 px-2 py-1 text-[11px] dark:border-ink-700 dark:bg-ink-900/50"
+                        >
+                          <span className="font-semibold text-ink-800 dark:text-ink-100">{g.group}</span>
+                          <span className="font-mono text-ink-500">x̄={fmt(g.mean)}</span>
+                          <Badge tone="info" className="px-1.5 py-0 font-mono text-[10px]">
+                            {g.letters}
+                          </Badge>
+                        </span>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-ink-400">
+                      Grupos que compartilham ao menos uma letra não diferem estatisticamente entre si (q_crítico = {fmt(tukeyResult.qCrit, 3)}, gl_erro = {tukeyResult.dfError}, QM_erro = {fmt(tukeyResult.msError)}).
+                    </p>
+                    <div className="max-h-56 overflow-auto">
+                      <table className="w-full border-collapse text-[11px]">
+                        <thead>
+                          <tr className="text-left text-ink-500">
+                            <th className="border-b border-ink-200 px-2 py-1">Comparação</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">Diferença</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">q</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">p-valor</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">IC 95%</th>
+                            <th className="border-b border-ink-200 px-2 py-1">Decisão</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tukeyResult.pairs.map((p) => (
+                            <tr key={`${p.groupA}-${p.groupB}`}>
+                              <td className="border-b border-ink-100 px-2 py-1 font-medium">
+                                {p.groupA} vs. {p.groupB}
+                              </td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(p.diff)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(p.qStat, 3)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(p.pValue, 4)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">
+                                [{fmt(p.ciLower)}; {fmt(p.ciUpper)}]
+                              </td>
+                              <td className="border-b border-ink-100 px-2 py-1">
+                                <Badge tone={p.significant ? 'warning' : 'success'}>
+                                  {p.significant ? 'Diferença signif.' : 'Não signif.'}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : null}
+
+                {postHocMethod === 'dunnett' && dunnettResult ? (
+                  <div className="mt-3 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <label htmlFor="dunnett-control-select" className="text-[11px] font-medium text-ink-500">
+                        Grupo de Controle / Referência:
+                      </label>
+                      <select
+                        id="dunnett-control-select"
+                        value={resolvedControl}
+                        onChange={(e) => setDunnettControl(e.target.value)}
+                        className="rounded-lg border border-ink-200 bg-white px-2 py-1 text-xs font-medium text-ink-800 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100"
+                      >
+                        {activePostHocGroups.map((g) => (
+                          <option key={g.group} value={g.group}>
+                            {g.group} (n={g.values.length})
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-[11px] text-ink-400">
+                        d_crítico (bilateral, α = 5%) = <strong className="font-mono">{fmt(dunnettResult.dCrit, 3)}</strong> · gl_erro = {dunnettResult.dfError}
+                      </span>
+                    </div>
+                    <div className="max-h-56 overflow-auto">
+                      <table className="w-full border-collapse text-[11px]">
+                        <thead>
+                          <tr className="text-left text-ink-500">
+                            <th className="border-b border-ink-200 px-2 py-1">Tratamento vs. Controle</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">Diferença</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">|t|</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">p-valor</th>
+                            <th className="border-b border-ink-200 px-2 py-1 text-right">IC 95%</th>
+                            <th className="border-b border-ink-200 px-2 py-1">Decisão</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {dunnettResult.comparisons.map((c) => (
+                            <tr key={c.treatment}>
+                              <td className="border-b border-ink-100 px-2 py-1 font-medium">
+                                {c.treatment} vs. {c.control}
+                              </td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(c.diff)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(c.tStat, 3)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">{fmt(c.pValue, 4)}</td>
+                              <td className="border-b border-ink-100 px-2 py-1 text-right font-mono">
+                                [{fmt(c.ciLower)}; {fmt(c.ciUpper)}]
+                              </td>
+                              <td className="border-b border-ink-100 px-2 py-1">
+                                <Badge tone={c.significant ? 'warning' : 'success'}>
+                                  {c.significant ? 'Difere do controle' : 'Equivalente ao controle'}
+                                </Badge>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Diagnóstico de Pseudorréplica (Unidade Experimental vs. Amostral) */}
+            {pseudorepDiagnostic.totalCells >= 2 ? (
+              <div
+                className={`rounded-xl border p-3 lg:col-span-2 ${
+                  pseudorepDiagnostic.suspected
+                    ? 'border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30'
+                    : 'border-ink-200 dark:border-ink-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-600 dark:text-ink-300">
+                    <span>Diagnóstico de pseudorréplica (Unidade Experimental vs. Amostral)</span>
+                    <HelpTerm topic="pseudoreplication" />
+                  </p>
+                  <Badge tone={pseudorepDiagnostic.suspected ? 'warning' : 'success'}>
+                    {pseudorepDiagnostic.suspected ? 'Risco de pseudorréplica / resolução' : 'Réplicas compatíveis'}
+                  </Badge>
+                </div>
+                <p className="mt-1.5 text-xs text-ink-600 dark:text-ink-300">
+                  {pseudorepDiagnostic.message}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-4 text-[11px] text-ink-500">
+                  <span>
+                    Células analisadas: <strong className="font-mono">{pseudorepDiagnostic.totalCells}</strong>
+                  </span>
+                  <span>
+                    Células com variância zero: <strong className="font-mono">{pseudorepDiagnostic.identicalCellsCount}</strong>
+                  </span>
+                  {pseudorepDiagnostic.icc !== null ? (
+                    <span>
+                      ICC (correlação intraclasse): <strong className="font-mono">{(pseudorepDiagnostic.icc * 100).toFixed(1)}%</strong>
+                    </span>
+                  ) : null}
+                </div>
               </div>
             ) : null}
 
