@@ -67,6 +67,21 @@ export async function parseSpreadsheet(file: File) {
   return parseSpreadsheetBuffer(await file.arrayBuffer());
 }
 
+function formatMethodType(type: string): string {
+  if (type === 'quantitative') return 'Quantitativo';
+  if (type === 'qualitative') return 'Qualitativo';
+  if (type === 'semiquantitative') return 'Semiquantitativo';
+  return type || '—';
+}
+
+function formatValidationType(validationType: string): string {
+  if (validationType === 'verification') return 'Verificação de método normalizado (ISO/IEC 17025 7.2.1.5)';
+  if (validationType === 'full') return 'Validação completa (ISO/IEC 17025 7.2.2)';
+  if (validationType === 'partial') return 'Validação parcial (ISO/IEC 17025 7.2.2)';
+  if (validationType === 'revalidation') return 'Revalidação';
+  return validationType || '—';
+}
+
 // ── DOCX ───────────────────────────────────────────────────────────────────
 
 function heading(text: string, level: 1 | 2 = 1): Paragraph {
@@ -196,12 +211,12 @@ export async function buildReportDocx(
       ['Campo', 'Informação'],
       [
         ['Método', `${content.method.name} (${content.method.code})`],
-        ['Tipo', content.method.type],
+        ['Tipo', formatMethodType(content.method.type)],
         ['Unidade', content.method.unit],
         ['Faixa', content.method.range],
         ['Equipamento', content.method.equipment],
         ['Norma de referência', content.method.referenceNorm],
-        ['Tipo de validação', content.method.validationType],
+        ['Tipo de validação', formatValidationType(content.method.validationType)],
         ['Versão do relatório', content.version],
         ['Gerado em', new Date(content.generatedAt).toLocaleString('pt-BR')],
         ['Hash de auditoria', content.auditHash.slice(0, 32)],
@@ -388,6 +403,58 @@ export function downloadReportDocx(bytes: Uint8Array, bundle: ValidationBundle) 
 
 // ── PDF ────────────────────────────────────────────────────────────────────
 
+/**
+ * Converte símbolos matemáticos e letras gregas fora da tabela WinAnsi/CP1252
+ * (suportada pela fonte Helvetica embutida do jsPDF) em notação metrológica
+ * limpa e legível. Evita que o jsPDF ative fallback UTF-16 com espaçamento
+ * quebrado, caracteres corrompidos ("d, "e, ½, Ã) e estouro de margem.
+ */
+export function sanitizePdfText(raw: string | number | null | undefined): string {
+  const input = String(raw ?? '—');
+  return (
+    input
+      .normalize('NFC')
+      // Símbolos com barra superior combinante (x̄, X̄, MR̄)
+      .replace(/([A-Za-z]+)\u0304/g, '$1_med')
+      .replace(/\u0304/g, '')
+      // Cabeçalhos e termos compostos comuns com letras gregas
+      .replace(/GL\s*\(ν\)/g, 'GL')
+      .replace(/ν_eff/g, 'gl_eff')
+      .replace(/ν_([A-Za-z0-9()]+)/g, 'gl_$1')
+      .replace(/\bν\b/g, 'gl')
+      .replace(/ν/g, 'gl')
+      // Letras gregas e constantes metrológicas
+      .replace(/σ/g, 'sigma')
+      .replace(/α/g, 'alfa')
+      .replace(/β/g, 'beta')
+      .replace(/γ/g, 'gama')
+      .replace(/κ/g, 'kappa')
+      .replace(/χ/g, 'chi')
+      .replace(/Δ/g, 'Delta')
+      .replace(/δ/g, 'delta')
+      .replace(/μ/g, '\u00B5') // µ (micro) é suportado nativamente em WinAnsi
+      .replace(/π/g, 'pi')
+      .replace(/∂/g, 'd')
+      .replace(/Σ|∑/g, 'Soma')
+      // Operadores matemáticos fora de WinAnsi
+      .replace(/≤/g, '<=')
+      .replace(/≥/g, '>=')
+      .replace(/≠/g, '!=')
+      .replace(/≈/g, '~=')
+      .replace(/−/g, '-') // Unicode minus U+2212 -> hífen ASCII
+      .replace(/√/g, 'raiz')
+      .replace(/→/g, '->')
+      .replace(/←/g, '<-')
+      .replace(/↔/g, '<->')
+      .replace(/∞/g, 'inf')
+      .replace(/…/g, '...')
+      // Remove quaisquer marcas combinantes remanescentes
+      .replace(/[\u0300-\u036f]/g, '')
+      // Garantia final: mantém apenas caracteres seguros WinAnsi/CP1252 suportados pelo jsPDF
+      .replace(/[^\u0009\u000A\u000D\u0020-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022]/g, '')
+  );
+}
+
 interface PdfContext {
   doc: jsPDF;
   y: number;
@@ -396,33 +463,60 @@ interface PdfContext {
   pageHeight: number;
 }
 
-function pdfEnsure(ctx: PdfContext, height: number) {
-  if (ctx.y + height > ctx.pageHeight - 22) {
+function pdfEnsure(ctx: PdfContext, height: number): boolean {
+  if (ctx.y + height > ctx.pageHeight - 20) {
     ctx.doc.addPage();
     ctx.y = ctx.margin;
+    return true;
   }
+  return false;
 }
 
-function pdfHeading(ctx: PdfContext, text: string, size = 13) {
-  pdfEnsure(ctx, 14);
+function pdfHeading(ctx: PdfContext, text: string, size = 12.5, minFollowHeight = 16) {
+  pdfEnsure(ctx, size * 0.5 + 5 + minFollowHeight);
   ctx.doc.setFont('helvetica', 'bold');
   ctx.doc.setFontSize(size);
   ctx.doc.setTextColor(15, 118, 110);
-  ctx.doc.text(text, ctx.margin, ctx.y);
-  ctx.y += size * 0.5 + 4;
+  const lines = ctx.doc.splitTextToSize(sanitizePdfText(text), ctx.width);
+  const lineH = size * 0.48 + 1;
+  for (const line of lines) {
+    ctx.doc.text(line, ctx.margin, ctx.y);
+    ctx.y += lineH;
+  }
+  ctx.y += 2;
   ctx.doc.setTextColor(30, 41, 59);
 }
 
-function pdfText(ctx: PdfContext, text: string, size = 9.5, bold = false) {
+function pdfText(ctx: PdfContext, text: string, size = 9.2, bold = false) {
   ctx.doc.setFont('helvetica', bold ? 'bold' : 'normal');
   ctx.doc.setFontSize(size);
-  const lines = ctx.doc.splitTextToSize(text || '—', ctx.width);
+  const safe = sanitizePdfText(text || '—');
+  const lines = ctx.doc.splitTextToSize(safe, ctx.width);
+  const lineH = size * 0.44 + 1.3;
   for (const line of lines) {
-    pdfEnsure(ctx, 5);
+    pdfEnsure(ctx, lineH + 1);
     ctx.doc.text(line, ctx.margin, ctx.y);
-    ctx.y += size * 0.45 + 1.5;
+    ctx.y += lineH;
   }
-  ctx.y += 2;
+  ctx.y += 1.6;
+}
+
+function pdfBullet(ctx: PdfContext, text: string, size = 8.4) {
+  ctx.doc.setFont('helvetica', 'normal');
+  ctx.doc.setFontSize(size);
+  const indent = 3.5;
+  const safe = sanitizePdfText(text);
+  const lines = ctx.doc.splitTextToSize(safe, ctx.width - indent);
+  const lineH = size * 0.44 + 1.1;
+  for (let idx = 0; idx < lines.length; idx++) {
+    pdfEnsure(ctx, lineH + 1);
+    if (idx === 0) {
+      ctx.doc.text('•', ctx.margin + 0.5, ctx.y);
+    }
+    ctx.doc.text(lines[idx], ctx.margin + indent, ctx.y);
+    ctx.y += lineH;
+  }
+  ctx.y += 1.0;
 }
 
 function pdfTable(
@@ -430,36 +524,80 @@ function pdfTable(
   headers: string[],
   rows: string[][],
   widths: number[],
+  options: { keepTogether?: boolean } = {},
 ) {
+  const size = 7.8;
+  const lineH = size * 0.46 + 0.6;
+  const padTop = 3.8;
+  const padBottom = 2.4;
+  const cellPadX = 1.8;
   const total = widths.reduce((a, b) => a + b, 0);
   const colWidths = widths.map((w) => (w / total) * ctx.width);
-  const drawRow = (cells: string[], header: boolean) => {
-    const size = 7.8;
+
+  const measureRow = (cells: string[], header: boolean) => {
     ctx.doc.setFont('helvetica', header ? 'bold' : 'normal');
     ctx.doc.setFontSize(size);
     const wrapped = cells.map((cell, i) =>
-      ctx.doc.splitTextToSize(String(cell ?? '—'), colWidths[i] - 3),
+      ctx.doc.splitTextToSize(sanitizePdfText(cell), Math.max(8, colWidths[i] - cellPadX * 2)),
     );
-    const height = Math.max(...wrapped.map((lines) => lines.length)) * size * 0.45 + 4;
-    pdfEnsure(ctx, height + 2);
+    const maxLines = Math.max(1, ...wrapped.map((lines) => lines.length));
+    const height = maxLines * lineH + padTop + padBottom - 1.4;
+    return { wrapped, height };
+  };
+
+  const measuredHeader = measureRow(headers, true);
+  const measuredRows = rows.map((row) => measureRow(row, false));
+
+  if (options.keepTogether) {
+    const totalHeight =
+      measuredHeader.height + measuredRows.reduce((sum, r) => sum + r.height, 0) + 4;
+    pdfEnsure(ctx, totalHeight);
+  } else {
+    // Evita cabeçalho órfão no fim da página
+    const firstRowH = measuredRows[0]?.height ?? 8;
+    pdfEnsure(ctx, measuredHeader.height + firstRowH + 2);
+  }
+
+  const paintRow = (
+    measured: { wrapped: string[][]; height: number },
+    header: boolean,
+  ) => {
+    const topY = ctx.y - 3.2;
     if (header) {
       ctx.doc.setFillColor(240, 253, 250);
-      ctx.doc.rect(ctx.margin, ctx.y - 3, ctx.width, height, 'F');
+      ctx.doc.rect(ctx.margin, topY, ctx.width, measured.height, 'F');
     }
+    ctx.doc.setFont('helvetica', header ? 'bold' : 'normal');
+    ctx.doc.setFontSize(size);
+    ctx.doc.setTextColor(header ? 15 : 30, header ? 60 : 41, header ? 58 : 59);
     let x = ctx.margin;
-    wrapped.forEach((lines, i) => {
+    measured.wrapped.forEach((lines, i) => {
       lines.forEach((line: string, lineIndex: number) => {
-        ctx.doc.text(line, x + 1.5, ctx.y + lineIndex * size * 0.45);
+        ctx.doc.text(line, x + cellPadX, topY + padTop + lineIndex * lineH);
       });
       x += colWidths[i];
     });
     ctx.doc.setDrawColor(203, 213, 225);
-    ctx.doc.line(ctx.margin, ctx.y + height - 3, ctx.margin + ctx.width, ctx.y + height - 3);
-    ctx.y += height;
+    ctx.doc.line(
+      ctx.margin,
+      topY + measured.height,
+      ctx.margin + ctx.width,
+      topY + measured.height,
+    );
+    ctx.y = topY + measured.height + 3.2;
   };
-  drawRow(headers, true);
-  rows.forEach((row) => drawRow(row, false));
-  ctx.y += 3;
+
+  paintRow(measuredHeader, true);
+  for (const measured of measuredRows) {
+    const broke = pdfEnsure(ctx, measured.height + 2);
+    if (broke) {
+      // Repete o cabeçalho da tabela automaticamente no topo da nova página
+      paintRow(measuredHeader, true);
+    }
+    paintRow(measured, false);
+  }
+  ctx.doc.setTextColor(30, 41, 59);
+  ctx.y += 2.5;
 }
 
 export async function buildReportPdf(
@@ -486,23 +624,54 @@ export async function buildReportPdf(
       ctx.y = 18;
     }
   }
+
+  // Cabeçalho da capa com altura dinâmica (sem sobreposição em títulos longos)
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(14.5);
   doc.setTextColor(15, 118, 110);
-  doc.text(content.title, 105, ctx.y, { align: 'center', maxWidth: 170 });
-  ctx.y += 9;
-  doc.setFontSize(10);
-  doc.setTextColor(71, 85, 105);
-  doc.text(content.subtitle, 105, ctx.y, { align: 'center', maxWidth: 170 });
-  ctx.y += 8;
-  doc.setFontSize(8);
-  doc.text(
-    `${content.laboratory.name || 'Laboratório'} · ${content.laboratory.address || ''}`,
-    105,
-    ctx.y,
-    { align: 'center' },
-  );
-  ctx.y += 6;
+  const titleLines = doc.splitTextToSize(sanitizePdfText(content.title), 170);
+  for (const line of titleLines) {
+    doc.text(line, 105, ctx.y, { align: 'center' });
+    ctx.y += 6.5;
+  }
+  ctx.y += 1;
+
+  if (content.subtitle) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(71, 85, 105);
+    const subLines = doc.splitTextToSize(sanitizePdfText(content.subtitle), 170);
+    for (const line of subLines) {
+      doc.text(line, 105, ctx.y, { align: 'center' });
+      ctx.y += 4.8;
+    }
+    ctx.y += 1;
+  }
+
+  const labParts = [content.laboratory.name || 'Laboratório', content.laboratory.address]
+    .filter(Boolean)
+    .join(' · ');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.2);
+  doc.setTextColor(100, 116, 139);
+  const labLines = doc.splitTextToSize(sanitizePdfText(labParts), 170);
+  for (const line of labLines) {
+    doc.text(line, 105, ctx.y, { align: 'center' });
+    ctx.y += 4.2;
+  }
+  if (content.laboratory.accreditation) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.8);
+    doc.text(sanitizePdfText(content.laboratory.accreditation), 105, ctx.y, { align: 'center' });
+    ctx.y += 4.2;
+  }
+
+  // Linha divisória elegante sob o cabeçalho
+  doc.setDrawColor(15, 118, 110);
+  doc.setLineWidth(0.4);
+  doc.line(ctx.margin, ctx.y + 1, ctx.margin + ctx.width, ctx.y + 1);
+  doc.setLineWidth(0.2);
+  ctx.y += 7;
   doc.setTextColor(30, 41, 59);
 
   pdfHeading(ctx, '1. Identificação');
@@ -511,10 +680,11 @@ export async function buildReportPdf(
     ['Campo', 'Informação'],
     [
       ['Método', `${content.method.name} (${content.method.code})`],
-      ['Tipo / unidade', `${content.method.type} · ${content.method.unit}`],
+      ['Tipo / unidade', `${formatMethodType(content.method.type)} · ${content.method.unit}`],
       ['Faixa', content.method.range],
       ['Equipamento', content.method.equipment],
       ['Norma de referência', content.method.referenceNorm],
+      ['Tipo de estudo', formatValidationType(content.method.validationType)],
       ['Versão', content.version],
       ['Gerado em', new Date(content.generatedAt).toLocaleString('pt-BR')],
       ['Hash de auditoria', content.auditHash],
@@ -529,11 +699,11 @@ export async function buildReportPdf(
   pdfText(ctx, content.designSummary);
   pdfText(ctx, content.dataSummary);
   if (content.designRisk) {
-    pdfText(ctx, `Diagnóstico de GL: ${content.designRisk.headline}`, 8.5, true);
+    pdfText(ctx, `Diagnóstico de GL: ${content.designRisk.headline}`, 8.6, true);
     if (content.designRisk.components.length) {
       pdfTable(
         ctx,
-        ['Fonte de variação', 'GL (ν)', 'k (95%)', 'EP(s)/s', 'IC 95% de σ'],
+        ['Fonte de variação', 'GL', 'k (95%)', 'EP(s)/s', 'IC 95% de sigma'],
         content.designRisk.components.map((c) => [
           c.label,
           Number.isInteger(c.dof) ? String(c.dof) : c.dof.toFixed(1),
@@ -541,21 +711,25 @@ export async function buildReportPdf(
           c.relativeSdErrorPct !== null ? `±${c.relativeSdErrorPct.toFixed(1)}%` : '—',
           c.sigmaCiText,
         ]),
-        [44, 12, 12, 14, 18],
+        [45, 11, 12, 14, 18],
       );
     }
     if (content.designRisk.notes) {
-      pdfText(ctx, `Justificativa / notas do delineamento: ${content.designRisk.notes}`, 8);
+      pdfText(ctx, `Justificativa / notas do delineamento: ${content.designRisk.notes}`, 8.2);
     }
   }
   pdfHeading(ctx, '5. Resultados por parâmetro');
   for (const parameter of content.parameterResults) {
-    pdfEnsure(ctx, 20);
+    pdfEnsure(ctx, 28);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(15, 118, 110);
-    doc.text(`${parameter.label} — ${VERDICT_LABELS[parameter.verdict]}`, ctx.margin, ctx.y);
-    ctx.y += 5;
+    doc.text(
+      sanitizePdfText(`${parameter.label} — ${VERDICT_LABELS[parameter.verdict]}`),
+      ctx.margin,
+      ctx.y,
+    );
+    ctx.y += 5.2;
     doc.setTextColor(30, 41, 59);
     pdfText(ctx, parameter.summary);
     if (parameter.metrics.length) {
@@ -568,17 +742,18 @@ export async function buildReportPdf(
           m.criterion,
           VERDICT_LABELS[m.verdict],
         ]),
-        [35, 20, 28, 17],
+        [33, 18, 33, 16],
       );
     }
-    for (const note of parameter.notes) pdfText(ctx, `• ${note}`, 8.5);
+    for (const note of parameter.notes) pdfBullet(ctx, note, 8.3);
+    ctx.y += 1.5;
   }
   if (content.uncertainty) {
     pdfHeading(ctx, '6. Incerteza de medição (GUM)');
     pdfText(ctx, content.uncertainty.summary);
     pdfTable(
       ctx,
-      ['Fonte', 'Tipo', 'Valor', 'Divisor', 'c_i', 'u_i', 'ν'],
+      ['Fonte', 'Tipo', 'Valor', 'Divisor', 'c_i', 'u_i', 'GL'],
       content.uncertainty.items.map((i) => [
         i.source,
         i.type,
@@ -588,16 +763,20 @@ export async function buildReportPdf(
         fmt(i.stdUncertainty),
         i.dof === null ? '—' : fmt(i.dof),
       ]),
-      [36, 7, 14, 9, 9, 14, 8],
+      [38, 8, 13, 10, 8, 14, 9],
     );
   }
   pdfHeading(ctx, '7. Conclusão');
   pdfText(ctx, content.conclusion);
   pdfHeading(ctx, '8. Limitações e pressupostos');
-  for (const limitation of content.limitations) pdfText(ctx, `• ${limitation}`, 8.5);
-  for (const assumption of content.assumptions) pdfText(ctx, `• ${assumption}`, 8.5);
+  for (const limitation of content.limitations) pdfBullet(ctx, limitation, 8.3);
+  for (const assumption of content.assumptions) pdfBullet(ctx, assumption, 8.3);
   pdfHeading(ctx, '9. Referências');
-  for (const reference of content.references) pdfText(ctx, `• ${reference}`, 8.5);
+  for (const reference of content.references) pdfBullet(ctx, reference, 8.3);
+
+  // Mantém a seção de Assinaturas unida na mesma página (sem linha órfã na última página)
+  const estSigHeight = 18 + (content.signatures.length + 1) * 11;
+  pdfEnsure(ctx, Math.min(estSigHeight, 95));
   pdfHeading(ctx, '10. Assinaturas Eletrônicas (FDA 21 CFR Part 11)');
   pdfTable(
     ctx,
@@ -610,16 +789,19 @@ export async function buildReportPdf(
         ? `21 CFR Part 11: ${s.signatureDigest ? s.signatureDigest.slice(0, 16) + '...' : 'Válida'}`
         : 'Pendente',
     ]),
-    [18, 36, 22, 24],
+    [18, 34, 22, 26],
+    { keepTogether: true },
   );
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(7.2);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      `ValidaMétodo · ${content.method.code} · v${content.version} · página ${i} de ${pages} · hash ${content.auditHash.slice(0, 12)}`,
+      sanitizePdfText(
+        `ValidaMétodo · ${content.method.code} · v${content.version} · página ${i} de ${pages} · hash ${content.auditHash.slice(0, 12)}`,
+      ),
       105,
       290,
       { align: 'center' },
