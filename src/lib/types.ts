@@ -370,6 +370,28 @@ export interface ReportSignature {
   signatureDigest?: string;
 }
 
+export interface ReportDesignRisk {
+  overallRisk: 'critical' | 'warning' | 'adequate' | 'robust';
+  headline: string;
+  effectiveDof: number | null;
+  expectedK: number | null;
+  uncertaintyInflationPct: number | null;
+  sigmaCiMult: [number, number] | null;
+  producerRiskAlpha: number;
+  consumerRiskBeta: number | null;
+  components: Array<{
+    label: string;
+    formula: string;
+    dof: number;
+    risk: 'critical' | 'warning' | 'adequate' | 'robust';
+    kFactor: number | null;
+    relativeSdErrorPct: number | null;
+    sigmaCiText: string;
+  }>;
+  recommendations: string[];
+  notes: string;
+}
+
 export interface ReportContent {
   title: string;
   subtitle: string;
@@ -392,6 +414,7 @@ export interface ReportContent {
   objective: string;
   scope: string;
   designSummary: string;
+  designRisk?: ReportDesignRisk | null;
   dataSummary: string;
   parameterResults: Array<{
     key: ParamKey;

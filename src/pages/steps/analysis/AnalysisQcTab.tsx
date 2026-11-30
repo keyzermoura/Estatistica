@@ -19,6 +19,7 @@ import {
   ExplainableDecisionDrawer,
   type ExplainableDecisionData,
 } from '../../../components/ExplainableDecisionDrawer';
+import { HelpTerm } from '../../../components/StatisticalHelp';
 
 export function AnalysisQcTab({
   analysis,
@@ -298,7 +299,12 @@ export function AnalysisQcTab({
             </div>
 
             <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
-              <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">Homogeneidade de variâncias</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  Homogeneidade de variâncias
+                </p>
+                <HelpTerm topic="variance_pooling" />
+              </div>
               {analysis.qc.homogeneity ? (
                 <div className="mt-2 space-y-1 text-xs">
                   <p className="font-mono">{analysis.qc.homogeneity.method}</p>
@@ -388,7 +394,10 @@ export function AnalysisQcTab({
 
             {analysis.qc.anova ? (
               <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800 lg:col-span-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">ANOVA de um fator (nível)</p>
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  <span>ANOVA de um fator (nível)</span>
+                  <HelpTerm topic="degrees_of_freedom" />
+                </p>
                 <div className="mt-2 overflow-x-auto">
                   <table className="w-full border-collapse text-[11px]">
                     <thead>

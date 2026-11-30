@@ -212,9 +212,35 @@ export async function buildReportDocx(
     para(content.objective || '—'),
     heading('3. Escopo'),
     para(content.scope || '—'),
-    heading('4. Delineamento amostral'),
+    heading('4. Delineamento amostral e diagnóstico de graus de liberdade'),
     para(content.designSummary),
     para(content.dataSummary),
+  );
+  if (content.designRisk) {
+    children.push(
+      para(`Diagnóstico de Espaço Amostral / GL: ${content.designRisk.headline}`, { bold: true }),
+    );
+    if (content.designRisk.components.length) {
+      children.push(
+        table(
+          ['Fonte de variação', 'Fórmula', 'GL (ν)', 'k (95%)', 'EP(s)/s', 'IC 95% de σ'],
+          content.designRisk.components.map((c) => [
+            c.label,
+            c.formula,
+            Number.isInteger(c.dof) ? String(c.dof) : c.dof.toFixed(1),
+            c.kFactor !== null ? c.kFactor.toFixed(2) : '—',
+            c.relativeSdErrorPct !== null ? `±${c.relativeSdErrorPct.toFixed(1)}%` : '—',
+            c.sigmaCiText,
+          ]),
+          [28, 22, 10, 10, 12, 18],
+        ),
+      );
+    }
+    if (content.designRisk.notes) {
+      children.push(para(`Justificativa / notas do delineamento: ${content.designRisk.notes}`, { italics: true }));
+    }
+  }
+  children.push(
     heading('5. Resultados por parâmetro'),
   );
   for (const parameter of content.parameterResults) {
@@ -499,9 +525,29 @@ export async function buildReportPdf(
   pdfText(ctx, content.objective);
   pdfHeading(ctx, '3. Escopo');
   pdfText(ctx, content.scope);
-  pdfHeading(ctx, '4. Delineamento amostral');
+  pdfHeading(ctx, '4. Delineamento amostral e diagnóstico de graus de liberdade');
   pdfText(ctx, content.designSummary);
   pdfText(ctx, content.dataSummary);
+  if (content.designRisk) {
+    pdfText(ctx, `Diagnóstico de GL: ${content.designRisk.headline}`, 8.5, true);
+    if (content.designRisk.components.length) {
+      pdfTable(
+        ctx,
+        ['Fonte de variação', 'GL (ν)', 'k (95%)', 'EP(s)/s', 'IC 95% de σ'],
+        content.designRisk.components.map((c) => [
+          c.label,
+          Number.isInteger(c.dof) ? String(c.dof) : c.dof.toFixed(1),
+          c.kFactor !== null ? c.kFactor.toFixed(2) : '—',
+          c.relativeSdErrorPct !== null ? `±${c.relativeSdErrorPct.toFixed(1)}%` : '—',
+          c.sigmaCiText,
+        ]),
+        [44, 12, 12, 14, 18],
+      );
+    }
+    if (content.designRisk.notes) {
+      pdfText(ctx, `Justificativa / notas do delineamento: ${content.designRisk.notes}`, 8);
+    }
+  }
   pdfHeading(ctx, '5. Resultados por parâmetro');
   for (const parameter of content.parameterResults) {
     pdfEnsure(ctx, 20);

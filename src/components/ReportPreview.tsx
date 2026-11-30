@@ -92,9 +92,81 @@ export const ReportPreview = forwardRef<
           <p className="text-sm leading-relaxed">{content.scope || '—'}</p>
         </Section>
 
-        <Section number="4" title="Delineamento amostral">
+        <Section number="4" title="Delineamento amostral e diagnóstico de graus de liberdade">
           <p className="text-sm leading-relaxed">{content.designSummary}</p>
           <p className="rounded-lg bg-ink-50 px-3 py-2 text-xs leading-relaxed text-ink-600">{content.dataSummary}</p>
+          {content.designRisk ? (
+            <div className="mt-2 space-y-2 rounded-xl border border-ink-200 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-ink-800">
+                  Diagnóstico de Graus de Liberdade (GL) e Risco Amostral
+                </p>
+                <Badge
+                  tone={
+                    content.designRisk.overallRisk === 'critical'
+                      ? 'danger'
+                      : content.designRisk.overallRisk === 'warning'
+                        ? 'warning'
+                        : content.designRisk.overallRisk === 'adequate'
+                          ? 'success'
+                          : 'brand'
+                  }
+                >
+                  {content.designRisk.overallRisk === 'critical'
+                    ? 'Risco Crítico de GL'
+                    : content.designRisk.overallRisk === 'warning'
+                      ? 'Atenção aos GL'
+                      : content.designRisk.overallRisk === 'adequate'
+                        ? 'GL Adequados'
+                        : 'Espaço Amostral Robusto'}
+                </Badge>
+              </div>
+              <p className="text-xs text-ink-600">{content.designRisk.headline}</p>
+              {content.designRisk.components.length ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-[11px]">
+                    <thead>
+                      <tr className="bg-ink-50 text-left text-ink-500">
+                        <th className="border border-ink-200 px-2 py-1">Fonte de variação</th>
+                        <th className="border border-ink-200 px-2 py-1">Fórmula</th>
+                        <th className="border border-ink-200 px-2 py-1 text-right">GL (ν)</th>
+                        <th className="border border-ink-200 px-2 py-1 text-right">k (95%)</th>
+                        <th className="border border-ink-200 px-2 py-1 text-right">EP(s)/s</th>
+                        <th className="border border-ink-200 px-2 py-1 text-right">IC 95% de σ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {content.designRisk.components.map((comp) => (
+                        <tr key={comp.label}>
+                          <td className="border border-ink-200 px-2 py-1 font-medium">{comp.label}</td>
+                          <td className="border border-ink-200 px-2 py-1 font-mono text-[10px] text-ink-500">
+                            {comp.formula}
+                          </td>
+                          <td className="border border-ink-200 px-2 py-1 text-right font-mono">
+                            {Number.isInteger(comp.dof) ? comp.dof : comp.dof.toFixed(1)}
+                          </td>
+                          <td className="border border-ink-200 px-2 py-1 text-right font-mono">
+                            {comp.kFactor !== null ? comp.kFactor.toFixed(2) : '—'}
+                          </td>
+                          <td className="border border-ink-200 px-2 py-1 text-right font-mono">
+                            {comp.relativeSdErrorPct !== null ? `±${comp.relativeSdErrorPct.toFixed(1)}%` : '—'}
+                          </td>
+                          <td className="border border-ink-200 px-2 py-1 text-right font-mono">
+                            {comp.sigmaCiText}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              {content.designRisk.notes ? (
+                <p className="text-[11px] text-ink-600">
+                  <strong>Justificativa / notas do delineamento:</strong> {content.designRisk.notes}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </Section>
 
         <Section number="5" title="Resultados por parâmetro">

@@ -10,10 +10,12 @@ import type {
 import {
   DEFAULT_REPORT_CONFIG,
   type ReportContent,
+  type ReportDesignRisk,
   type ReportRecord,
   type ValidationBundle,
   type Verdict,
 } from './types';
+import { evaluateDesignRisk } from '../stats/designRisk';
 import { fmt } from '../stats/distributions';
 import { attributeObservationsFrom } from '../stats/attribute-data';
 import { nowIso, objectHash, uid } from './utils';
@@ -143,9 +145,44 @@ export async function composeReport(
         })),
       }
     : null;
+  const designRiskAssessment = bundle.design
+    ? evaluateDesignRisk(bundle.design.input, bundle.method.family || 'analytical')
+    : null;
+  const reportDesignRisk: ReportDesignRisk | null = designRiskAssessment
+    ? {
+        overallRisk: designRiskAssessment.overallRisk,
+        headline: designRiskAssessment.headline,
+        effectiveDof: designRiskAssessment.effectiveDof,
+        expectedK: designRiskAssessment.expectedK,
+        uncertaintyInflationPct: designRiskAssessment.uncertaintyInflationPct,
+        sigmaCiMult: designRiskAssessment.sigmaCiMult,
+        producerRiskAlpha: designRiskAssessment.producerRiskAlpha,
+        consumerRiskBeta: designRiskAssessment.consumerRiskBeta,
+        components: designRiskAssessment.components.map((c) => ({
+          label: c.label,
+          formula: c.formula,
+          dof: c.dof,
+          risk: c.risk,
+          kFactor: c.kFactor,
+          relativeSdErrorPct: c.relativeSdErrorPct,
+          sigmaCiText:
+            c.sigmaLowerMult !== null && c.sigmaUpperMult !== null
+              ? `${c.sigmaLowerMult.toFixed(2).replace('.', ',')}× – ${c.sigmaUpperMult.toFixed(2).replace('.', ',')}×`
+              : '—',
+        })),
+        recommendations: designRiskAssessment.recommendations.map(
+          (r) => `${r.title}: ${r.description}`,
+        ),
+        notes: bundle.design?.input.notes?.trim() ?? '',
+      }
+    : null;
   const limitations = [
     ...analysis.warnings,
     ...analysis.parameters.flatMap((p) => p.warnings),
+    ...(reportDesignRisk &&
+    (reportDesignRisk.overallRisk === 'critical' || reportDesignRisk.overallRisk === 'warning')
+      ? [`Espaço amostral / Graus de liberdade: ${reportDesignRisk.headline}`]
+      : []),
     ...(analysis.parameters.some((p) => p.verdict === 'not_evaluated')
       ? ['Parâmetros não avaliados limitam a conclusão de adequação ao uso.']
       : []),
@@ -216,6 +253,7 @@ export async function composeReport(
     objective: bundle.validation.objective,
     scope: bundle.validation.scope,
     designSummary: bundle.design?.plan.summary ?? 'Delineamento não registrado.',
+    designRisk: reportDesignRisk,
     dataSummary: dataSummary(bundle),
     parameterResults: analysis.parameters.map(parameterToReport),
     uncertainty: reportUncertainty,

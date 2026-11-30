@@ -16,6 +16,7 @@ import {
   VerdictBadge,
 } from '../../../components/ui';
 import { ConformityDensityChartPlot } from '../../../components/charts';
+import { HelpTerm } from '../../../components/StatisticalHelp';
 import { ExplainableDecisionDrawer, type ExplainableDecisionData } from '../../../components/ExplainableDecisionDrawer';
 
 export function AnalysisConformityTab({
@@ -135,7 +136,15 @@ export function AnalysisConformityTab({
           ) : null}
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            <Field label="Regra de decisão" className="lg:col-span-2">
+            <Field
+              label={
+                <span className="inline-flex items-center gap-1">
+                  <span>Regra de decisão</span>
+                  <HelpTerm topic="coverage_factor_k" />
+                </span>
+              }
+              className="lg:col-span-2"
+            >
               <Select
                 value={conformityRule}
                 disabled={locked}
@@ -151,7 +160,12 @@ export function AnalysisConformityTab({
 
             {conformityRule === 'guard_band' ? (
               <Input
-                label="Fator g (banda de guarda)"
+                label={
+                  <span className="inline-flex items-center gap-1">
+                    <span>Fator g (banda de guarda)</span>
+                    <HelpTerm topic="coverage_factor_k" />
+                  </span>
+                }
                 type="number"
                 step="any"
                 min="0"
@@ -162,7 +176,12 @@ export function AnalysisConformityTab({
               />
             ) : conformityRule === 'probability' ? (
               <Input
-                label="Limiar p* (0 a 1)"
+                label={
+                  <span className="inline-flex items-center gap-1">
+                    <span>Limiar p* (0 a 1)</span>
+                    <HelpTerm topic="power_alpha_beta" />
+                  </span>
+                }
                 type="number"
                 step="any"
                 min="0.5"
