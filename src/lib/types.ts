@@ -69,7 +69,9 @@ export type DesignType =
   | 'iso5725'
   | 'attribute_agreement'
   /** Gage R&R cruzado: peças × operadores × réplicas (Prompt 8). */
-  | 'gage_rr';
+  | 'gage_rr'
+  /** Parcelas subdivididas (Split-Plot): fator difícil (parcela) × fator fácil (subparcela). */
+  | 'split_plot';
 
 export type SampleSizeMethod =
   | 'mean_ci'

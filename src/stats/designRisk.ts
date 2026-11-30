@@ -527,6 +527,59 @@ export function evaluateDesignRisk(
         helpTopic: 'attribute_kappa_ci',
       });
     }
+  } else if (input.designType === 'split_plot') {
+    const blocks = Math.max(2, days);
+    const wpLevels = 2;
+    const spLevels = Math.max(2, levelsCount);
+    const dofBlocks = blocks - 1;
+    const dofErrorA = (blocks - 1) * (wpLevels - 1);
+    const dofErrorB = wpLevels * (blocks - 1) * (spLevels - 1);
+    effectiveDof = dofErrorA;
+    nPerGroupForPower = blocks * spLevels;
+
+    components.push(
+      makeComponent(
+        'blocks',
+        'Blocos / Corridas Completas (r)',
+        `r − 1 = ${blocks} − 1`,
+        dofBlocks,
+        confidence,
+        'split_plot_ancova',
+        'Cada bloco representa uma replicação completa do fator difícil de alterar.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'whole_plot_error',
+        'Erro A — Parcela Principal (Bloco × A)',
+        `(r − 1)·(a − 1) = (${blocks} − 1)·(${wpLevels} − 1)`,
+        dofErrorA,
+        confidence,
+        'split_plot_ancova',
+        'Gargalo clássico do Split-Plot: testa o Fator A (difícil). Recomenda-se r ≥ 4 blocos para evitar colapso de GL.',
+      ),
+    );
+    components.push(
+      makeComponent(
+        'sub_plot_error',
+        'Erro B — Subparcela (Residual)',
+        `a·(r − 1)·(b − 1) = ${wpLevels}·${blocks - 1}·(${spLevels} − 1)`,
+        dofErrorB,
+        confidence,
+        'split_plot_ancova',
+        'Testa o Fator B (fácil) e a interação A × B com maior precisão e mais graus de liberdade.',
+      ),
+    );
+
+    if (dofErrorA < 4) {
+      recommendations.push({
+        id: 'sp-blocks',
+        kind: 'optimize',
+        title: `Amplie o número de blocos/corridas (r = ${blocks} → ${Math.max(5, blocks + 2)})`,
+        description: `Com ${blocks} blocos, o Erro A tem apenas ν_EA = ${dofErrorA}. Aumentar blocos eleva diretamente os GL do teste F para o fator difícil de alterar (Parcela Principal).`,
+        helpTopic: 'split_plot_ancova',
+      });
+    }
   } else {
     // crossed, crd, rbd, factorial
     const a = Math.max(1, analysts);
@@ -796,6 +849,8 @@ export function estimateDesignRuns(input: DesignInput): { runs: number; unitLabe
       return { runs: labs * r * levelsCount, unitLabel: 'medições' };
     case 'rbd':
       return { runs: levelsCount * d * r, unitLabel: 'medições' };
+    case 'split_plot':
+      return { runs: Math.max(2, d) * 2 * Math.max(2, levelsCount), unitLabel: 'medições' };
     case 'factorial': {
       const fCount = Math.max(1, input.factors.length || 2);
       return { runs: (1 << fCount) * r, unitLabel: 'medições' };
@@ -827,6 +882,8 @@ function formatConfigLabel(input: DesignInput): string {
       return `${labs} labs × ${r} réplicas × ${levelsCount} níveis`;
     case 'rbd':
       return `${d} dias × ${r} réplicas × ${levelsCount} níveis`;
+    case 'split_plot':
+      return `${Math.max(2, d)} blocos × 2 parcelas × ${Math.max(2, levelsCount)} subparcelas`;
     case 'factorial':
       return `2^${Math.max(1, input.factors.length || 2)} combinações × ${r} réplicas`;
     case 'crd':
@@ -940,6 +997,11 @@ export function optimizeDesignForDof(
       for (const nReplicates of repsGrid) {
         candidatePatches.push({ nDays, nReplicates });
       }
+    }
+  } else if (input.designType === 'split_plot') {
+    const blocksGrid = [3, 4, 5, 6, 8, 10, 12];
+    for (const nDays of blocksGrid) {
+      candidatePatches.push({ nDays });
     }
   } else {
     // crd / factorial

@@ -125,6 +125,32 @@ function buildRuns(input: DesignInput, total: number): { runs: RunRow[]; warning
       }
       break;
     }
+    case 'split_plot': {
+      const wpFactor = input.factors[0] || 'Temperatura (Parcela)';
+      const spFactor = input.factors[1] || 'Fator Fácil (Subparcela)';
+      const wpLevels = ['−1', '+1'];
+      const spLevels = levels.length >= 2 ? levels : ['baixo', 'médio', 'alto'];
+      const nBlocks = Math.max(2, days);
+      for (let blk = 1; blk <= nBlocks; blk++) {
+        const orderedWp = shuffle(wpLevels, input.seed + blk * 97);
+        for (const wp of orderedWp) {
+          const orderedSp = shuffle(spLevels, input.seed + blk * 193 + wp.length * 31);
+          for (const sp of orderedSp) {
+            push(
+              `Bloco B${blk} · ${wpFactor}=${wp} · ${spFactor}=${sp}`,
+              { bloco: `B${blk}`, [wpFactor]: wp, [spFactor]: sp },
+              sp,
+              {
+                day: `B${blk}`,
+                equipment: `${wpFactor}=${wp}`,
+                replicate: blk,
+              },
+            );
+          }
+        }
+      }
+      break;
+    }
     case 'nested': {
       for (let l = 1; l <= lots; l++) {
         for (let s = 1; s <= samples; s++) {
@@ -275,6 +301,9 @@ function buildRuns(input: DesignInput, total: number): { runs: RunRow[]; warning
     warnings.push(
       `O desenho gera ${rows.length} execuções, acima do total calculado (${total}); avalie reduzir níveis/fatores.`,
     );
+  }
+  if (input.designType === 'split_plot') {
+    return { runs: rows.map((r, i) => ({ ...r, runOrder: i + 1 })), warnings };
   }
   const randomized = shuffle(
     rows.map((r, i) => ({ ...r, _i: i })),

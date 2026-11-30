@@ -12,6 +12,7 @@ export * from './variance';
 export * from './anova';
 export * from './postHoc';
 export * from './carryOver';
+export * from './splitPlotAncova';
 export * from './gagerr';
 export * from './nested';
 export * from './gageBiasLinearity';

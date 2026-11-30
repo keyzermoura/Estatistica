@@ -478,7 +478,9 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                           ? 'gage_rr_crossed'
                           : input.designType === 'attribute_agreement'
                             ? 'attribute_kappa_ci'
-                            : 'degrees_of_freedom'
+                            : input.designType === 'split_plot'
+                              ? 'split_plot_ancova'
+                              : 'degrees_of_freedom'
                     }
                   />
                 </span>

@@ -206,6 +206,19 @@ const DESIGN_TEMPLATES: DesignTemplate[] = [
     description: 'Experimento interlaboratorial para precisão e reprodutibilidade.',
   },
   {
+    id: 'split_plot',
+    designType: 'split_plot',
+    label: 'Split-Plot / Parcelas subdivididas (fator difícil × fator fácil)',
+    description:
+      'Restrição de aleatorização para robustez (ex.: temperatura do forno na parcela principal e velocidade/pH na subparcela), separando Erro A e Erro B.',
+    defaults: {
+      nDays: 4,
+      nReplicates: 2,
+      factors: ['Temperatura (difícil)', 'pH / Fluxo (fácil)'],
+      levels: ['baixo', 'médio', 'alto'],
+    },
+  },
+  {
     id: 'attribute_agreement',
     designType: 'attribute_agreement',
     label: 'Concordância de atributo (amostras × avaliadores × réplicas)',

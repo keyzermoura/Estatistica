@@ -233,7 +233,7 @@ function buildTopology(
     };
   }
 
-  if ((input.designType as string) === 'split_plot') {
+  if (input.designType === 'split_plot') {
     const cWP = findComp(assessment, 'whole_plot_error');
     const cSP = findComp(assessment, 'sub_plot_error');
     const cBlk = findComp(assessment, 'blocks');

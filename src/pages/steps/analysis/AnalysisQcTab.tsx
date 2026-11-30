@@ -27,6 +27,7 @@ import {
   type ExplainableDecisionData,
 } from '../../../components/ExplainableDecisionDrawer';
 import { HelpTerm } from '../../../components/StatisticalHelp';
+import { DoeAdvancedLabCard } from './DoeAdvancedLabCard';
 
 export function AnalysisQcTab({
   analysis,
@@ -1080,6 +1081,8 @@ export function AnalysisQcTab({
           </div>
         </Card>
       ) : null}
+
+      {!attribute ? <DoeAdvancedLabCard measurements={measurements} /> : null}
 
       <ExplainableDecisionDrawer
         isOpen={Boolean(selectedDecision)}
