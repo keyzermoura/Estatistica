@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DESIGN_INPUT } from '../../lib/types';
-import { computeDofMetrics, evaluateDesignRisk } from '../designRisk';
+import { computeDofMetrics, evaluateDesignRisk, optimizeDesignForDof } from '../designRisk';
 
 describe('designRisk — Diagnóstico de Graus de Liberdade e Risco Amostral', () => {
   it('calcula métricas exatas de χ², fator k e erro relativo para ν = 2 e ν = 10', () => {
@@ -125,5 +125,106 @@ describe('designRisk — Diagnóstico de Graus de Liberdade e Risco Amostral', (
       'attribute',
     );
     expect(large.attributeRisk?.risk).toBe('robust');
+  });
+
+  it('otimiza ensaio destrutivo (ANOVA aninhada) reduzindo inflação de k e respeitando trava de operadores', () => {
+    const poorDestructive = {
+      ...DEFAULT_DESIGN_INPUT,
+      designType: 'nested_destructive' as const,
+      nAnalysts: 2,
+      nSamples: 2,
+      nReplicates: 6, // 24 CPs mal distribuídos (ν_B(A) = 2, ν_A = 1)
+      varianceRatio: 0.6,
+    };
+
+    // Sem travar operadores: encontra plano com ν_eff >= 10 e redistribuição no mesmo orçamento (≤ 24 CPs)
+    const unlocked = optimizeDesignForDof(poorDestructive, 'physical-destructive', {
+      targetEffectiveDof: 10,
+      lockAnalysts: false,
+    });
+    const sameBudget = unlocked.find((s) => s.id === 'same_budget');
+    const balanced = unlocked.find((s) => s.id === 'balanced');
+
+    expect(sameBudget).toBeDefined();
+    expect(sameBudget!.proposedRuns).toBeLessThanOrEqual(24);
+    expect(sameBudget!.afterEffectiveDof!).toBeGreaterThan(sameBudget!.beforeEffectiveDof!);
+    expect(balanced).toBeDefined();
+    expect(balanced!.afterEffectiveDof!).toBeGreaterThanOrEqual(10);
+
+    // Com operadores travados em 2 e alta variação entre operadores (σ_op/σ_e = 1,0):
+    // o teto assintótico de Satterthwaite é (1+1)²/1 = 4 < 10 -> deve manter nAnalysts = 2 e avisar o teto!
+    const lockedHighRatio = optimizeDesignForDof(
+      { ...poorDestructive, varianceRatio: 1.0 },
+      'physical-destructive',
+      {
+        targetEffectiveDof: 10,
+        lockAnalysts: true,
+      },
+    );
+    for (const sc of lockedHighRatio) {
+      expect(sc.patch.nAnalysts).toBe(2);
+    }
+    const lockedBalanced = lockedHighRatio.find((s) => s.id === 'balanced');
+    expect(lockedBalanced?.caveat).toContain('operadores travados');
+  });
+
+  it('otimiza Gage R&R dimensional (mesmo orçamento e padrão AIAG ≥ 10 peças)', () => {
+    const poorGrr = {
+      ...DEFAULT_DESIGN_INPUT,
+      designType: 'gage_rr' as const,
+      nSamples: 5,
+      nAnalysts: 3,
+      nReplicates: 4, // 60 medições, mas só 5 peças!
+      varianceRatio: 0.4,
+    };
+
+    const scenarios = optimizeDesignForDof(poorGrr, 'dimensional', {
+      targetEffectiveDof: 10,
+      lockAnalysts: false,
+    });
+    const balanced = scenarios.find((s) => s.id === 'balanced');
+    expect(balanced).toBeDefined();
+    expect(balanced!.patch.nSamples!).toBeGreaterThanOrEqual(10);
+    expect(balanced!.afterEffectiveDof!).toBeGreaterThanOrEqual(10);
+  });
+
+  it('otimiza delineamento cruzado analítico trocando réplicas por dias no mesmo orçamento', () => {
+    const unbalancedCrossed = {
+      ...DEFAULT_DESIGN_INPUT,
+      designType: 'crossed' as const,
+      nAnalysts: 2,
+      nDays: 2,
+      nReplicates: 5,
+      levels: ['baixo', 'médio', 'alto'],
+      varianceRatio: 0.7,
+    };
+
+    const scenarios = optimizeDesignForDof(unbalancedCrossed, 'analytical', {
+      targetEffectiveDof: 10,
+      lockAnalysts: true,
+    });
+    const sameBudget = scenarios.find((s) => s.id === 'same_budget');
+    expect(sameBudget).toBeDefined();
+    expect(sameBudget!.proposedRuns).toBeLessThanOrEqual(sameBudget!.currentRuns);
+    expect(sameBudget!.patch.nDays!).toBeGreaterThan(2);
+    expect(sameBudget!.afterEffectiveDof!).toBeGreaterThan(sameBudget!.beforeEffectiveDof!);
+  });
+
+  it('otimiza estudo de atributo propondo padrões AIAG (30 e 50 itens com ≥ 25% limítrofes)', () => {
+    const smallAttr = {
+      ...DEFAULT_DESIGN_INPUT,
+      designType: 'attribute_agreement' as const,
+      nSamples: 12,
+      nAnalysts: 2,
+      nReplicates: 2,
+      nBorderlineSamples: 1,
+    };
+
+    const scenarios = optimizeDesignForDof(smallAttr, 'attribute', { targetEffectiveDof: 10 });
+    const balanced = scenarios.find((s) => s.id === 'balanced');
+    const robust = scenarios.find((s) => s.id === 'robust');
+    expect(balanced?.patch.nSamples).toBe(30);
+    expect(balanced?.patch.nBorderlineSamples).toBeGreaterThanOrEqual(7);
+    expect(robust?.patch.nSamples).toBe(50);
   });
 });

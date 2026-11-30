@@ -169,6 +169,17 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     toast.push('Plano recalculado. Salve para registrar esta versão.');
   };
 
+  const applyOptimizedPatch = (patch: Partial<DesignInput>, scenarioTitle: string) => {
+    if (locked) return;
+    const normalized: DesignInput = { ...normalizedInput(), ...patch };
+    setInput(normalized);
+    setPlan(buildDesign(normalized, { selected: selectedKeys, profileId: profile.id }));
+    setDirty(true);
+    toast.push(
+      `Delineamento otimizado aplicado (${scenarioTitle}). Clique em Salvar para confirmar.`,
+    );
+  };
+
   const applyRangeSigma = () => {
     const divisor = profile.defaultAssumptions.sigmaFromRangeDivisor;
     const sigma = sigmaFromRange(
@@ -860,7 +871,17 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </div>
 
-      <DesignRiskPanel assessment={riskAssessment} />
+      <DesignRiskPanel
+        assessment={riskAssessment}
+        input={{
+          ...input,
+          levels: parseList(levelsText),
+          factors: parseList(factorsText),
+        }}
+        profileId={profile.id}
+        locked={locked}
+        onApplyOptimization={applyOptimizedPatch}
+      />
 
       <Card>
         <CardHeader

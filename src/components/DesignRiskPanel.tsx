@@ -1,13 +1,23 @@
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   BookOpen,
   CheckCircle2,
   Gauge,
+  Lock,
   ShieldAlert,
   Sparkles,
   TrendingUp,
+  Wand2,
 } from 'lucide-react';
-import type { DesignRiskAssessment, DofRiskLevel } from '../stats/designRisk';
+import type { DesignInput } from '../lib/types';
+import {
+  optimizeDesignForDof,
+  type DesignRiskAssessment,
+  type DofRiskLevel,
+  type OptimizedDesignScenario,
+} from '../stats/designRisk';
 import type { GlossaryTopicId } from '../lib/statisticalGlossary';
 import { HelpTerm, useStatisticalHelp } from './StatisticalHelp';
 import { Badge, Button, Card, CardBody, CardHeader } from './ui';
@@ -56,9 +66,43 @@ function fmtDof(dof: number): string {
   return Number.isInteger(dof) ? String(dof) : dof.toFixed(1).replace('.', ',');
 }
 
-export function DesignRiskPanel({ assessment }: { assessment: DesignRiskAssessment }) {
+export function DesignRiskPanel({
+  assessment,
+  input,
+  profileId,
+  locked = false,
+  onApplyOptimization,
+}: {
+  assessment: DesignRiskAssessment;
+  input: DesignInput;
+  profileId: string;
+  locked?: boolean;
+  onApplyOptimization?: (patch: Partial<DesignInput>, scenarioTitle: string) => void;
+}) {
   const { openGlossary } = useStatisticalHelp();
+  const [targetDof, setTargetDof] = useState<number>(10);
+  const [lockAnalysts, setLockAnalysts] = useState<boolean>(false);
   const meta = RISK_META[assessment.overallRisk];
+
+  const supportsAnalystLock =
+    input.designType === 'nested_destructive' ||
+    input.designType === 'gage_rr' ||
+    input.designType === 'crossed' ||
+    input.designType === 'attribute_agreement';
+
+  const scenarios = useMemo<OptimizedDesignScenario[]>(
+    () =>
+      optimizeDesignForDof(input, profileId, {
+        targetEffectiveDof: targetDof,
+        lockAnalysts,
+      }),
+    [input, profileId, targetDof, lockAnalysts],
+  );
+
+  const isSameAsCurrent = (sc: OptimizedDesignScenario): boolean =>
+    Object.entries(sc.patch).every(
+      ([k, v]) => input[k as keyof DesignInput] === v,
+    );
 
   return (
     <Card>
@@ -286,6 +330,187 @@ export function DesignRiskPanel({ assessment }: { assessment: DesignRiskAssessme
                   })}
                 </tbody>
               </table>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Otimizador Automático de Delineamento (Anti-Colapso de GL) */}
+        {onApplyOptimization && scenarios.length > 0 ? (
+          <div className="space-y-3 rounded-xl border border-brand-200/80 bg-brand-50/30 p-3.5 dark:border-brand-900/60 dark:bg-brand-950/20">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-brand-800 dark:text-brand-200">
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>Otimizador Automático de Delineamento (Anti-Colapso de GL)</span>
+                </p>
+                <p className="text-[11px] text-ink-500 dark:text-ink-400">
+                  Aplique em 1 clique uma configuração matematicamente balanceada para reduzir a inflação de k e eliminar gargalos de GL.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {input.designType !== 'attribute_agreement' ? (
+                  <div className="inline-flex items-center rounded-lg border border-ink-200 bg-white p-0.5 text-[11px] dark:border-ink-700 dark:bg-ink-900">
+                    {[10, 15, 20].map((goal) => (
+                      <button
+                        key={goal}
+                        type="button"
+                        onClick={() => setTargetDof(goal)}
+                        className={`rounded-md px-2 py-0.5 font-medium transition ${
+                          targetDof === goal
+                            ? 'bg-brand-700 text-white'
+                            : 'text-ink-600 hover:bg-ink-100 dark:text-ink-300 dark:hover:bg-ink-800'
+                        }`}
+                      >
+                        Meta ν ≥ {goal}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {supportsAnalystLock ? (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-200 bg-white px-2.5 py-1 text-[11px] font-medium text-ink-700 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-200">
+                    <input
+                      type="checkbox"
+                      checked={lockAnalysts}
+                      onChange={(e) => setLockAnalysts(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-ink-300 text-brand-600 focus:ring-brand-500"
+                    />
+                    <Lock className="h-3 w-3 text-ink-400" />
+                    <span>Travar operadores ({Math.round(input.nAnalysts)})</span>
+                    <HelpTerm topic="fixed_vs_random" />
+                  </label>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              {scenarios.map((sc) => {
+                const alreadyApplied = isSameAsCurrent(sc);
+                const deltaLabel =
+                  sc.deltaRuns === 0
+                    ? '0 extras (mesmo custo)'
+                    : sc.deltaRuns < 0
+                      ? `${sc.deltaRuns} ${sc.unitLabel} (economia!)`
+                      : `+${sc.deltaRuns} ${sc.unitLabel}`;
+                return (
+                  <div
+                    key={sc.id}
+                    className="flex flex-col justify-between rounded-xl border border-ink-200 bg-white p-3 text-xs shadow-xs dark:border-ink-800 dark:bg-ink-900"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <Badge
+                          tone={
+                            sc.id === 'same_budget'
+                              ? 'success'
+                              : sc.id === 'balanced'
+                                ? 'brand'
+                                : 'outline'
+                          }
+                        >
+                          {sc.badge}
+                        </Badge>
+                        <span
+                          className={`font-mono text-[10px] font-semibold ${
+                            sc.deltaRuns <= 0
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : 'text-ink-500 dark:text-ink-400'
+                          }`}
+                        >
+                          {deltaLabel}
+                        </span>
+                      </div>
+
+                      <div>
+                        <p className="font-semibold text-ink-900 dark:text-white">{sc.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-ink-500">{sc.subtitle}</p>
+                      </div>
+
+                      <div className="rounded-lg bg-ink-50 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-brand-800 dark:bg-ink-950 dark:text-brand-300">
+                        {sc.configLabel}
+                      </div>
+
+                      <div className="space-y-1 border-t border-ink-100 pt-2 text-[11px] dark:border-ink-800">
+                        <div className="flex items-center justify-between">
+                          <span className="text-ink-500">Total ({sc.unitLabel}):</span>
+                          <span className="inline-flex items-center gap-1 font-mono">
+                            <span className="text-ink-400">{sc.currentRuns}</span>
+                            <ArrowRight className="h-3 w-3 text-ink-400" />
+                            <strong className="text-ink-900 dark:text-white">{sc.proposedRuns}</strong>
+                          </span>
+                        </div>
+                        {sc.afterEffectiveDof !== null ? (
+                          <div className="flex items-center justify-between">
+                            <span className="text-ink-500">ν efetivo:</span>
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <span className="text-ink-400">
+                                {sc.beforeEffectiveDof !== null ? fmtDof(sc.beforeEffectiveDof) : '—'}
+                              </span>
+                              <ArrowRight className="h-3 w-3 text-ink-400" />
+                              <strong className="text-emerald-700 dark:text-emerald-300">
+                                {fmtDof(sc.afterEffectiveDof)}
+                              </strong>
+                            </span>
+                          </div>
+                        ) : null}
+                        {sc.afterK !== null ? (
+                          <div className="flex items-center justify-between">
+                            <span className="text-ink-500">Fator k (95%):</span>
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <span className="text-ink-400">
+                                {sc.beforeK !== null ? sc.beforeK.toFixed(2).replace('.', ',') : '—'}
+                              </span>
+                              <ArrowRight className="h-3 w-3 text-ink-400" />
+                              <strong className="text-emerald-700 dark:text-emerald-300">
+                                {sc.afterK.toFixed(2).replace('.', ',')}
+                              </strong>
+                            </span>
+                          </div>
+                        ) : null}
+                        {sc.afterInflationPct !== null ? (
+                          <div className="flex items-center justify-between">
+                            <span className="text-ink-500">Inflação em U:</span>
+                            <span className="inline-flex items-center gap-1 font-mono">
+                              <span className="text-ink-400">
+                                {sc.beforeInflationPct !== null
+                                  ? `+${sc.beforeInflationPct.toFixed(1)}%`
+                                  : '—'}
+                              </span>
+                              <ArrowRight className="h-3 w-3 text-ink-400" />
+                              <strong className="text-emerald-700 dark:text-emerald-300">
+                                +{sc.afterInflationPct.toFixed(1)}%
+                              </strong>
+                            </span>
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {sc.caveat ? (
+                        <p className="rounded-lg bg-amber-50 p-2 text-[10px] leading-snug text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                          {sc.caveat}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <Button
+                      size="sm"
+                      variant={sc.id === 'balanced' ? 'primary' : 'outline'}
+                      className="mt-3 w-full"
+                      disabled={locked || alreadyApplied}
+                      onClick={() => onApplyOptimization(sc.patch, sc.title)}
+                    >
+                      {alreadyApplied ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Já aplicado
+                        </>
+                      ) : (
+                        <>
+                          <Wand2 className="h-3.5 w-3.5" /> Aplicar este delineamento
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         ) : null}

@@ -743,3 +743,409 @@ export function evaluateDesignRisk(
     recommendations,
   };
 }
+
+// ── Otimizador Automático de Delineamento para Graus de Liberdade (GL) ─────
+
+export interface DesignOptimizationOptions {
+  /** Meta de graus de liberdade efetivos ν_eff (padrão: 10). */
+  targetEffectiveDof?: number;
+  /** Mantém fixo o número atual de operadores/analistas (restrição real de equipe). */
+  lockAnalysts?: boolean;
+}
+
+export interface OptimizedDesignScenario {
+  id: 'same_budget' | 'balanced' | 'robust';
+  badge: string;
+  title: string;
+  subtitle: string;
+  patch: Partial<DesignInput>;
+  configLabel: string;
+  currentRuns: number;
+  proposedRuns: number;
+  deltaRuns: number;
+  unitLabel: string;
+  beforeEffectiveDof: number | null;
+  afterEffectiveDof: number | null;
+  beforeK: number | null;
+  afterK: number | null;
+  beforeInflationPct: number | null;
+  afterInflationPct: number | null;
+  beforeWorstDof: number | null;
+  afterWorstDof: number | null;
+  afterRisk: DofRiskLevel;
+  caveat?: string;
+}
+
+export function estimateDesignRuns(input: DesignInput): { runs: number; unitLabel: string } {
+  const levelsCount = Math.max(1, input.levels.length || input.nLevels || 1);
+  const a = Math.max(1, Math.round(input.nAnalysts));
+  const d = Math.max(1, Math.round(input.nDays));
+  const eq = Math.max(1, Math.round(input.nEquipments));
+  const r = Math.max(2, Math.round(input.nReplicates));
+  const s = Math.max(1, Math.round(input.nSamples));
+  const labs = Math.max(2, Math.round(input.nLabs));
+
+  switch (input.designType) {
+    case 'nested_destructive':
+      return { runs: Math.max(2, a) * s * r, unitLabel: 'corpos de prova' };
+    case 'gage_rr':
+      return { runs: Math.max(2, s) * Math.max(2, a) * r, unitLabel: 'medições' };
+    case 'attribute_agreement':
+      return { runs: Math.max(2, s) * Math.max(2, a) * r, unitLabel: 'classificações' };
+    case 'iso5725':
+      return { runs: labs * r * levelsCount, unitLabel: 'medições' };
+    case 'rbd':
+      return { runs: levelsCount * d * r, unitLabel: 'medições' };
+    case 'factorial': {
+      const fCount = Math.max(1, input.factors.length || 2);
+      return { runs: (1 << fCount) * r, unitLabel: 'medições' };
+    }
+    case 'crd':
+      return { runs: levelsCount * r, unitLabel: 'medições' };
+    case 'crossed':
+    default:
+      return { runs: levelsCount * a * d * eq * r, unitLabel: 'medições' };
+  }
+}
+
+function formatConfigLabel(input: DesignInput): string {
+  const levelsCount = Math.max(1, input.levels.length || input.nLevels || 1);
+  const a = Math.max(1, Math.round(input.nAnalysts));
+  const d = Math.max(1, Math.round(input.nDays));
+  const r = Math.max(2, Math.round(input.nReplicates));
+  const s = Math.max(1, Math.round(input.nSamples));
+  const labs = Math.max(2, Math.round(input.nLabs));
+
+  switch (input.designType) {
+    case 'nested_destructive':
+      return `${Math.max(2, a)} op × ${s} amostras/op × ${r} CPs`;
+    case 'gage_rr':
+      return `${Math.max(2, s)} peças × ${Math.max(2, a)} op × ${r} réplicas`;
+    case 'attribute_agreement':
+      return `${Math.max(2, s)} itens (${input.nBorderlineSamples ?? 0} lim.) × ${Math.max(2, a)} aval. × ${r} rép.`;
+    case 'iso5725':
+      return `${labs} labs × ${r} réplicas × ${levelsCount} níveis`;
+    case 'rbd':
+      return `${d} dias × ${r} réplicas × ${levelsCount} níveis`;
+    case 'factorial':
+      return `2^${Math.max(1, input.factors.length || 2)} combinações × ${r} réplicas`;
+    case 'crd':
+      return `${levelsCount} níveis × ${r} réplicas`;
+    case 'crossed':
+    default:
+      return `${a} anal. × ${d} dias × ${r} réplicas (${levelsCount} níveis)`;
+  }
+}
+
+interface CandidateEval {
+  patch: Partial<DesignInput>;
+  candidateInput: DesignInput;
+  runs: number;
+  assessment: DesignRiskAssessment;
+  worstDof: number;
+  structuralOk: boolean;
+}
+
+function patchKey(patch: Partial<DesignInput>): string {
+  return JSON.stringify(
+    Object.keys(patch)
+      .sort()
+      .reduce<Record<string, unknown>>((acc, k) => {
+        acc[k] = patch[k as keyof DesignInput];
+        return acc;
+      }, {}),
+  );
+}
+
+/**
+ * Gera cenários otimizados de delineamento para eliminar gargalos de Graus de Liberdade (GL)
+ * com o menor custo experimental possível, respeitando restrições de equipe quando solicitadas.
+ */
+export function optimizeDesignForDof(
+  input: DesignInput,
+  profileId = 'analytical',
+  options: DesignOptimizationOptions = {},
+): OptimizedDesignScenario[] {
+  const targetDof = Math.max(6, Math.min(30, Math.round(options.targetEffectiveDof ?? 10)));
+  const robustTargetDof = Math.max(15, targetDof + 5);
+  const lockAnalysts = Boolean(options.lockAnalysts);
+
+  const currentAssessment = evaluateDesignRisk(input, profileId);
+  const { runs: currentRuns, unitLabel } = estimateDesignRuns(input);
+
+  const curA = Math.max(2, Math.round(input.nAnalysts));
+  const curACrossed = Math.max(1, Math.round(input.nAnalysts));
+
+  const candidatePatches: Partial<DesignInput>[] = [];
+
+  if (input.designType === 'nested_destructive') {
+    const opsGrid = lockAnalysts ? [curA] : [...new Set([curA, 2, 3, 4, 5, 6])].sort((x, y) => x - y);
+    const samplesGrid = [2, 3, 4, 5, 6, 8, 10];
+    const repsGrid = [2, 3, 4, 5];
+    for (const nAnalysts of opsGrid) {
+      for (const nSamples of samplesGrid) {
+        for (const nReplicates of repsGrid) {
+          candidatePatches.push({ nAnalysts, nSamples, nReplicates });
+        }
+      }
+    }
+  } else if (input.designType === 'gage_rr') {
+    const partsGrid = [6, 8, 10, 12, 15, 20];
+    const opsGrid = lockAnalysts ? [curA] : [...new Set([curA, 2, 3, 4, 5])].sort((x, y) => x - y);
+    const repsGrid = [2, 3, 4];
+    for (const nSamples of partsGrid) {
+      for (const nAnalysts of opsGrid) {
+        for (const nReplicates of repsGrid) {
+          candidatePatches.push({ nSamples, nAnalysts, nReplicates });
+        }
+      }
+    }
+  } else if (input.designType === 'iso5725') {
+    const labsGrid = [6, 8, 10, 12, 15];
+    const repsGrid = [2, 3, 4];
+    for (const nLabs of labsGrid) {
+      for (const nReplicates of repsGrid) {
+        candidatePatches.push({ nLabs, nReplicates });
+      }
+    }
+  } else if (input.designType === 'attribute_agreement') {
+    const samplesGrid = [20, 30, 40, 50];
+    const ratersGrid = lockAnalysts ? [curA] : [2, 3];
+    const repsGrid = [2, 3];
+    for (const nSamples of samplesGrid) {
+      for (const nAnalysts of ratersGrid) {
+        for (const nReplicates of repsGrid) {
+          const nBorderlineSamples = Math.max(6, Math.round(nSamples * 0.25));
+          candidatePatches.push({ nSamples, nAnalysts, nReplicates, nBorderlineSamples });
+        }
+      }
+    }
+  } else if (input.designType === 'crossed') {
+    const analystsGrid = lockAnalysts
+      ? [curACrossed]
+      : [...new Set([curACrossed, 2, 3])].sort((x, y) => x - y);
+    const daysGrid = [2, 3, 4, 5, 6, 8, 10, 12];
+    const repsGrid = [2, 3, 4, 5];
+    for (const nAnalysts of analystsGrid) {
+      for (const nDays of daysGrid) {
+        for (const nReplicates of repsGrid) {
+          candidatePatches.push({ nAnalysts, nDays, nReplicates });
+        }
+      }
+    }
+  } else if (input.designType === 'rbd') {
+    const daysGrid = [2, 3, 4, 5, 6, 8, 10, 12];
+    const repsGrid = [2, 3, 4, 5];
+    for (const nDays of daysGrid) {
+      for (const nReplicates of repsGrid) {
+        candidatePatches.push({ nDays, nReplicates });
+      }
+    }
+  } else {
+    // crd / factorial
+    const repsGrid = [3, 4, 5, 6, 8, 10, 12, 16];
+    for (const nReplicates of repsGrid) {
+      candidatePatches.push({ nReplicates });
+    }
+  }
+
+  const evaluated: CandidateEval[] = candidatePatches.map((patch) => {
+    const candidateInput: DesignInput = { ...input, ...patch };
+    const assessment = evaluateDesignRisk(candidateInput, profileId);
+    const { runs } = estimateDesignRuns(candidateInput);
+    const worstDof =
+      assessment.components.length > 0
+        ? Math.min(...assessment.components.map((c) => c.dof))
+        : 0;
+
+    let structuralOk = true;
+    if (input.designType === 'nested_destructive') {
+      const rep = assessment.components.find((c) => c.id === 'repeatability')?.dof ?? 0;
+      const ba = assessment.components.find((c) => c.id === 'samples_in_operator')?.dof ?? 0;
+      structuralOk = rep >= 12 && ba >= 6;
+    } else if (input.designType === 'gage_rr') {
+      const parts = assessment.components.find((c) => c.id === 'parts')?.dof ?? 0;
+      const rep = assessment.components.find((c) => c.id === 'repeatability')?.dof ?? 0;
+      structuralOk = parts >= 9 && rep >= 18;
+    } else if (input.designType === 'iso5725') {
+      structuralOk = Math.round(candidateInput.nLabs) >= 8;
+    } else if (input.designType === 'attribute_agreement') {
+      structuralOk = Math.round(candidateInput.nSamples) >= 30;
+    } else if (input.designType === 'crossed' || input.designType === 'rbd') {
+      const daysDof = assessment.components.find((c) => c.id === 'between_days')?.dof ?? 0;
+      structuralOk = daysDof >= 4;
+    }
+
+    return { patch, candidateInput, runs, assessment, worstDof, structuralOk };
+  });
+
+  const scenarios: OptimizedDesignScenario[] = [];
+  const usedKeys = new Set<string>();
+
+  const toScenario = (
+    id: OptimizedDesignScenario['id'],
+    badge: string,
+    title: string,
+    subtitle: string,
+    ev: CandidateEval,
+    caveat?: string,
+  ): OptimizedDesignScenario => ({
+    id,
+    badge,
+    title,
+    subtitle,
+    patch: ev.patch,
+    configLabel: formatConfigLabel(ev.candidateInput),
+    currentRuns,
+    proposedRuns: ev.runs,
+    deltaRuns: ev.runs - currentRuns,
+    unitLabel,
+    beforeEffectiveDof: currentAssessment.effectiveDof,
+    afterEffectiveDof: ev.assessment.effectiveDof,
+    beforeK: currentAssessment.expectedK,
+    afterK: ev.assessment.expectedK,
+    beforeInflationPct: currentAssessment.uncertaintyInflationPct,
+    afterInflationPct: ev.assessment.uncertaintyInflationPct,
+    beforeWorstDof: currentAssessment.bottleneckDof,
+    afterWorstDof: ev.assessment.bottleneckDof,
+    afterRisk: ev.assessment.overallRisk,
+    caveat,
+  });
+
+  // 1) Cenário "Mesmo Orçamento" (runs <= currentRuns com melhora real em GL / precisão)
+  if (input.designType === 'attribute_agreement') {
+    const curHalf = currentAssessment.attributeRisk?.ciHalfWidthPct ?? 100;
+    const sameBudget = evaluated
+      .filter(
+        (e) =>
+          e.runs <= currentRuns &&
+          (e.assessment.attributeRisk?.ciHalfWidthPct ?? 100) < curHalf - 0.5,
+      )
+      .sort(
+        (x, y) =>
+          (x.assessment.attributeRisk?.ciHalfWidthPct ?? 100) -
+          (y.assessment.attributeRisk?.ciHalfWidthPct ?? 100),
+      )[0];
+    if (sameBudget) {
+      usedKeys.add(patchKey(sameBudget.patch));
+      scenarios.push(
+        toScenario(
+          'same_budget',
+          'Custo zero extra',
+          'Mesmo Orçamento (Mais Itens)',
+          'Redistribui classificações para ampliar o nº de itens avaliados sem aumentar o esforço total.',
+          sameBudget,
+        ),
+      );
+    }
+  } else {
+    const curEff = currentAssessment.effectiveDof ?? 0;
+    const curWorst = currentAssessment.bottleneckDof ?? 0;
+    const sameBudget = evaluated
+      .filter((e) => {
+        if (e.runs > currentRuns) return false;
+        const effGain = (e.assessment.effectiveDof ?? 0) - curEff;
+        const worstGain = e.worstDof - curWorst;
+        return effGain >= 0.4 || (worstGain >= 2 && effGain >= -0.2);
+      })
+      .sort((x, y) => {
+        const effDiff = (y.assessment.effectiveDof ?? 0) - (x.assessment.effectiveDof ?? 0);
+        if (Math.abs(effDiff) > 0.3) return effDiff;
+        return y.worstDof - x.worstDof;
+      })[0];
+
+    if (sameBudget) {
+      usedKeys.add(patchKey(sameBudget.patch));
+      scenarios.push(
+        toScenario(
+          'same_budget',
+          'Custo zero extra',
+          'Redistribuição no Mesmo Orçamento',
+          `Reorganiza os fatores mantendo ≤ ${currentRuns} ${unitLabel}, elevando o equilíbrio de GL.`,
+          sameBudget,
+        ),
+      );
+    }
+  }
+
+  // 2) Cenário "Equilibrado (Menor Custo para Meta ν_eff)"
+  const pickTarget = (goal: number): { candidate: CandidateEval | null; capped: boolean } => {
+    if (input.designType === 'attribute_agreement') {
+      const minItems = goal >= 15 ? 50 : 30;
+      const matches = evaluated
+        .filter((e) => Math.round(e.candidateInput.nSamples) >= minItems)
+        .sort((x, y) => x.runs - y.runs);
+      return { candidate: matches[0] ?? null, capped: false };
+    }
+
+    const strict = evaluated
+      .filter((e) => e.structuralOk && (e.assessment.effectiveDof ?? 0) >= goal)
+      .sort((x, y) => x.runs - y.runs || (y.assessment.effectiveDof ?? 0) - (x.assessment.effectiveDof ?? 0));
+    if (strict.length) return { candidate: strict[0], capped: false };
+
+    const relaxed = evaluated
+      .filter((e) => (e.assessment.effectiveDof ?? 0) >= goal)
+      .sort((x, y) => x.runs - y.runs || (y.assessment.effectiveDof ?? 0) - (x.assessment.effectiveDof ?? 0));
+    if (relaxed.length) return { candidate: relaxed[0], capped: false };
+
+    // Caso a restrição (ex.: operadores travados em 2 ou 3) crie um teto assintótico em ν_eff:
+    // escolhe o melhor candidato viável estruturalmente com maior ν_eff e menor custo.
+    const bestFeasible = evaluated
+      .filter((e) => e.structuralOk)
+      .sort((x, y) => {
+        const effDiff = (y.assessment.effectiveDof ?? 0) - (x.assessment.effectiveDof ?? 0);
+        if (Math.abs(effDiff) > 0.4) return effDiff;
+        return x.runs - y.runs;
+      })[0];
+    return { candidate: bestFeasible ?? null, capped: true };
+  };
+
+  const balancedPick = pickTarget(targetDof);
+  if (balancedPick.candidate) {
+    const k = patchKey(balancedPick.candidate.patch);
+    if (!usedKeys.has(k)) {
+      usedKeys.add(k);
+      const caveat = balancedPick.capped
+        ? `Com ${Math.round(balancedPick.candidate.candidateInput.nAnalysts)} operadores travados (ν_A = ${
+            Math.round(balancedPick.candidate.candidateInput.nAnalysts) - 1
+          }), ν_eff atinge o teto prático de ${
+            balancedPick.candidate.assessment.effectiveDof?.toFixed(1) ?? '—'
+          } sob fator aleatório. Destrave operadores ou trate operador como Fator Fixo.`
+        : undefined;
+      scenarios.push(
+        toScenario(
+          'balanced',
+          'Recomendado',
+          input.designType === 'attribute_agreement'
+            ? 'Padrão Normativo AIAG (≥ 30 itens)'
+            : `Equilibrado (Meta ν_eff ≥ ${targetDof})`,
+          'Menor esforço experimental que estabiliza o fator k e os componentes estruturais da ANOVA.',
+          balancedPick.candidate,
+          caveat,
+        ),
+      );
+    }
+  }
+
+  // 3) Cenário "Robusto / Auditoria"
+  const robustPick = pickTarget(robustTargetDof);
+  if (robustPick.candidate) {
+    const k = patchKey(robustPick.candidate.patch);
+    if (!usedKeys.has(k) && !robustPick.capped) {
+      usedKeys.add(k);
+      scenarios.push(
+        toScenario(
+          'robust',
+          'Auditoria / Rigor Alto',
+          input.designType === 'attribute_agreement'
+            ? 'Padrão Ouro AIAG (50 itens)'
+            : `Robusto (Meta ν_eff ≥ ${robustTargetDof})`,
+          'Indicada para validações completas críticas (ISO 17025 §7.2.2 / FDA) com mínima inflação em U.',
+          robustPick.candidate,
+        ),
+      );
+    }
+  }
+
+  return scenarios;
+}
