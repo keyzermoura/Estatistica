@@ -1033,20 +1033,38 @@ divisor = 1 (normal), √3 (retangular), √6 (triangular), √2 (forma U)
 contribuição_i = |c_i|·u_i
 u_c² = Σ(c_i·u_i)² + 2·Σ_{i<j} c_i·c_j·u_i·u_j·r(x_i, x_j)   (r ∈ [−1, 1], JCGM 100 §5.2 Eq. 13)
 %contribuição_i = 100·(c_i·u_i)²/u_c²
-ν_eff = u_c⁴ / Σ(u_i⁴/ν_i)          (Welch–Satterthwaite; ν_B = ∞ ⇒ u_B⁴/∞ = 0)
+ν_eff = u_c⁴ / Σ(u_i⁴/ν_i)          (Welch–Satterthwaite, JCGM 100 §G.4)
 U = k·u_c
-k = t_{1−α/2, ν_eff}               (quando ν_eff é conhecido)
-k = 2                              (quando faltam graus de liberdade em fontes Tipo A)
+k = t_{1−α/2, ν_eff}               (quando ν_eff é conhecido e completo)
+k = 2                              (apenas provisório quando faltam graus de liberdade em fontes Tipo A)
 ```
 
-Tipo A: `u = s/√n`, `ν = n−1`. Tipo B normal a partir de incerteza expandida:
-`u = U/k`. Conforme JCGM 100:2008 §G.4.2, fontes Tipo B sem graus de liberdade
-informados (`dof: null`) ou `dof: Infinity` são tratadas como `ν_i = ∞` (parcela
-nula no denominador de Welch–Satterthwaite); apenas fontes Tipo A exigem `ν`
-finito para calcular `ν_eff`. Quando todas as fontes têm `ν = ∞` (denominador
-zero), o sistema adota `ν_eff = 10⁶` (`k ≈ 1,96`). Pares correlacionados
-`r(x_i, x_j)` usam os coeficientes de sensibilidade com sinal (`c_i·c_j`).
-Referências: JCGM 100:2008 (GUM), cláusulas 5 (Eq. 13) e G (§G.4.2);
+### 14.1 Regras de graus de liberdade no orçamento GUM (JCGM 100:2008 §G.4 e §G.4.2)
+
+1. **Fontes Tipo B sem graus de liberdade informados** (`dof: null` ou `dof: Infinity`):
+   Conforme o JCGM 100:2008 §G.4.2, incertezas Tipo B com limites confiáveis ou certificados
+   são tratadas com graus de liberdade infinitos (`ν_i = ∞`), de modo que sua parcela no
+   denominador de Welch–Satterthwaite é nula (`u_i⁴ / ∞ = 0`). Se todas as fontes forem Tipo B
+   com `ν = ∞`, o sistema adota `ν_eff = 10⁶` (`k ≈ 1,960` para 95,45%).
+2. **Fontes Tipo A com graus de liberdade ausentes, nulos ou não positivos** (`dof === null` ou `dof ≤ 0`):
+   **Não podem** ser omitidas do denominador nem tratadas como `ν = ∞` (o que superestimaria
+   artificialmente o `ν_eff` e subestimaria o fator de abrangência `k`). Nessa situação:
+   - O cálculo de `ν_eff` é interrompido (`effectiveDof = null`);
+   - O fator `k = 2,000` é adotado **apenas em caráter provisório sinalizado**;
+   - O orçamento recebe o atributo explícito `dofComplete: false` e emite alerta destacado na interface e no relatório.
+3. **Vínculo dos graus de liberdade ao estudo experimental de origem**:
+   - **Repetibilidade (`u_rep`)**: utiliza os graus de liberdade do resíduo do estudo experimental
+     (`ν_rep = df_E` da ANOVA ou Gage R&R cruzado, ou `df_{E,red}` no caso de modelo reduzido com *pooling*
+     da interação não significativa). Quando não informado e houver `n > 1` réplicas declaradas,
+     aplica-se o *fallback* conservador documentado `ν = n − 1` acompanhado de nota técnica.
+   - **Reprodutibilidade (`u_reprod` / `u_oper`)**: utiliza os graus de liberdade efetivos de Satterthwaite
+     do componente de operador (`ν_oper`), calculados diretamente a partir dos quadrados médios da ANOVA
+     do Gage R&R. Se ausente, o campo permanece `dof: null` (Tipo A incompleto), sem inventar valores
+     artificiais.
+4. **Pares correlacionados**:
+   Pares com correlação estimada `r(x_i, x_j)` utilizam os coeficientes de sensibilidade com sinal (`c_i·c_j`).
+
+Referências: JCGM 100:2008 (GUM), cláusulas 5 (Eq. 13), §G.4 e §G.4.2;
 JCGM 101:2008; EURACHEM/CITAC (2012).
 
 ## 15. Como cada parâmetro é calculado e julgado
@@ -1159,6 +1177,142 @@ O tamanho amostral mínimo `n_min` (`wilksMinimumN`) é o menor inteiro `n ≥ 2
 
 Para cada ponto de calibração/referência `j`, apresenta o erro relativo percentual ao valor de referência (`100 · (x̄_j − x_ref,j) / x_ref,j`) com a incerteza-padrão da referência `u_ref`, permitindo comparação contra o critério de classe editável cadastrado pelo laboratório (ex.: ISO 7500-1 ou OIML R76) sem embutir limiares normativos fixos.
 
+### 17.5 ANOVA Mista Aninhada-Cruzada com Graus de Liberdade por Satterthwaite (`src/stats/mixedAnova.ts`)
+
+Desenvolvido para estudos multifatoriais em dispositivos médicos (ex.: verificação dimensional de agulhas hipodérmicas conforme ABNT NBR ISO 7864 / ISO 9626), o módulo decompõe e quantifica os componentes de variabilidade sob modelo linear misto irrestrito:
+
+**Delineamento balanceado:**
+Fabricante (`f = 2`, efeito fixo) > Agulha aninhada em Fabricante (`a = 6` agulhas/fabricante, aleatória) × Analista (`o = 3`, aleatório) × Dia (`d = 2`, aleatório), com `r = 6` réplicas por célula = **432 observações**, totalizando **431 graus de liberdade**.
+
+#### Equação do modelo (Montgomery 2020, Caps. 13 e 14; Searle et al. 1992):
+$$y_{ijklm} = \mu + \alpha_i + \beta_{j(i)} + \gamma_k + \delta_l + (\alpha\gamma)_{ik} + (\alpha\delta)_{il} + (\gamma\delta)_{kl} + (\beta\gamma)_{j(i)k} + (\beta\delta)_{j(i)l} + (\alpha\gamma\delta)_{ikl} + (\beta\gamma\delta)_{j(i)kl} + \varepsilon_{ijklm}$$
+onde $\sum \alpha_i = 0$ (fixo), e todos os demais efeitos são variáveis aleatórias independentes com variâncias $\sigma^2_{A(F)}$, $\sigma^2_O$, $\sigma^2_D$, $\sigma^2_{FO}$, $\sigma^2_{FD}$, $\sigma^2_{OD}$, $\sigma^2_{OA(F)}$, $\sigma^2_{DA(F)}$, $\sigma^2_{FOD}$, $\sigma^2_{ODA(F)}$ e $\sigma^2_e$.
+
+#### Decomposição ortogonal de Graus de Liberdade:
+| Fonte de Variação | Símbolo | Graus de Liberdade ($GL$) | Exemplo ($2 \times 6 \times 3 \times 2 \times 6$) |
+|---|---|---|---|
+| Fabricante | $F$ | $f - 1$ | 1 |
+| Agulha(Fabricante) | $A(F)$ | $f(a - 1)$ | 10 |
+| Analista | $O$ | $o - 1$ | 2 |
+| Dia | $D$ | $d - 1$ | 1 |
+| Fabricante × Analista | $FO$ | $(f - 1)(o - 1)$ | 2 |
+| Fabricante × Dia | $FD$ | $(f - 1)(d - 1)$ | 1 |
+| Analista × Dia | $OD$ | $(o - 1)(d - 1)$ | 2 |
+| Analista × Agulha(Fabricante) | $OA(F)$ | $f(a - 1)(o - 1)$ | 20 |
+| Dia × Agulha(Fabricante) | $DA(F)$ | $f(a - 1)(d - 1)$ | 10 |
+| Fabricante × Analista × Dia | $FOD$ | $(f - 1)(o - 1)(d - 1)$ | 2 |
+| Analista × Dia × Agulha(Fabricante) | $ODA(F)$ | $f(a - 1)(o - 1)(d - 1)$ | 20 |
+| Repetibilidade (resíduo) | $E$ | $faod(r - 1)$ | 360 |
+| **Total** | | $faodr - 1$ | **431** |
+
+#### Solução exata por Esperanças de Quadrados Médios ($E[QM]$):
+As variâncias são estimadas por resolução exata do sistema linear triangular superior $\mathbf{M} \boldsymbol{\sigma}^2 = \mathbf{MS}$, derivado pelas regras de Bennett-Franklin / Montgomery para o modelo irrestrito.
+- Componentes negativos são truncados em zero para partição descritiva de variância e intervalos de confiança (conforme ISO 5725-2), mas preservados em suas formas irrestritas para cálculo dos testes F sintetizados.
+- Intervalos de confiança de 95% para cada desvio-padrão são calculados pela distribuição Qui-quadrado com os respectivos graus de liberdade de Satterthwaite: $\left[\sqrt{\frac{\nu \cdot \sigma^2}{\chi^2_{1-\alpha/2, \nu}}}, \sqrt{\frac{\nu \cdot \sigma^2}{\chi^2_{\alpha/2, \nu}}}\right]$.
+
+#### Testes F Sintetizados (Satterthwaite 1946):
+Para efeitos cujo denominador exato não existe na tabela ANOVA (ex.: Fabricante, Analista, Dia, Agulha), o denominador é construído por combinação linear de quadrados médios $L = \sum a_i MS_i$, com graus de liberdade aproximados de Satterthwaite:
+$$\nu_{\text{satt}} = \frac{\left(\sum a_i MS_i\right)^2}{\sum \frac{(a_i MS_i)^2}{\nu_i}}$$
+Quando uma combinação possui termos com coeficientes negativos ($a_i < 0$), o sistema sinaliza explicitamente a potencial instabilidade com alerta metrológico.
+
+#### Diagnóstico de Outliers por Resíduos Estudentizados:
+O resíduo estudentizado é calculado a partir da média de cada célula ajustada $\hat{y}_{ijkl\cdot}$ e da variância residual agrupada $s_r = \sqrt{MS_E}$:
+$$r^*_m = \frac{y_{ijklm} - \bar{y}_{ijkl\cdot}}{s_r \sqrt{1 - 1/r}}$$
+O p-valor bicaudal pela distribuição t ($GL = df_E = 360$) é confrontado com o limiar ajustado por Bonferroni $\alpha_B = \alpha / N$. Observações que excedem o limiar são sinalizadas para investigação da causa raiz metrológica, **sem nunca serem excluídas automaticamente**.
+
+#### Análise de Sensibilidade: Homocedasticidade e Welch-ANOVA:
+Para verificar se a heterogeneidade de variâncias entre analistas impacta as conclusões:
+1. Executa-se o teste de homocedasticidade de Bartlett entre operadores sobre os dados centrados por agulha.
+2. Em caso de heterocedasticidade ($p < 0,05$), executa-se a Welch-ANOVA bloqueada por agulha com graus de liberdade fracionários de Welch, fornecendo um teste F robusto para o efeito de analista.
+
+#### Integração ao Orçamento de Incerteza GUM:
+O modelo exporta os componentes com graus de liberdade exatos para o `dimensionalUncertaintyBudget`:
+- **Repetibilidade**: $u_{\text{rep}} = s_r / \sqrt{n}$, com $\nu = df_E = 360$.
+- **Reprodutibilidade (Operador)**: $u_{\text{oper}} = \sigma_O$, com $\nu = \nu_O$ de Satterthwaite.
+- **Dia**: $u_{\text{dia}} = \sigma_D$, com $\nu = \nu_D$ de Satterthwaite.
+- **Precisão Intermediária**: $u_{\text{ip}} = \sqrt{\sigma_O^2 + \sigma_D^2 + \sigma_{OD}^2}$, com $\nu = \nu_{\text{ip}}$ de Satterthwaite.
+
+Garante-se assim que o orçamento de incerteza atenda rigorosamente ao JCGM 100:2008 §G.4, eliminando o risco de graus de liberdade ausentes ou infinitos superestimarem a capacidade do processo de medição.
+
+### 17.2 Diagnóstico de Estrutura do Delineamento Amostral
+
+Arquivo: `src/stats/designStructure.ts`.
+
+A função pura `diagnoseDesignStructure(measurements)` analisa a topologia do plano experimental antes do ajuste de modelos ANOVA, prevenindo o erro metodológico crítico de aplicar modelos cruzados (Gage R&R) a dados com estrutura aninhada ou desconexa.
+
+#### 1. Construção da Matriz de Incidência e Grafo Bipartido
+São construídas tabelas de contingência bidimensionais:
+- **Peça × Analista/Operador**: células $(i, j)$ com contagem de repetições $r_{ij}$;
+- **Peça × Dia**: células $(i, d)$ com contagem de repetições $r_{id}$.
+
+A conectividade da rede Peça × Analista é avaliada tratando os pares com $r_{ij} > 0$ como arestas de um grafo bipartido não direcionado $G = (V_P \cup V_O, E)$. Uma busca em largura (BFS) determina o número de componentes conexos. Se o número de componentes for maior que 1, a rede é classificada como **desconexa** (`disconnected`), indicando "ilhas isoladas" de medição que impedem a estimação consistente da variância entre operadores sem confundimento com peças.
+
+#### 2. Classificação Topológica
+O delineamento é categorizado em uma das seguintes classes:
+- `crossed_balanced`: todas as células possuem $r_{ij} = r \ge 2$, $100\%$ preenchidas e grafo conexo.
+- `crossed_unbalanced`: grafo conexo, células preenchidas $\ge 50\%$, nenhuma exclusividade sistemática de peça a um único operador ou dia, mas repetições desiguais ou células vazias residuais.
+- `nested`: peças são estritamente exclusivas de um único nível de outro fator (ex.: 100% das peças medidas em um único dia, ou em um único analista). A hierarquia é identificada (`nestedFactor: 'part'`, `parentFactor: 'day'`).
+- `partially_crossed`: algumas peças são compartilhadas entre operadores/dias e outras são exclusivas, sem formar aninhamento completo nem cruzamento uniforme.
+- `disconnected`: o grafo bipartido possui dois ou mais componentes disjuntos.
+- `insufficient_data`: menos de 2 peças ou fatores sem contraste suficiente para cálculo de repetibilidade e reprodutibilidade.
+
+#### 3. Política de Bloqueio Metrológico e Governança
+- Quando o delineamento é classificado como `nested`, `disconnected` ou `partially_crossed`, a execução do Gage R&R cruzado padrão é **bloqueada** por salvaguarda metrológica, transicionando o parâmetro para `not_evaluated`.
+- O relatório apresenta a tabela diagnóstica explicativa, apontando peças exclusivas, células vazias, equilíbrio amostral e o modelo estatístico sugerido (ex.: ANOVA Aninhada Dia > Peça > Réplica).
+- **Sem exclusão automática**: nenhuma observação é descartada silenciosamente. A transição para o modelo aninhado ou o uso de modelo cruzado com risco metrológico aceito (`forceCrossedModel: true`) é decisão explícita do usuário, documentada em auditoria e com emissão de `AVISO DE RISCO METROLÓGICO`.
+
+---
+
+### 17.3 Modelo Aninhado Dia > Peça > Réplica no Perfil Dimensional
+
+Arquivo: `src/stats/nested.ts` e `src/stats/parameters/dimensional.ts`.
+
+Em estudos dimensionais nos quais novos lotes ou corpos de prova distintos são medidos a cada dia (frequente em verificações de fios de sutura, diâmetros ou ensaios sem preservação da peça entre dias), o modelo adequado é a ANOVA aninhada de 3 níveis:
+
+$$y_{ijk} = \mu + D_i + P_{j(i)} + e_{k(ij)}$$
+
+onde:
+- $D_i \sim \mathcal{N}(0, \sigma^2_{\text{dia}})$ representa o efeito aleatório do $i$-ésimo Dia ($i = 1, \dots, a$);
+- $P_{j(i)} \sim \mathcal{N}(0, \sigma^2_{\text{peça(dia)}})$ representa o efeito aleatório da $j$-ésima Peça aninhada no $i$-ésimo Dia ($j = 1, \dots, b$);
+- $e_{k(ij)} \sim \mathcal{N}(0, \sigma^2_{\text{rep}})$ representa o erro residual intra-peça da $k$-ésima Réplica ($k = 1, \dots, n$).
+
+#### 1. Decomposição de Graus de Liberdade e Esperança de Quadrados Médios
+Para delineamento balanceado ($a$ dias, $b$ peças por dia, $n$ réplicas por peça, $N = a \cdot b \cdot n$ medições):
+
+| Fonte de Variação | Notação | Graus de Liberdade ($df$) | Quadrado Médio ($MS$) | Esperança $E[MS]$ |
+|---|---|---|---|---|
+| Dia ($A$) | Dia | $df_A = a - 1$ | $MS_A = SS_A / (a - 1)$ | $\sigma^2_E + n \sigma^2_{B(A)} + bn \sigma^2_A$ |
+| Peça dentro do Dia ($B(A)$) | Peça(Dia) | $df_{BA} = a(b - 1)$ | $MS_{BA} = SS_{BA} / [a(b - 1)]$ | $\sigma^2_E + n \sigma^2_{B(A)}$ |
+| Repetibilidade (Resíduo $E$) | Resíduo | $df_E = ab(n - 1)$ | $MS_E = SS_E / [ab(n - 1)]$ | $\sigma^2_E$ |
+| **Total** | | $N - 1 = abn - 1$ | | |
+
+#### 2. Estimativas dos Componentes de Variância (Método dos Momentos)
+- **Repetibilidade intra-peça**:
+  $$\sigma^2_{\text{rep}} = MS_E \quad \implies \quad \sigma_{\text{rep}} = \sqrt{MS_E}, \quad \nu_{\text{rep}} = df_E = ab(n - 1)$$
+- **Reprodutibilidade entre dias (Precisão Intermediária)**:
+  $$\sigma^2_{\text{dia}} = \max\left(0, \frac{MS_A - MS_{BA}}{b \cdot n}\right) \quad \implies \quad \sigma_{\text{dia}} = \sqrt{\sigma^2_{\text{dia}}}$$
+- **Separação estrita da variação do produto**:
+  $$\sigma^2_{\text{peça(dia)}} = \max\left(0, \frac{MS_{BA} - MS_E}{n}\right)$$
+  > [!IMPORTANT]
+  > A variabilidade entre peças $\sigma^2_{\text{peça(dia)}}$ decorre do processo de fabricação do produto e **não faz parte do erro do sistema de medição**. No modelo `nested_day`, a variância do sistema de medição (repetibilidade e precisão intermediária) é estritamente:
+  > $$\sigma^2_{\text{GRR}} = \sigma^2_{\text{rep}} + \sigma^2_{\text{dia}}, \qquad \sigma_{\text{GRR}} = \sqrt{\sigma^2_{\text{rep}} + \sigma^2_{\text{dia}}}$$
+- **Número de Categorias Distintas (ndc)**:
+  $$ndc = \lfloor 1,41 \cdot \frac{\sigma_{\text{peça(dia)}}}{\sigma_{\text{GRR}}} \rfloor$$
+
+#### 3. Graus de Liberdade Efetivos de Satterthwaite para o Fator Dia
+Como $\sigma^2_{\text{dia}}$ é uma combinação linear dos quadrados médios $MS_A$ e $MS_{BA}$ ($\sigma^2_{\text{dia}} = \frac{MS_A - MS_{BA}}{bn}$), seus graus de liberdade efetivos aproximados são derivados por Satterthwaite (1946):
+
+$$\nu_{\text{dia}} = \frac{\left(MS_A - MS_{BA}\right)^2}{\frac{MS_A^2}{df_A} + \frac{MS_{BA}^2}{df_{BA}}}$$
+
+#### 4. Propagação ao Orçamento de Incerteza GUM
+Ao compor o orçamento de incerteza pelo método bottom-up (`dimensionalUncertaintyBudget`):
+1. **Repetibilidade**: incerteza-padrão $u_{\text{rep}} = \sigma_{\text{rep}}$, com $\nu = df_E = ab(n - 1)$;
+2. **Precisão intermediária (entre dias)**: incerteza-padrão $u_{\text{dia}} = \sigma_{\text{dia}}$, com $\nu = \nu_{\text{dia}}$ (graus de liberdade de Satterthwaite);
+3. O componente de reprodutibilidade entre operadores é omitido para evitar dupla contagem com a precisão intermediária de dias;
+4. Ambos os componentes Tipo A ingressam na fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4) com seus graus de liberdade finitos rigorosamente determinados, resultando em $\nu_{\text{eff}}$ e fator de abrangência $k$ matematicamente válidos.
+
+---
+
 ## 18. Módulos complementares e pacotes Eurachem/CITAC
 
 | Funcionalidade | Módulo / Função | Equação / Regra principal | Referência |
@@ -1231,8 +1385,10 @@ Para cada ponto de calibração/referência `j`, apresenta o erro relativo perce
 | Não normalidade | série exponencial rejeitada em S–W e A–D mantém `logTransform.applied = false` até ação explícita | exata |
 | Covariáveis ambientais | regressão linear `y ~ temperatura` detecta `p < 0,05` e gera alerta ambiental | 1e-6 |
 | Orçamentos e relatórios | `seedDimensionalDemo` aprova 8 parâmetros; DOCX (`PK`) e PDF (`%PDF`) válidos nas 5 famílias | estrutural |
-| Módulos complementares | EMP Wheeler, `Cg/Cgk`, EP09c Deming/Passing–Bablok, Probit IRLS, Monte Carlo JCGM 101 e Eurachem | conferida |
 | Refinamentos metrológicos | Mandel `h`/`k` exatos (5%/1%), GUM `ν_B = ∞` e `r(x_i,x_j)`, Henderson Tipo III/REML (invariância à transposição) e JCGM 106 bayesiano (`R_C = R_P = 0,125` em Sheppard) | 1e-7 a 1e-9 |
+| ANOVA mista aninhada-cruzada | Delineamento 2×6×3×2×6 (432 obs, 431 GL): partição exata de SQ; F sintetizado com GL de Satterthwaite; resíduos estudentizados (Bonferroni) e Welch-ANOVA | 1e-7 a 1e-9 |
+| Diagnóstico de delineamento | BFS em grafo bipartido detecta ilhas desconexas, células vazias e hierarquia aninhada (Dia > Peça) com bloqueio de modelo incorreto | exata |
+| ANOVA aninhada Dia > Peça | Modelo $y_{ijk} = \mu + D_i + P_{j(i)} + e_{k(ij)}$ (2×12×3 = 72 obs): $\nu_A = 1$, $\nu_{BA} = 22$, $\nu_E = 48$; $\sigma^2_{\text{peça}}$ separada de $\sigma_{\text{GRR}}$; $\nu_{\text{dia}}$ Satterthwaite | 1e-9 |
 
 Os testes de referência ficam em `src/stats/__tests__/` e `src/lib/__tests__/`; a
 caracterização da análise analítica fica em

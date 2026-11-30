@@ -57,8 +57,25 @@ import {
 import { computeUncertainty, type UncertaintyResult } from '../uncertainty';
 import { computeEmp, type EmpResult } from '../emp';
 import { computeCapabilityCg, type CapabilityCgResult } from '../capabilityCg';
+import {
+  mixedNestedCrossedAnova,
+  type MixedAnovaObservation,
+  type MixedAnovaResult,
+} from '../mixedAnova';
+import {
+  diagnoseDesignStructure,
+  type DesignDiagnosis,
+} from '../designStructure';
+import {
+  gageRRNested,
+  type GageRRNestedResult,
+} from '../nested';
 
 const GAGE_REFERENCE = 'AIAG MSA (2010), 4. ed.; ISO 22514-7:2021; Montgomery (2020)';
+const MIXED_ANOVA_REFERENCE =
+  'Montgomery (2020), Design and Analysis of Experiments, Caps. 13-14; Satterthwaite (1946); ISO 5725-2:2019';
+const NESTED_ANOVA_REFERENCE =
+  'Montgomery (2020), Design and Analysis of Experiments, cap. 14; Satterthwaite (1946); ISO 5725-2:2019';
 const STABILITY_REFERENCE = 'AIAG MSA (2010); ISO 7870-2; Montgomery (2020)';
 const TOLERANCE_REFERENCE = 'JCGM 100:2008 (GUM); ISO/IEC 17025:2017, 7.6';
 
@@ -141,15 +158,58 @@ function componentOf(result: GageRRResult, key: 'repeatability' | 'operator' | '
 
 // ── Gage R&R (repetibilidade e reprodutibilidade) ─────────────────────────
 
-interface GageRRStudy {
+interface GageRRStudySuccess {
   result: GageRRResult;
   measurements: number;
+  diagnosis: DesignDiagnosis;
+}
+
+interface GageRRStudyError {
+  error: string;
+  diagnosis?: DesignDiagnosis;
+  blockedByStructure?: boolean;
+}
+
+type GageRRStudyOutcome = GageRRStudySuccess | GageRRStudyError;
+
+function designDiagnosisTable(diagnosis: DesignDiagnosis) {
+  return {
+    title: 'Diagnóstico de Estrutura do Delineamento Amostral',
+    columns: ['Propriedade', 'Valor Diagnosticado', 'Interpretação'],
+    rows: [
+      ['Classificação', diagnosis.classification, diagnosis.summary],
+      [
+        'Peças distintas',
+        `${diagnosis.partsCount}`,
+        `${diagnosis.singleAnalystPartsCount} exclusivas de 1 analista; ${diagnosis.singleDayPartsCount} exclusivas de 1 dia`,
+      ],
+      [
+        'Analistas / Operadores',
+        `${diagnosis.analystsCount}`,
+        diagnosis.partAnalystIncidence.isConnected
+          ? 'Rede conectada'
+          : 'Rede desconectada (ilhas isoladas)',
+      ],
+      [
+        'Células vazias (peça × operador)',
+        `${diagnosis.partAnalystIncidence.emptyCells}`,
+        `${diagnosis.partAnalystIncidence.totalCells - diagnosis.partAnalystIncidence.emptyCells} preenchidas`,
+      ],
+      [
+        'Equilíbrio amostral',
+        diagnosis.isBalanced ? 'Balanceado' : 'Desbalanceado',
+        `Réplicas por célula: mín. ${diagnosis.partAnalystIncidence.minReplicates}, máx. ${diagnosis.partAnalystIncidence.maxReplicates}`,
+      ],
+      ['Modelo sugerido', diagnosis.suggestedModel, diagnosis.recommendation],
+    ],
+    note: 'Diagnóstico automático de delineamento amostral para prevenir especificação incorreta de modelo ANOVA (cruzado vs. aninhado).',
+  };
 }
 
 function gageRRStudy(
   context: AnalysisContext,
   criteria: AcceptanceCriterion[],
-): GageRRStudy | { error: string } {
+): GageRRStudyOutcome {
   const measurements = context.used.filter(
     (m) =>
       (m.partId ?? '').trim() !== '' &&
@@ -162,6 +222,31 @@ function gageRRStudy(
         'Informe as peças (coluna “Peça”) e as medições do estudo Gage R&R; medições com referência são usadas em tendência/linearidade.',
     };
   }
+
+  const diagnosis = diagnoseDesignStructure(measurements);
+  const forceCrossed =
+    Boolean(context.options.forceCrossedModel) ||
+    Boolean(
+      context.options.plans?.some(
+        (p) =>
+          p.notes?.includes('forçar_cruzado') ||
+          p.notes?.includes('force_crossed'),
+      ),
+    );
+
+  if (
+    !forceCrossed &&
+    (diagnosis.classification === 'nested' ||
+      diagnosis.classification === 'disconnected' ||
+      diagnosis.classification === 'partially_crossed')
+  ) {
+    return {
+      error: `Delineamento amostral incompatível com Gage R&R cruzado (${diagnosis.classification}): ${diagnosis.summary}. ${diagnosis.recommendation}`,
+      diagnosis,
+      blockedByStructure: true,
+    };
+  }
+
   const partIds = [
     ...new Set(measurements.map((m) => (m.partId ?? '').trim()).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
@@ -169,12 +254,13 @@ function gageRRStudy(
     ...new Set(measurements.map((m) => m.analyst || m.equipment || 'Operador')),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   if (partIds.length < 2) {
-    return { error: 'O Gage R&R requer pelo menos 2 peças com medições válidas.' };
+    return { error: 'O Gage R&R requer pelo menos 2 peças com medições válidas.', diagnosis };
   }
   if (operators.length < 2) {
     return {
       error:
         'O Gage R&R requer pelo menos 2 operadores; use a coluna “Analista/operador” para identificá-los.',
+      diagnosis,
     };
   }
 
@@ -193,6 +279,7 @@ function gageRRStudy(
     return {
       error:
         'O Gage R&R requer pelo menos 2 réplicas por peça × operador; r = 1 não permite estimar a repetibilidade.',
+      diagnosis,
     };
   }
 
@@ -226,9 +313,18 @@ function gageRRStudy(
         unit: unitOf(context.options),
       },
     );
-    return { result, measurements: measurements.length };
+    if (
+      forceCrossed &&
+      diagnosis.classification !== 'crossed_balanced' &&
+      diagnosis.classification !== 'crossed_unbalanced'
+    ) {
+      result.warnings.unshift(
+        `AVISO DE RISCO METROLÓGICO: Modelo cruzado forçado pelo usuário para desenho ${diagnosis.classification}. ${diagnosis.summary}`,
+      );
+    }
+    return { result, measurements: measurements.length, diagnosis };
   } catch (error) {
-    return { error: errorMessage(error) };
+    return { error: errorMessage(error), diagnosis };
   }
 }
 
@@ -241,18 +337,533 @@ function gageRRTables(result: GageRRResult) {
   };
 }
 
+export function needleMixedAnovaStudy(
+  context: AnalysisContext,
+): MixedAnovaResult | { error: string } | null {
+  const measurements = context.used.filter(
+    (m) =>
+      !hasReference(m) &&
+      m.value !== null &&
+      Number.isFinite(m.value),
+  );
+  if (!measurements.length) return null;
+
+  const manufacturers = new Set<string>();
+  const days = new Set<string>();
+  const analysts = new Set<string>();
+  const needles = new Set<string>();
+
+  for (const m of measurements) {
+    const mfg = (m.manufacturer ?? m.lot ?? '').trim();
+    const day = (m.day ?? '').trim();
+    const analyst = (m.analyst ?? m.equipment ?? '').trim();
+    const needle = (m.partId ?? '').trim();
+
+    if (mfg) manufacturers.add(mfg);
+    if (day) days.add(day);
+    if (analyst) analysts.add(analyst);
+    if (needle) needles.add(needle);
+  }
+
+  // Candidato a ANOVA mista aninhada-cruzada de 4 fatores:
+  // Requer pelo menos 2 fabricantes, 2 dias, 2 analistas e agulhas identificadas
+  if (manufacturers.size < 2 || days.size < 2 || analysts.size < 2 || needles.size < 2) {
+    return null;
+  }
+
+  const cellCounts = new Map<string, number>();
+  const obs: MixedAnovaObservation[] = [];
+
+  for (let idx = 0; idx < measurements.length; idx++) {
+    const m = measurements[idx];
+    const mfg = (m.manufacturer ?? m.lot ?? '').trim();
+    const day = (m.day ?? '').trim();
+    const analyst = (m.analyst ?? m.equipment ?? '').trim();
+    const needle = (m.partId ?? '').trim();
+
+    const cellKey = `${mfg}\u0000${needle}\u0000${analyst}\u0000${day}`;
+    const rep = (cellCounts.get(cellKey) ?? 0) + 1;
+    cellCounts.set(cellKey, rep);
+
+    obs.push({
+      manufacturer: mfg,
+      needle,
+      analyst,
+      day,
+      replicate: rep,
+      value: m.value!,
+      runOrder: idx + 1,
+    });
+  }
+
+  try {
+    return mixedNestedCrossedAnova(obs, {
+      confidence: context.options.confidence ?? 0.95,
+      alphaOutlier: context.options.alpha ?? 0.05,
+    });
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+function mixedAnovaToTables(study: MixedAnovaResult) {
+  const anovaTable = {
+    title: 'ANOVA Mista Aninhada-Cruzada — E[QM] e F Sintetizado',
+    columns: [
+      'Fonte de Variação',
+      'GL',
+      'SQ',
+      'QM',
+      'E[QM]',
+      'F sintetizado',
+      'p-valor',
+    ],
+    rows: study.table.map((row) => [
+      row.source,
+      row.df,
+      fmt(row.ss),
+      fmt(row.ms),
+      row.expectedMsText,
+      row.f === null ? '—' : fmt(row.f),
+      row.p === null ? '—' : fmt(row.p),
+    ]),
+    note: 'Montgomery (2020), Caps. 13 e 14. Modelo: Fabricante (fixo) > Agulha(Fabricante) × Analista × Dia. F sintetizado com GL de Satterthwaite.',
+  };
+
+  const componentsTable = {
+    title: 'Componentes de Variância e Graus de Liberdade Efetivos (Satterthwaite)',
+    columns: [
+      'Componente',
+      'Variância (σ²)',
+      'Desvio-Padrão (σ)',
+      '% Contribuição',
+      'GL Satterthwaite (ν)',
+      'IC 95% do Desvio-Padrão',
+    ],
+    rows: study.components.map((comp) => [
+      comp.label,
+      fmt(comp.variance),
+      fmt(comp.standardDeviation),
+      `${fmt(comp.percentContribution)}%`,
+      comp.df === null ? '—' : fmt(comp.df),
+      comp.confidenceInterval
+        ? `[${fmt(comp.confidenceInterval.lower)}, ${fmt(comp.confidenceInterval.upper)}]`
+        : '—',
+    ]),
+    note: 'Variâncias resolvidas por sistema linear exato M·σ² = MS. Componentes negativos truncados em 0 conforme ISO 5725-2; termos não restritos mantidos no teste F sintetizado.',
+  };
+
+  const tables: Array<{
+    title: string;
+    columns: string[];
+    rows: (string | number)[][];
+    note?: string;
+  }> = [anovaTable, componentsTable];
+
+  if (study.outliers.flagged.length > 0) {
+    tables.push({
+      title: 'Diagnóstico de Outliers — Resíduos Estudentizados (Bonferroni)',
+      columns: [
+        'Obs.',
+        'Fabricante',
+        'Agulha',
+        'Analista',
+        'Dia',
+        'Réplica',
+        'Valor',
+        'Resíduo Estud.',
+        'p-valor (Bonferroni)',
+      ],
+      rows: study.outliers.flagged.slice(0, 15).map((o) => [
+        o.index,
+        o.manufacturer,
+        o.needle,
+        o.analyst,
+        o.day,
+        o.replicate,
+        fmt(o.value),
+        fmt(o.studentizedResidual),
+        fmt(o.pValue),
+      ]),
+      note: `Variância residual agrupada s_r = ${fmt(study.outliers.sr)}. ${study.outliers.flagged.length} observação(ões) sinalizada(s) para investigação metrológica (nenhuma excluída automaticamente).`,
+    });
+  }
+
+  const sensitivityTable = {
+    title: 'Análise de Sensibilidade — Heterocedasticidade entre Analistas',
+    columns: ['Teste Estatístico', 'Estatística', 'GL', 'p-valor', 'Interpretação'],
+    rows: [
+      [
+        'Homocedasticidade de Bartlett',
+        study.sensitivity.bartlettStatistic === null ? '—' : fmt(study.sensitivity.bartlettStatistic),
+        `${study.factors.analysts.length - 1}`,
+        study.sensitivity.bartlettP === null ? '—' : fmt(study.sensitivity.bartlettP),
+        study.sensitivity.isHeteroscedastic
+          ? 'Variâncias entre analistas heterogêneas (alerta metrológico)'
+          : 'Variâncias entre analistas homogêneas',
+      ],
+      [
+        'Welch-ANOVA (bloqueado por agulha)',
+        study.sensitivity.welchF === null ? '—' : fmt(study.sensitivity.welchF),
+        study.sensitivity.welchDf1 === null || study.sensitivity.welchDf2 === null
+          ? '—'
+          : `${fmt(study.sensitivity.welchDf1, 1)} / ${fmt(study.sensitivity.welchDf2, 1)}`,
+        study.sensitivity.welchP === null ? '—' : fmt(study.sensitivity.welchP),
+        study.sensitivity.welchP !== null && study.sensitivity.welchP < 0.05
+          ? 'Efeito de analista significativo mesmo sob heterocedasticidade'
+          : 'Sem efeito significativo de analista sob variâncias desiguais',
+      ],
+    ],
+    note: 'Verificação de robustez: se as variâncias entre analistas forem desiguais, o Welch-ANOVA confirma se o efeito de analista permanece significativo.',
+  };
+
+  tables.push(sensitivityTable);
+
+  return {
+    tables,
+    warnings: study.warnings,
+    notes: study.notes,
+  };
+}
+
+interface NestedDayStudySuccess {
+  result: GageRRNestedResult;
+  measurements: number;
+  diagnosis: DesignDiagnosis;
+}
+
+interface NestedDayStudyError {
+  error: string;
+  diagnosis: DesignDiagnosis;
+}
+
+type NestedDayStudyOutcome = NestedDayStudySuccess | NestedDayStudyError;
+
+export function isNestedDaySelected(context: AnalysisContext): boolean {
+  if (context.options.forceCrossedModel) return false;
+  if (context.options.studyModel === 'crossed') return false;
+  if (context.options.studyModel === 'nested_day') return true;
+  if (context.options.useNestedDayModel === true) return true;
+  if (
+    context.options.plans?.some(
+      (p) =>
+        p.notes?.includes('aninhado_dia') ||
+        p.notes?.includes('nested_day') ||
+        p.notes?.includes('modelo_aninhado'),
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function dimensionalNestedDayStudy(
+  context: AnalysisContext,
+  criteria: AcceptanceCriterion[],
+): NestedDayStudyOutcome | null {
+  if (!isNestedDaySelected(context)) {
+    return null;
+  }
+
+  const measurements = context.used.filter(
+    (m) =>
+      (m.partId ?? '').trim() !== '' &&
+      !hasReference(m) &&
+      m.value !== null &&
+      Number.isFinite(m.value),
+  );
+  if (!measurements.length) return null;
+
+  const diagnosis = diagnoseDesignStructure(measurements);
+  if (
+    diagnosis.classification !== 'nested' ||
+    diagnosis.nestedHierarchy?.nestedFactor !== 'part' ||
+    diagnosis.nestedHierarchy?.parentFactor !== 'day'
+  ) {
+    return null;
+  }
+
+  if (!diagnosis.isBalanced) {
+    return {
+      error:
+        `O delineamento aninhado Dia > Peça > Réplica requer desenho balanceado (mesmo número de peças por dia e de réplicas por peça). Foram identificadas células com contagens desiguais (mín. ${diagnosis.partAnalystIncidence.minReplicates}, máx. ${diagnosis.partAnalystIncidence.maxReplicates}).`,
+      diagnosis,
+    };
+  }
+
+  const days = [
+    ...new Set(measurements.map((m) => (m.day ?? '').trim()).filter(Boolean)),
+  ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+  if (days.length < 2) {
+    return {
+      error:
+        'O modelo aninhado Dia > Peça requer pelo menos 2 dias distintos com medições válidas.',
+      diagnosis,
+    };
+  }
+
+  const sampleLabels: string[][] = [];
+  const y: number[][][] = [];
+
+  const firstDayParts = [
+    ...new Set(
+      measurements
+        .filter((m) => (m.day ?? '').trim() === days[0])
+        .map((m) => (m.partId ?? '').trim())
+        .filter(Boolean),
+    ),
+  ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const partsPerDay = firstDayParts.length;
+
+  if (partsPerDay < 2) {
+    return {
+      error:
+        'O modelo aninhado requer pelo menos 2 peças por dia para estimar a variação entre peças.',
+      diagnosis,
+    };
+  }
+
+  for (let d = 0; d < days.length; d++) {
+    const day = days[d];
+    const dayParts = [
+      ...new Set(
+        measurements
+          .filter((m) => (m.day ?? '').trim() === day)
+          .map((m) => (m.partId ?? '').trim())
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+    if (dayParts.length !== partsPerDay) {
+      return {
+        error:
+          `Delineamento aninhado desbalanceado: o dia ${day} tem ${dayParts.length} peças; esperado ${partsPerDay}.`,
+        diagnosis,
+      };
+    }
+
+    sampleLabels.push(dayParts);
+    const dayMatrix: number[][] = [];
+
+    for (const part of dayParts) {
+      const partValues = measurements
+        .filter(
+          (m) =>
+            (m.day ?? '').trim() === day &&
+            (m.partId ?? '').trim() === part,
+        )
+        .map((m) => m.value!);
+
+      dayMatrix.push(partValues);
+    }
+    y.push(dayMatrix);
+  }
+
+  const nativeCriteria: Partial<GageRRCriteria> = {
+    grrAccept: criterionLimit(criteria, 'grr_pct', 10),
+    grrWarning: Math.max(criterionLimit(criteria, 'grr_pct', 10), 30),
+    ptAccept: criterionLimit(criteria, 'pt_pct', 10),
+    ptWarning: Math.max(criterionLimit(criteria, 'pt_pct', 10), 30),
+    ndcMin: criterionLimit(criteria, 'ndc', 5),
+  };
+
+  try {
+    const result = gageRRNested(
+      {
+        y,
+        tolerance: toleranceOf(context.options),
+        operatorLabels: days,
+        sampleLabels,
+        k: 6,
+      },
+      {
+        confidence: context.options.confidence ?? 0.95,
+        alpha: context.options.alpha ?? 0.05,
+        criteria: nativeCriteria,
+        unit: unitOf(context.options),
+        mode: 'nested_day',
+        labels: {
+          levelALabel: 'Dia',
+          levelBALabel: 'Peça (dentro do dia)',
+          replicateLabel: 'Réplica',
+        },
+      },
+    );
+    return { result, measurements: measurements.length, diagnosis };
+  } catch (err) {
+    return { error: errorMessage(err), diagnosis };
+  }
+}
+
 export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
   parameter,
   criteria,
   context,
 }) => {
+  const mixedStudy = needleMixedAnovaStudy(context);
+  if (mixedStudy) {
+    if ('error' in mixedStudy) {
+      return emptyParameter(parameter, context.used.length, mixedStudy.error, [
+        'O delineamento de 4 fatores (Fabricante > Agulha × Analista × Dia) requer desenho balanceado.',
+      ]);
+    }
+    const mixedExtras = mixedAnovaToTables(mixedStudy);
+    const sigmaRep = mixedStudy.budget.repeatability.sd;
+    const dfRep = mixedStudy.budget.repeatability.df;
+    const totalVar = mixedStudy.components.reduce((sum, c) => sum + c.variance, 0);
+    const evPct = totalVar > 0 ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+    const raw = {
+      ev_pct: evPct,
+      sigma_rep: sigmaRep,
+      df_rep: dfRep,
+      grr_pct: null,
+      ndc: null,
+    };
+    const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
+    return {
+      key: parameter.key,
+      label: parameter.label,
+      n: mixedStudy.nTotal,
+      verdict,
+      summary: parameterSummary(
+        parameter.label,
+        verdict,
+        `ANOVA mista aninhada-cruzada: σ_rep = ${fmt(sigmaRep)} ${unitOf(context.options)}; ν_rep = ${dfRep} g.l. (resíduo E). ${mixedStudy.summary}`,
+      ),
+      metrics: [
+        buildMetric(
+          parameter,
+          'sigma_rep',
+          raw.sigma_rep,
+          criteria,
+          'σ_rep = √MS_E da ANOVA mista aninhada-cruzada',
+          MIXED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'ev_pct',
+          raw.ev_pct,
+          criteria,
+          '%EV = 100·σ²_rep/σ²_total',
+          MIXED_ANOVA_REFERENCE,
+        ),
+      ],
+      rawMetrics: raw,
+      tables: mixedExtras.tables,
+      charts: [],
+      warnings: mixedExtras.warnings,
+      notes: mixedExtras.notes,
+      reference: MIXED_ANOVA_REFERENCE,
+      results: { mixedAnova: mixedStudy, study: 'mixed_anova' },
+    };
+  }
+
+  const nestedStudy = dimensionalNestedDayStudy(context, criteria);
+  if (nestedStudy) {
+    if ('error' in nestedStudy) {
+      const notes = [
+        nestedStudy.diagnosis.recommendation,
+        ...nestedStudy.diagnosis.warnings,
+      ];
+      const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
+      param.warnings = nestedStudy.diagnosis.warnings;
+      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
+      param.results = { diagnosis: nestedStudy.diagnosis };
+      return param;
+    }
+
+    const { result, diagnosis } = nestedStudy;
+    const repComp = result.components.find((c) => c.key === 'repeatability');
+    const sigmaRep = repComp?.standardDeviation ?? null;
+    const dfRep = result.anova.dfE;
+    const totalVar = result.components.find((c) => c.key === 'total')?.variance ?? 0;
+    const evPct =
+      totalVar > 0 && sigmaRep !== null ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+    const grrMetric = result.metrics.find((m) => m.key === 'grr_pct');
+    const ndcMetric = result.metrics.find((m) => m.key === 'ndc');
+
+    const raw = {
+      ev_pct: evPct,
+      sigma_rep: sigmaRep,
+      df_rep: dfRep,
+      grr_pct: grrMetric?.value ?? null,
+      ndc: ndcMetric?.value ?? null,
+    };
+    const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
+    const diagTable = [designDiagnosisTable(diagnosis)];
+
+    return {
+      key: parameter.key,
+      label: parameter.label,
+      n: result.n,
+      verdict,
+      summary: parameterSummary(
+        parameter.label,
+        verdict,
+        `ANOVA aninhada (Dia > Peça > Réplica): σ_rep = ${fmt(sigmaRep)} ${unitOf(context.options)} (ν = ${dfRep} g.l., resíduo); %GRR = ${raw.grr_pct === null ? '—' : fmt(raw.grr_pct)}%; ndc = ${raw.ndc === null ? '—' : fmt(raw.ndc)}. ${result.summary}`,
+      ),
+      metrics: [
+        buildMetric(
+          parameter,
+          'ev_pct',
+          raw.ev_pct,
+          criteria,
+          '%EV = 100·σ²_rep/σ²_total',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'sigma_rep',
+          raw.sigma_rep,
+          criteria,
+          'σ_rep = √MS_E (variação intra-peça / resíduo)',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'grr_pct',
+          raw.grr_pct,
+          criteria,
+          '%GRR = 100·σ_GRR/σ_total',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'ndc',
+          raw.ndc,
+          criteria,
+          'ndc = 1,41·(σ_peça/σ_GRR)',
+          NESTED_ANOVA_REFERENCE,
+        ),
+      ],
+      rawMetrics: raw,
+      tables: [...diagTable, ...result.tables],
+      charts: result.charts,
+      warnings: [...result.warnings, ...diagnosis.warnings],
+      notes: result.notes,
+      reference: NESTED_ANOVA_REFERENCE,
+      results: { nested: result, study: 'nested_day', diagnosis },
+    };
+  }
+
   const study = gageRRStudy(context, criteria);
   if ('error' in study) {
-    return emptyParameter(parameter, context.used.length, study.error, [
-      'A repetibilidade usa o Gage R&R cruzado: a mesma peça é medida várias vezes pelo mesmo operador.',
-    ]);
+    const notes =
+      study.diagnosis && study.diagnosis.warnings.length > 0
+        ? [study.diagnosis.recommendation, ...study.diagnosis.warnings]
+        : [
+            'A repetibilidade usa o Gage R&R cruzado: a mesma peça é medida várias vezes pelo mesmo operador.',
+          ];
+    const param = emptyParameter(parameter, context.used.length, study.error, notes);
+    if (study.diagnosis) {
+      param.warnings = study.diagnosis.warnings;
+      param.tables = [designDiagnosisTable(study.diagnosis)];
+      param.results = { diagnosis: study.diagnosis };
+    }
+    return param;
   }
-  const { result } = study;
+  const { result, diagnosis } = study;
   const repetition = componentOf(result, 'repeatability');
   const part = componentOf(result, 'part');
   const operator = componentOf(result, 'operator');
@@ -292,11 +903,17 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
   const empNotes = emp
     ? [`EMP (Wheeler): ${emp.monitorClass} (ICC = ${fmt(emp.icc)}; atenuação de sinal = ${fmt(emp.signalAttenuationPct)}%).`]
     : [];
+  const repDf =
+    repetition?.df ??
+    repetition?.interval?.df ??
+    result.rawMetrics.df_rep ??
+    null;
   const raw = {
     ev_pct: repetition?.studyVariationPct ?? null,
     sigma_rep: repetition?.standardDeviation ?? null,
     grr_pct: result.rawMetrics.grr_pct ?? null,
     ndc: result.rawMetrics.ndc ?? null,
+    df_rep: repDf,
   };
   const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
   return {
@@ -348,7 +965,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
     tables: [...baseExtras.tables, ...empTables],
     notes: [...baseExtras.notes, ...empNotes],
     reference: GAGE_REFERENCE,
-    results: { gageRR: result, emp, study: 'gage_rr' },
+    results: { gageRR: result, emp, study: 'gage_rr', diagnosis },
   };
 };
 
@@ -357,20 +974,208 @@ export const dimensionalReproducibilityAnalysis: AnalysisModule = ({
   criteria,
   context,
 }) => {
+  const mixedStudy = needleMixedAnovaStudy(context);
+  if (mixedStudy) {
+    if ('error' in mixedStudy) {
+      return emptyParameter(parameter, context.used.length, mixedStudy.error, [
+        'O delineamento de 4 fatores (Fabricante > Agulha × Analista × Dia) requer desenho balanceado.',
+      ]);
+    }
+    const mixedExtras = mixedAnovaToTables(mixedStudy);
+    const sigmaOper = mixedStudy.budget.analyst.sd;
+    const dfOper = mixedStudy.budget.analyst.df;
+    const sigmaDay = mixedStudy.budget.day.sd;
+    const dfDay = mixedStudy.budget.day.df;
+    const sigmaIp = mixedStudy.budget.intermediatePrecision.sd;
+    const dfIp = mixedStudy.budget.intermediatePrecision.df;
+    const totalVar = mixedStudy.components.reduce((sum, c) => sum + c.variance, 0);
+    const operPct = totalVar > 0 ? (100 * (sigmaOper * sigmaOper)) / totalVar : null;
+    const raw = {
+      oper_pct: operPct,
+      sigma_oper: sigmaOper,
+      df_oper: dfOper,
+      sigma_day: sigmaDay,
+      df_day: dfDay,
+      sigma_ip: sigmaIp,
+      df_ip: dfIp,
+      grr_pct: null,
+      pt_pct: null,
+      ndc: null,
+    };
+    const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
+    return {
+      key: parameter.key,
+      label: parameter.label,
+      n: mixedStudy.nTotal,
+      verdict,
+      summary: parameterSummary(
+        parameter.label,
+        verdict,
+        `ANOVA mista aninhada-cruzada: σ_oper = ${fmt(sigmaOper)} ${unitOf(context.options)} (ν = ${dfOper === null ? '—' : fmt(dfOper)}); σ_dia = ${fmt(sigmaDay)} ${unitOf(context.options)} (ν = ${dfDay === null ? '—' : fmt(dfDay)}); σ_ip = ${fmt(sigmaIp)} ${unitOf(context.options)} (ν = ${dfIp === null ? '—' : fmt(dfIp)}). ${mixedStudy.summary}`,
+      ),
+      metrics: [
+        buildMetric(
+          parameter,
+          'sigma_oper',
+          raw.sigma_oper,
+          criteria,
+          'σ_oper da ANOVA mista aninhada-cruzada (Satterthwaite)',
+          MIXED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'oper_pct',
+          raw.oper_pct,
+          criteria,
+          '%AV = 100·σ²_oper/σ²_total',
+          MIXED_ANOVA_REFERENCE,
+        ),
+      ],
+      rawMetrics: raw,
+      tables: mixedExtras.tables,
+      charts: [],
+      warnings: mixedExtras.warnings,
+      notes: mixedExtras.notes,
+      reference: MIXED_ANOVA_REFERENCE,
+      results: { mixedAnova: mixedStudy, study: 'mixed_anova' },
+    };
+  }
+
+  const nestedStudy = dimensionalNestedDayStudy(context, criteria);
+  if (nestedStudy) {
+    if ('error' in nestedStudy) {
+      const notes = [
+        nestedStudy.diagnosis.recommendation,
+        ...nestedStudy.diagnosis.warnings,
+      ];
+      const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
+      param.warnings = nestedStudy.diagnosis.warnings;
+      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
+      param.results = { diagnosis: nestedStudy.diagnosis };
+      return param;
+    }
+
+    const { result, diagnosis } = nestedStudy;
+    const dayComp = result.components.find((c) => c.key === 'operator');
+    const sigmaDay = dayComp?.standardDeviation ?? null;
+    const dfDay = dayComp?.df ?? null;
+    const grrComp = result.components.find((c) => c.key === 'grr');
+    const sigmaIp = grrComp?.standardDeviation ?? null;
+    const dfIp = grrComp?.df ?? null;
+    const totalVar = result.components.find((c) => c.key === 'total')?.variance ?? 0;
+    const operPct =
+      totalVar > 0 && sigmaDay !== null ? (100 * (sigmaDay * sigmaDay)) / totalVar : null;
+    const grrMetric = result.metrics.find((m) => m.key === 'grr_pct');
+    const ptMetric = result.metrics.find((m) => m.key === 'pt_pct');
+    const ndcMetric = result.metrics.find((m) => m.key === 'ndc');
+
+    const raw = {
+      oper_pct: operPct,
+      sigma_oper: sigmaDay,
+      df_oper: dfDay,
+      sigma_day: sigmaDay,
+      df_day: dfDay,
+      sigma_ip: sigmaIp,
+      df_ip: dfIp,
+      grr_pct: grrMetric?.value ?? null,
+      pt_pct: ptMetric?.value ?? null,
+      ndc: ndcMetric?.value ?? null,
+    };
+    const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
+    const diagTable = [designDiagnosisTable(diagnosis)];
+
+    return {
+      key: parameter.key,
+      label: parameter.label,
+      n: result.n,
+      verdict,
+      summary: parameterSummary(
+        parameter.label,
+        verdict,
+        `ANOVA aninhada (Dia > Peça > Réplica): σ_dia = ${fmt(sigmaDay)} ${unitOf(context.options)} (ν = ${dfDay === null ? '—' : fmt(dfDay)} g.l. Satterthwaite); σ_GRR = ${fmt(sigmaIp)} ${unitOf(context.options)} (ν = ${dfIp === null ? '—' : fmt(dfIp)} g.l.); %AV = ${raw.oper_pct === null ? '—' : fmt(raw.oper_pct)}%; %GRR = ${raw.grr_pct === null ? '—' : fmt(raw.grr_pct)}%. ${result.summary}`,
+      ),
+      metrics: [
+        buildMetric(
+          parameter,
+          'oper_pct',
+          raw.oper_pct,
+          criteria,
+          '%AV = 100·σ²_dia/σ²_total',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'sigma_oper',
+          raw.sigma_oper,
+          criteria,
+          'σ_dia da ANOVA aninhada (Satterthwaite)',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'grr_pct',
+          raw.grr_pct,
+          criteria,
+          '%GRR = 100·σ_GRR/σ_total',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'pt_pct',
+          raw.pt_pct,
+          criteria,
+          '%P/T = 100·6·σ_GRR/T',
+          NESTED_ANOVA_REFERENCE,
+        ),
+        buildMetric(
+          parameter,
+          'ndc',
+          raw.ndc,
+          criteria,
+          'ndc = 1,41·(σ_peça/σ_GRR)',
+          NESTED_ANOVA_REFERENCE,
+        ),
+      ],
+      rawMetrics: raw,
+      tables: [...diagTable, ...result.tables],
+      charts: result.charts,
+      warnings: [...result.warnings, ...diagnosis.warnings],
+      notes: result.notes,
+      reference: NESTED_ANOVA_REFERENCE,
+      results: { nested: result, study: 'nested_day', diagnosis },
+    };
+  }
+
   const study = gageRRStudy(context, criteria);
   if ('error' in study) {
-    return emptyParameter(parameter, context.used.length, study.error, [
-      'A reprodutibilidade dimensional é a variação entre operadores no Gage R&R cruzado; não exige laboratórios distintos.',
-    ]);
+    const notes =
+      study.diagnosis && study.diagnosis.warnings.length > 0
+        ? [study.diagnosis.recommendation, ...study.diagnosis.warnings]
+        : [
+            'A reprodutibilidade dimensional é a variação entre operadores no Gage R&R cruzado; não exige laboratórios distintos.',
+          ];
+    const param = emptyParameter(parameter, context.used.length, study.error, notes);
+    if (study.diagnosis) {
+      param.warnings = study.diagnosis.warnings;
+      param.tables = [designDiagnosisTable(study.diagnosis)];
+      param.results = { diagnosis: study.diagnosis };
+    }
+    return param;
   }
-  const { result } = study;
+  const { result, diagnosis } = study;
   const operator = componentOf(result, 'operator');
+  const operDf =
+    operator?.df ??
+    operator?.interval?.df ??
+    result.rawMetrics.df_oper ??
+    null;
   const raw = {
     oper_pct: operator?.studyVariationPct ?? null,
     sigma_oper: operator?.standardDeviation ?? null,
     grr_pct: result.rawMetrics.grr_pct ?? null,
     pt_pct: result.rawMetrics.pt_pct ?? null,
     ndc: result.rawMetrics.ndc ?? null,
+    df_oper: operDf,
   };
   const verdict = evaluateParameter(parameter.key, raw, criteria).verdict;
   return {
@@ -428,7 +1233,7 @@ export const dimensionalReproducibilityAnalysis: AnalysisModule = ({
     rawMetrics: raw,
     ...gageRRTables(result),
     reference: GAGE_REFERENCE,
-    results: { gageRR: result, study: 'gage_rr' },
+    results: { gageRR: result, study: 'gage_rr', diagnosis },
   };
 };
 
@@ -1046,9 +1851,10 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     tur: toleranceValues.tur,
   };
   const baseVerdict = evaluateParameter(parameter.key, raw, criteria).verdict;
-  let verdict = baseVerdict;
+  const isDofIncomplete = result.dofComplete === false;
+  let verdict = isDofIncomplete ? 'not_evaluated' : baseVerdict;
   let unilateralUncertaintyNote: string | null = null;
-  if (baseVerdict === 'not_evaluated' && tolerance === null && relative !== null) {
+  if (!isDofIncomplete && baseVerdict === 'not_evaluated' && tolerance === null && relative !== null) {
     const relLimit = criterionLimit(
       criteria,
       'relative_expanded',
@@ -1065,7 +1871,7 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     summary: parameterSummary(
       parameter.label,
       verdict,
-      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)} (k = ${fmt(result.coverageFactor)}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.`,
+      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${fmt(result.coverageFactor)}${isDofIncomplete ? ' provisório' : ''}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.${isDofIncomplete ? ' GL Tipo A ausentes: conformidade não avaliada.' : ''}`,
     ),
     metrics: [
       buildMetric(
@@ -1161,6 +1967,11 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     ],
     warnings: result.warnings,
     notes: [
+      ...(isDofIncomplete
+        ? [
+            'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).',
+          ]
+        : []),
       ...(tolerance === null
         ? ['Sem tolerância bilateral, %P/T, U/T e TUR/TAR ficam não avaliados.']
         : []),
@@ -1442,10 +2253,22 @@ export interface DimensionalBudgetInput {
   } | null;
   /** Desvio-padrão de repetibilidade, s. */
   repeatabilitySd?: number | null;
+  /** Graus de liberdade do estudo de repetibilidade (ex.: dfE da ANOVA ou Gage R&R). */
+  repeatabilityDof?: number | null;
   /** Número de réplicas usado em s/√n. */
   nReplicates?: number | null;
   /** Desvio-padrão entre operadores (reprodutibilidade). */
   reproducibilitySd?: number | null;
+  /** Graus de liberdade da reprodutibilidade (Satterthwaite do componente de operador). */
+  reproducibilityDof?: number | null;
+  /** Desvio-padrão entre dias (efeito de Dia da ANOVA mista). */
+  daySd?: number | null;
+  /** Graus de liberdade do efeito de Dia (Satterthwaite). */
+  dayDof?: number | null;
+  /** Desvio-padrão de precisão intermediária intralaboratorial. */
+  intermediatePrecisionSd?: number | null;
+  /** Graus de liberdade da precisão intermediária (Satterthwaite). */
+  intermediatePrecisionDof?: number | null;
   /** Incerteza expandida do padrão de referência, U_ref. */
   referenceUncertainty?: number | null;
   /** Desvio máximo de planicidade (distribuição retangular). */
@@ -1537,6 +2360,23 @@ export function dimensionalUncertaintyBudget(
 
   const nReplicates = Math.max(1, Math.round(input.nReplicates ?? 1));
   if (input.repeatabilitySd !== null && input.repeatabilitySd !== undefined) {
+    let repDof: number | null = null;
+    let repNote = 'u_rep = s/√n, com s do estudo de repetibilidade.';
+    if (
+      typeof input.repeatabilityDof === 'number' &&
+      Number.isFinite(input.repeatabilityDof) &&
+      input.repeatabilityDof > 0
+    ) {
+      repDof = input.repeatabilityDof;
+      repNote += ` ν = ${repDof} do resíduo do estudo (ANOVA/Gage R&R).`;
+    } else if (nReplicates > 1) {
+      repDof = nReplicates - 1;
+      repNote += ` Atenção: ν = ${repDof} adotado por fallback (n − 1 réplicas); conservador frente aos graus de liberdade do estudo completo.`;
+    } else {
+      repDof = null;
+      repNote += ' Atenção: graus de liberdade não informados (Tipo A incompleto).';
+    }
+
     items.push(
       budgetItem(
         input,
@@ -1546,8 +2386,8 @@ export function dimensionalUncertaintyBudget(
         'normal',
         input.repeatabilitySd,
         Math.sqrt(nReplicates),
-        Math.max(1, nReplicates - 1),
-        'u_rep = s/√n, com s do estudo de repetibilidade.',
+        repDof,
+        repNote,
       ),
     );
   }
@@ -1556,6 +2396,21 @@ export function dimensionalUncertaintyBudget(
     input.reproducibilitySd !== null &&
     input.reproducibilitySd !== undefined
   ) {
+    let reproDof: number | null = null;
+    let reproNote = 'u_reprod = σ_operador do Gage R&R / ANOVA mista (desvio-padrão entre operadores).';
+    if (
+      typeof input.reproducibilityDof === 'number' &&
+      Number.isFinite(input.reproducibilityDof) &&
+      input.reproducibilityDof > 0
+    ) {
+      reproDof = input.reproducibilityDof;
+      const formattedDof = Number.isInteger(reproDof) ? reproDof : reproDof.toFixed(2);
+      reproNote += ` ν = ${formattedDof} (Satterthwaite do componente de operador).`;
+    } else {
+      reproDof = null;
+      reproNote += ' Atenção: graus de liberdade do operador não informados (Tipo A incompleto). Preencha a partir do estudo Gage R&R / ANOVA mista.';
+    }
+
     items.push(
       budgetItem(
         input,
@@ -1565,8 +2420,73 @@ export function dimensionalUncertaintyBudget(
         'normal',
         input.reproducibilitySd,
         1,
-        null,
-        'u_reprod = σ_operador do Gage R&R (desvio-padrão entre operadores).',
+        reproDof,
+        reproNote,
+      ),
+    );
+  }
+
+  if (input.daySd !== null && input.daySd !== undefined) {
+    let dayDof: number | null = null;
+    let dayNote = 'u_dia = σ_dia da ANOVA mista aninhada-cruzada.';
+    if (
+      typeof input.dayDof === 'number' &&
+      Number.isFinite(input.dayDof) &&
+      input.dayDof > 0
+    ) {
+      dayDof = input.dayDof;
+      const formattedDof = Number.isInteger(dayDof) ? dayDof : dayDof.toFixed(2);
+      dayNote += ` ν = ${formattedDof} (Satterthwaite do componente de Dia).`;
+    } else {
+      dayDof = null;
+      dayNote += ' Atenção: graus de liberdade do dia não informados (Tipo A incompleto).';
+    }
+
+    items.push(
+      budgetItem(
+        input,
+        'day',
+        'Variação entre dias (efeito de Dia)',
+        'A',
+        'normal',
+        input.daySd,
+        1,
+        dayDof,
+        dayNote,
+      ),
+    );
+  }
+
+  if (
+    input.intermediatePrecisionSd !== null &&
+    input.intermediatePrecisionSd !== undefined
+  ) {
+    let ipDof: number | null = null;
+    let ipNote = 'u_ip = σ_ip da ANOVA mista aninhada-cruzada (precisão intermediária intralaboratorial).';
+    if (
+      typeof input.intermediatePrecisionDof === 'number' &&
+      Number.isFinite(input.intermediatePrecisionDof) &&
+      input.intermediatePrecisionDof > 0
+    ) {
+      ipDof = input.intermediatePrecisionDof;
+      const formattedDof = Number.isInteger(ipDof) ? ipDof : ipDof.toFixed(2);
+      ipNote += ` ν = ${formattedDof} (Satterthwaite da precisão intermediária).`;
+    } else {
+      ipDof = null;
+      ipNote += ' Atenção: graus de liberdade da precisão intermediária não informados (Tipo A incompleto).';
+    }
+
+    items.push(
+      budgetItem(
+        input,
+        'intermediate_precision',
+        'Precisão intermediária intralaboratorial',
+        'A',
+        'normal',
+        input.intermediatePrecisionSd,
+        1,
+        ipDof,
+        ipNote,
       ),
     );
   }

@@ -457,6 +457,48 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     const sigmaRep = repParam?.rawMetrics.sigma_rep ?? analysis.qc.descriptive.sd ?? resolution;
     const sigmaOper = reproParam?.rawMetrics.sigma_oper ?? null;
 
+    const mixedAnova =
+      (repParam?.results?.mixedAnova as any) ??
+      (reproParam?.results?.mixedAnova as any) ??
+      null;
+
+    const nestedStudy =
+      (repParam?.results?.nested as any) ??
+      (reproParam?.results?.nested as any) ??
+      null;
+
+    const isNestedDay =
+      repParam?.results?.study === 'nested_day' ||
+      reproParam?.results?.study === 'nested_day';
+
+    const repDof =
+      mixedAnova?.budget?.repeatability?.df ??
+      nestedStudy?.anova?.dfE ??
+      (typeof repParam?.rawMetrics?.df_rep === 'number' && repParam.rawMetrics.df_rep > 0
+        ? repParam.rawMetrics.df_rep
+        : ((repParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'repeatability')?.df ??
+          null));
+
+    const reproDof =
+      mixedAnova?.budget?.analyst?.df ??
+      (typeof reproParam?.rawMetrics?.df_oper === 'number' && reproParam.rawMetrics.df_oper > 0
+        ? reproParam.rawMetrics.df_oper
+        : ((reproParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'operator')?.df ??
+          (reproParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'operator')?.interval?.df ??
+          null));
+
+    const daySd =
+      mixedAnova?.budget?.day?.sd ??
+      (nestedStudy
+        ? (nestedStudy.components?.find((c: any) => c.key === 'operator')?.standardDeviation ?? null)
+        : (typeof reproParam?.rawMetrics?.sigma_day === 'number' ? reproParam.rawMetrics.sigma_day : null));
+
+    const dayDof =
+      mixedAnova?.budget?.day?.df ??
+      (nestedStudy
+        ? (nestedStudy.components?.find((c: any) => c.key === 'operator')?.df ?? null)
+        : (typeof reproParam?.rawMetrics?.df_day === 'number' ? reproParam.rawMetrics.df_day : null));
+
     const modelItems =
       profile.id === 'dimensional'
         ? dimensionalUncertaintyBudget({
@@ -465,8 +507,12 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
             calibrationUncertainty: calU,
             coverageFactor: 2,
             repeatabilitySd: sigmaRep,
+            repeatabilityDof: repDof,
             nReplicates: bundle.design?.input.nReplicates ?? 3,
-            reproducibilitySd: sigmaOper,
+            reproducibilitySd: isNestedDay ? null : sigmaOper,
+            reproducibilityDof: isNestedDay ? null : reproDof,
+            daySd,
+            dayDof,
             referenceUncertainty: calU,
           })
         : physicalUncertaintyBudget({
