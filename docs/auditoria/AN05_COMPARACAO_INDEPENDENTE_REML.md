@@ -205,3 +205,15 @@ A conectividade foi verificada no grafo bipartido Peça–Analista: C02, C03 e C
 - **Saída:** [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json); gerador/calculadora [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
 
 **Interpretação:** manter o estimador bruto negativo e a advertência de fronteira é essencial. Não converter o resultado em “variância exatamente zero” sem ressalva. C09 é um caso sintético isolado, não valida propriedades gerais, intervalos, testes ou produção.
+
+## 11. C10 — Cenário B incompleto/desbalanceado
+
+A execução C10 está registrada em [AN05_C10_DESENHOS_INCOMPLETOS.md](./AN05_C10_DESENHOS_INCOMPLETOS.md). O script reproduzível [an05_c10_unbalanced_reml.py](./EVIDENCIAS/an05_c10_unbalanced_reml.py) gera os CSVs e ajusta REML; a saída numérica versionada está em [AN05_C10_REML_OUTPUT.json](./EVIDENCIAS/AN05_C10_REML_OUTPUT.json).
+
+- **C10A:** 468 observações, 156/160 células observadas, 3 réplicas/célula, grafo Peça–Analista conectado. REML convergiu sem avisos.
+- **C10B:** 409 observações, 160/160 células; 22 células com 1 réplica, 27 com 2 e 111 com 3. REML convergiu sem avisos.
+- **C10C:** 240 observações, 80 células observadas, duas componentes conexas Peça–Analista. REML convergiu com aviso de fronteira; componente de Analista ≈ 5,75×10⁻⁸ mm².
+
+**Interpretação:** C10A/B mostram que determinados padrões incompletos podem admitir ajuste REML, mas uma realização por cenário não demonstra propriedades gerais. C10C mostra que convergência numérica pode coexistir com alerta estrutural e solução na fronteira. Não tratar conectividade como único teste de estimabilidade nem inferir que toda componente esteja automaticamente não identificável. A matriz do modelo, contrastes de interesse, parametrização e comportamento do ajuste precisam ser examinados em conjunto.
+
+**Limites:** nenhum IC, teste, Satterthwaite/Kenward–Roger, bootstrap, cobertura, viés, estabilidade por simulação repetida ou implementação TypeScript foi validado. C10 não autoriza produção.
