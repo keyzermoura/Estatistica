@@ -1051,3 +1051,13 @@ Foram examinados três padrões sintéticos no Cenário B: (C10A) quatro célula
 REML convergiu sem avisos em C10A e C10B. Em C10C convergiu numericamente com aviso de fronteira e componente de Analista aproximadamente igual a zero. O caso demonstra que `converged=true` isoladamente não libera uma análise. Ao mesmo tempo, a desconexão não autoriza afirmar, sem análise adicional, que todos os componentes de variância sejam matematicamente não estimáveis: contrastes entre blocos não são sustentados pela incidência observada, e a estimabilidade deve ser examinada na parametrização completa.
 
 **Conclusão limitada:** a especificação futura deve separar validação de células e réplicas, conectividade, posto/estimabilidade, convergência, fronteiras e condicionamento. Não aplicar EMS ou estimadores por momentos do desenho balanceado a estes casos. C10 é uma realização sintética por padrão; não valida IC, testes, cobertura, métodos de graus de liberdade, bootstrap ou produção. D05 permanece parcialmente especificada.
+
+## 16.16 C11 — simulação repetida dos padrões incompletos
+
+O estudo C11 está registrado em [AN05_C11_SIMULACAO_REPETIDA.md](./AN05_C11_SIMULACAO_REPETIDA.md), com script reproduzível [an05_c11_monte_carlo.py](./EVIDENCIAS/an05_c11_monte_carlo.py) e resumo numérico [AN05_C11_MONTE_CARLO_SUMMARY.json](./EVIDENCIAS/AN05_C11_MONTE_CARLO_SUMMARY.json).
+
+Foram feitas 50 realizações por padrão C10A, C10B e C10C (150 ajustes REML). Convergiram 50/50, 50/50 e 47/50, respectivamente. Avisos de fronteira/singularidade ocorreram em 20/50, 10/50 e 22/50; avisos de Hessiana não definida positiva em 4/50, 2/50 e 10/50. C10C teve três falhas de convergência.
+
+Os vieses relativos médios dos componentes variaram por cenário; em particular, o componente Analista apresentou −12,5% em C10A, +18,5% em C10B e +45,9% em C10C. O estudo reforça que convergência numérica não basta para validar estimativas nem liberar inferências.
+
+**Limite:** 50 realizações por padrão e uma configuração geradora não sustentam critérios universais nem validação inferencial. Não foram avaliados cobertura de IC, testes, métodos de graus de liberdade, bootstrap, grade de variâncias ou implementação de produção.
