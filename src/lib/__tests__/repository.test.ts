@@ -625,7 +625,7 @@ describe('integridade AN-05 na camada de persistência', () => {
       replicate: 1,
     });
     // Simula registro histórico já existente antes da aplicação da regra AN-05.
-    db.run(
+    an05Db.run(
       `INSERT INTO measurements
        (id, validation_id, run_order, level, analyst, day, equipment, lot, sample,
         part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty,
