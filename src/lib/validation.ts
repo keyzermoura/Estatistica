@@ -137,6 +137,51 @@ export function validateAn05MeasurementData(rows: ReadonlyArray<An05IntegrityRow
   return issues;
 }
 
+/**
+ * Identifica lacunas na sequência de réplicas por célula AN-05.
+ * É aviso de desbalanceamento: não renumera nem completa observações.
+ */
+export function validateAn05ReplicateSequence(
+  rows: ReadonlyArray<An05IntegrityRow>,
+): string[] {
+  const cells = new Map<string, { label: string; replicates: Set<number> }>();
+  for (const row of rows) {
+    const analyst = String(row.analyst ?? '').trim();
+    const partId = String(row.partId ?? '').trim();
+    const day = String(row.day ?? '').trim();
+    const replicate = row.replicate;
+    if (
+      !analyst ||
+      !partId ||
+      !day ||
+      !Number.isInteger(replicate) ||
+      Number(replicate) < 1
+    ) continue;
+    const key = [
+      String(row.validationId ?? '').trim(),
+      partId,
+      analyst,
+      day,
+    ].join('\\u0000');
+    const label = `Peça ${partId} × Analista ${analyst} × Dia ${day}`;
+    const cell = cells.get(key) ?? { label, replicates: new Set<number>() };
+    cell.replicates.add(Number(replicate));
+    cells.set(key, cell);
+  }
+  const warnings: string[] = [];
+  for (const cell of cells.values()) {
+    const max = Math.max(...cell.replicates);
+    const missing = Array.from({ length: max }, (_, index) => index + 1)
+      .filter((replicate) => !cell.replicates.has(replicate));
+    if (missing.length) {
+      warnings.push(
+        `${cell.label}: sequência de réplicas com lacuna(s) (${missing.join(', ')} ausente(s)); confira o desbalanceamento. Nenhuma réplica foi renumerada.`,
+      );
+    }
+  }
+  return warnings;
+}
+
 export function assertAn05MeasurementData(rows: ReadonlyArray<An05IntegrityRow>): void {
   const issues = validateAn05MeasurementData(rows);
   if (!issues.length) return;
