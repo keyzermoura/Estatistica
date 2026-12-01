@@ -217,3 +217,17 @@ A execução C10 está registrada em [AN05_C10_DESENHOS_INCOMPLETOS.md](./AN05_C
 **Interpretação:** C10A/B mostram que determinados padrões incompletos podem admitir ajuste REML, mas uma realização por cenário não demonstra propriedades gerais. C10C mostra que convergência numérica pode coexistir com alerta estrutural e solução na fronteira. Não tratar conectividade como único teste de estimabilidade nem inferir que toda componente esteja automaticamente não identificável. A matriz do modelo, contrastes de interesse, parametrização e comportamento do ajuste precisam ser examinados em conjunto.
 
 **Limites:** nenhum IC, teste, Satterthwaite/Kenward–Roger, bootstrap, cobertura, viés, estabilidade por simulação repetida ou implementação TypeScript foi validado. C10 não autoriza produção.
+
+## 12. C11 — simulação repetida dos desenhos incompletos
+
+C11 estendeu os três padrões C10 para 50 realizações cada, totalizando 150 ajustes REML. Resultados detalhados: [relatório C11](./AN05_C11_SIMULACAO_REPETIDA.md), [script](./EVIDENCIAS/an05_c11_monte_carlo.py), [resumo JSON](./EVIDENCIAS/AN05_C11_MONTE_CARLO_SUMMARY.json).
+
+| Padrão | Convergiu | Fronteira/singularidade | Hessiana não definida positiva |
+|---|---:|---:|---:|
+| C10A | 50/50 | 20/50 | 4/50 |
+| C10B | 50/50 | 10/50 | 2/50 |
+| C10C | 47/50 | 22/50 | 10/50 |
+
+O componente Analista apresentou viés relativo médio de −12,5% em C10A, +18,5% em C10B e +45,9% em C10C. A dispersão também foi elevada em diversos componentes. O C10C apresentou três falhas de convergência, avisos de fronteira e Hessiana em várias realizações.
+
+**Conclusão:** esta configuração não permite adotar convergência como critério único de aceitação. As estimativas em C10C são exploratórias, e contrastes entre os blocos desconectados não são suportados. O número de realizações e a única configuração geradora são insuficientes para critérios universais; não foram avaliados IC, testes, cobertura ou produção.
