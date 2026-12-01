@@ -529,6 +529,21 @@ AN-05 somente poderá ser encerrado quando todos os itens abaixo estiverem compr
 - [ ] componentes de repetibilidade e precisão intermediária são separadas;
 - [ ] graus de liberdade e IC são adequados a cada estimador;
 - [ ] casos C01–C12 executados contra referência independente;
+
+**Rastreio de materialização dos cenários (situação em 2026-12-01):**
+
+| Caso | Fixture/dados versionados | Referência independente executada | Teste contra motor de produção |
+|---|---|---|---|
+| C01 | Sim | Sim — calculadora ANOVA por momentos | Parcial — E-004 caracteriza o defeito, não valida correção |
+| C02 | Sim | Não — fixture estrutural | Não |
+| C03 | Sim | Não — fixture estrutural | Não |
+| C04 | Sim | Não — fixture estrutural | Não |
+| C05 | Sim | Sim — momentos × REML exploratório | Não |
+| C06 | Sim | Sim — momentos × REML exploratório, com fronteira | Não |
+| C07 | Sim | Não — verificação de conectividade estrutural | Não |
+| C08–C12 | Ainda não | Não | Não |
+
+A materialização e os limites dos cenários C02–C07 estão descritos no [manifesto de fixtures](./EVIDENCIAS/AN05_FIXTURES_MANIFEST.json) e na [comparação independente REML](./AN05_COMPARACAO_INDEPENDENTE_REML.md). A existência de um CSV ou uma comparação externa não equivale a teste aprovado do motor ValidaMétodo.
 - [ ] AN05-T01, AN05-T03 e controles positivos aprovados;
 - [ ] CI completa (TypeScript, testes e build) aprovada;
 - [ ] resultados, logs, commit e versão de referência registrados;
