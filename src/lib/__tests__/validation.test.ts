@@ -80,6 +80,38 @@ describe('integridade dos dados AN-05 (Lote 1)', () => {
   it('aceita réplicas positivas e repetidas em células diferentes', () => {
     expect(validateAn05MeasurementData(validRows)).toEqual([]);
   });
+  it('rejeita Analista contendo apenas espaços', () => {
+    const issues = validateAn05MeasurementData([
+      { ...validRows[0], analyst: '   ' },
+    ]);
+    expect(issues.join(' ')).toMatch(/Analista obrigatório/);
+  });
+
+  it('preserva Analista e Equipamento como atributos independentes', () => {
+    const row = { ...validRows[0], analyst: 'A1', equipment: 'EQ-2' };
+    expect(validateAn05MeasurementData([row])).toEqual([]);
+    expect(row.analyst).toBe('A1');
+    expect(row.equipment).toBe('EQ-2');
+  });
+
+  it('aceita a mesma peça identificada em dias distintos', () => {
+    expect(
+      validateAn05MeasurementData([
+        { ...validRows[0], day: 'D1', replicate: 1 },
+        { ...validRows[0], day: 'D2', replicate: 1, runOrder: 2 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('aceita réplica 1 em peças diferentes da mesma célula Analista × Dia', () => {
+    expect(
+      validateAn05MeasurementData([
+        { ...validRows[0], partId: 'P1', replicate: 1 },
+        { ...validRows[0], partId: 'P2', replicate: 1, runOrder: 2 },
+      ]),
+    ).toEqual([]);
+  });
+
 
   it('não infere Analista a partir de Equipamento', () => {
     const issues = validateAn05MeasurementData([
