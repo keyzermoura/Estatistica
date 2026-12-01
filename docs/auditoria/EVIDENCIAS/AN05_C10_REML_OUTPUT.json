@@ -1,0 +1,180 @@
+{
+  "fixture_group": "C10",
+  "model": "random crossed Day x Part x Analyst with DP, DA, PA, DPA and residual",
+  "unit": "mm",
+  "synthetic_only": true,
+  "cases": {
+    "C10A": {
+      "seed": 20261210,
+      "n": 468,
+      "observed_cells": 156,
+      "replicate_count_distribution": {
+        "3": 156
+      },
+      "part_analyst_graph_components": 1,
+      "graph_components": [
+        [
+          "A:A01",
+          "A:A02",
+          "A:A03",
+          "A:A04",
+          "P:P01",
+          "P:P02",
+          "P:P03",
+          "P:P04",
+          "P:P05",
+          "P:P06",
+          "P:P07",
+          "P:P08"
+        ]
+      ],
+      "reml": {
+        "software": "statsmodels MixedLM",
+        "method": "REML",
+        "optimizer": "lbfgs",
+        "converged": true,
+        "warnings": [],
+        "residual_mm2": 0.07942920235335758,
+        "variance_components_mm2": {
+          "A": 0.14973468438395826,
+          "D": 0.37033959148517487,
+          "DA": 0.08176187616988287,
+          "DP": 0.07959900265932347,
+          "DPA": 0.3247506851211058,
+          "P": 0.4656703358044005,
+          "PA": 0.4411109810534027
+        },
+        "log_likelihood": -334.58140924265945
+      },
+      "generating_variances_mm2": {
+        "D": 0.3,
+        "P": 0.4,
+        "A": 0.2,
+        "DP": 0.15,
+        "DA": 0.1,
+        "PA": 0.25,
+        "DPA": 0.3,
+        "E": 0.08
+      }
+    },
+    "C10B": {
+      "seed": 20261211,
+      "n": 409,
+      "observed_cells": 160,
+      "replicate_count_distribution": {
+        "1": 22,
+        "2": 27,
+        "3": 111
+      },
+      "part_analyst_graph_components": 1,
+      "graph_components": [
+        [
+          "A:A01",
+          "A:A02",
+          "A:A03",
+          "A:A04",
+          "P:P01",
+          "P:P02",
+          "P:P03",
+          "P:P04",
+          "P:P05",
+          "P:P06",
+          "P:P07",
+          "P:P08"
+        ]
+      ],
+      "reml": {
+        "software": "statsmodels MixedLM",
+        "method": "REML",
+        "optimizer": "lbfgs",
+        "converged": true,
+        "warnings": [],
+        "residual_mm2": 0.07260719582104061,
+        "variance_components_mm2": {
+          "A": 0.04009122814740995,
+          "D": 0.09147274728244345,
+          "DA": 0.20360340884580494,
+          "DP": 0.24792066831478082,
+          "DPA": 0.35900567562137947,
+          "P": 0.9200938143024627,
+          "PA": 0.10277613404476392
+        },
+        "log_likelihood": -309.8574945296334
+      },
+      "generating_variances_mm2": {
+        "D": 0.3,
+        "P": 0.4,
+        "A": 0.2,
+        "DP": 0.15,
+        "DA": 0.1,
+        "PA": 0.25,
+        "DPA": 0.3,
+        "E": 0.08
+      }
+    },
+    "C10C": {
+      "seed": 20261212,
+      "n": 240,
+      "observed_cells": 80,
+      "replicate_count_distribution": {
+        "3": 80
+      },
+      "part_analyst_graph_components": 2,
+      "graph_components": [
+        [
+          "A:A01",
+          "A:A02",
+          "P:P01",
+          "P:P02",
+          "P:P03",
+          "P:P04"
+        ],
+        [
+          "A:A03",
+          "A:A04",
+          "P:P05",
+          "P:P06",
+          "P:P07",
+          "P:P08"
+        ]
+      ],
+      "reml": {
+        "software": "statsmodels MixedLM",
+        "method": "REML",
+        "optimizer": "lbfgs",
+        "converged": true,
+        "warnings": [
+          "The MLE may be on the boundary of the parameter space."
+        ],
+        "residual_mm2": 0.07586279573557961,
+        "variance_components_mm2": {
+          "A": 5.752713570149257e-8,
+          "D": 0.2299297872950617,
+          "DA": 0.14330825516329754,
+          "DP": 0.12134792073709594,
+          "DPA": 0.2484778361985577,
+          "P": 0.10609207699948886,
+          "PA": 0.33051814385889217
+        },
+        "log_likelihood": -165.18066314374096
+      },
+      "generating_variances_mm2": {
+        "D": 0.3,
+        "P": 0.4,
+        "A": 0.2,
+        "DP": 0.15,
+        "DA": 0.1,
+        "PA": 0.25,
+        "DPA": 0.3,
+        "E": 0.08
+      }
+    }
+  },
+  "limitations": [
+    "One synthetic realization per structural pattern; no coverage or bias assessment.",
+    "REML convergence does not prove identifiability or inferential validity.",
+    "C10C has disconnected Part-Analyst incidence and a boundary warning; interpretation must be restricted.",
+    "No confidence intervals, hypothesis tests, Satterthwaite/Kenward-Roger, bootstrap, or production TypeScript validation.",
+    "Balanced ANOVA moment formulas are not applied to these incomplete/unbalanced cases."
+  ]
+}
