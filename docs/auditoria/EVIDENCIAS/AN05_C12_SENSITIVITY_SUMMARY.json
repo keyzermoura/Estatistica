@@ -1,0 +1,152 @@
+{
+  "study": "C12 variance-component sensitivity for crossed Scenario B",
+  "date": "2026-12-01",
+  "method": "statsmodels 0.14.6 MixedLM REML; lbfgs; maxiter 1500",
+  "environment": {
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3",
+    "scipy": "1.17.0",
+    "statsmodels": "0.14.6"
+  },
+  "unit": "mm²",
+  "patterns": {
+    "C10B": "160 cells present; unequal 1/2/3 replicates",
+    "C10C": "two disconnected Part–Analyst blocks; unequal 1/2/3 replicates"
+  },
+  "replications": {
+    "C12A": 20,
+    "C12B": 20,
+    "C12C": 5,
+    "C12D": 5
+  },
+  "total_attempts": 100,
+  "results": {
+    "C12A": {
+      "C10B": {
+        "attempts": 20,
+        "converged": 20,
+        "boundary_or_singular": 13,
+        "hessian_not_positive_definite": 4,
+        "analyst_true_mm2": 0,
+        "analyst_mean_mm2": 0.042226,
+        "analyst_sd_mm2": 0.064346
+      },
+      "C10C": {
+        "attempts": 20,
+        "converged": 19,
+        "boundary_or_singular": 17,
+        "hessian_not_positive_definite": 10,
+        "analyst_true_mm2": 0,
+        "analyst_mean_mm2": 0.055572,
+        "analyst_sd_mm2": 0.141505
+      }
+    },
+    "C12B": {
+      "C10B": {
+        "attempts": 20,
+        "converged": 8,
+        "boundary_or_singular": 20,
+        "hessian_not_positive_definite": 20,
+        "analyst_true_mm2": 0.2,
+        "analyst_mean_mm2": 0.071179,
+        "dpa_true_mm2": 0,
+        "dpa_mean_mm2": 0.020163
+      },
+      "C10C": {
+        "attempts": 20,
+        "converged": 12,
+        "boundary_or_singular": 19,
+        "hessian_not_positive_definite": 18,
+        "analyst_true_mm2": 0.2,
+        "analyst_mean_mm2": 0.074061,
+        "dpa_true_mm2": 0,
+        "dpa_mean_mm2": 0.011343
+      }
+    },
+    "C12C": {
+      "C10B": {
+        "attempts": 5,
+        "converged": 5,
+        "boundary_or_singular": 5,
+        "hessian_not_positive_definite": 2,
+        "analyst_true_mm2": 0.005,
+        "analyst_mean_mm2": 0.013689
+      },
+      "C10C": {
+        "attempts": 5,
+        "converged": 3,
+        "boundary_or_singular": 5,
+        "hessian_not_positive_definite": 3,
+        "analyst_true_mm2": 0.005,
+        "analyst_mean_mm2": 0.068936
+      }
+    },
+    "C12D": {
+      "C10B": {
+        "attempts": 5,
+        "converged": 3,
+        "boundary_or_singular": 5,
+        "hessian_not_positive_definite": 5,
+        "analyst_true_mm2": 0.01,
+        "analyst_mean_mm2": 0.053485
+      },
+      "C10C": {
+        "attempts": 5,
+        "converged": 3,
+        "boundary_or_singular": 5,
+        "hessian_not_positive_definite": 4,
+        "analyst_true_mm2": 0.01,
+        "analyst_mean_mm2": 0.044467
+      }
+    }
+  },
+  "generating_variances_mm2": {
+    "C12A": {
+      "D": 0.3,
+      "P": 0.4,
+      "A": 0,
+      "DP": 0.15,
+      "DA": 0.1,
+      "PA": 0.25,
+      "DPA": 0.3,
+      "E": 0.08
+    },
+    "C12B": {
+      "D": 0.3,
+      "P": 0.4,
+      "A": 0.2,
+      "DP": 0,
+      "DA": 0,
+      "PA": 0,
+      "DPA": 0,
+      "E": 0.08
+    },
+    "C12C": {
+      "D": 0.3,
+      "P": 0.4,
+      "A": 0.005,
+      "DP": 0.15,
+      "DA": 0.005,
+      "PA": 0.25,
+      "DPA": 0.005,
+      "E": 0.08
+    },
+    "C12D": {
+      "D": 1.2,
+      "P": 0.02,
+      "A": 0.01,
+      "DP": 0.005,
+      "DA": 0.005,
+      "PA": 0.005,
+      "DPA": 0.005,
+      "E": 0.08
+    }
+  },
+  "limitations": [
+    "20 replications for C12A/C12B and only 5 for pilot C12C/C12D.",
+    "One design size and one optimizer; exploratory evidence only.",
+    "No confidence interval coverage, hypothesis tests, bootstrap, Satterthwaite/Kenward-Roger, optimizer sensitivity or production TypeScript validation.",
+    "C10C cross-block contrasts are unsupported by observed incidence."
+  ]
+}
