@@ -257,3 +257,8 @@ Antes da execução, confirmar:
 - `src/stats/anova.ts`
 
 Este plano não afirma que os testes foram executados e não constitui homologação do motor estatístico.
+
+
+## Referência teórica AN-05
+
+A fundamentação metrológica, o modelo misto hierárquico-cruzado, as componentes de variância, os métodos de estimação, graus de liberdade, intervalos de confiança, regras de diagnóstico e critérios de validação da correção AN-05 estão consolidados em [ESPECIFICACAO_TEORICA_CORRECAO_AN05.md](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md). Este documento é uma especificação teórica; não registra correção implementada nem altera o estado dos testes.
