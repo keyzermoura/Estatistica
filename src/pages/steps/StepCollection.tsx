@@ -503,6 +503,20 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     }
   };
 
+  const an05IntegrityWarnings = dimensional
+    ? validateAn05MeasurementData(
+        measurements
+          .filter(
+            (row) =>
+              row.value !== null ||
+              row.analyst.trim() !== '' ||
+              row.day.trim() !== '' ||
+              (row.partId ?? '').trim() !== '',
+          )
+          .map((row) => ({ ...row, validationId: bundle.validation.id })),
+      )
+    : [];
+
   const bundleForExport = { ...bundle, measurements };
   const columnCount =
     7 +
@@ -666,6 +680,17 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           </>
         )}
       </div>
+
+      {dimensional && an05IntegrityWarnings.length > 0 ? (
+        <Alert tone="warning" title="Pendências de integridade AN-05">
+          <ul className="list-disc pl-4">
+            {an05IntegrityWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Os registros permanecem preservados para correção; não complete Analista ou Réplica por inferência.</p>
+        </Alert>
+      ) : null}
 
       {importAudit ? (
         <Alert
