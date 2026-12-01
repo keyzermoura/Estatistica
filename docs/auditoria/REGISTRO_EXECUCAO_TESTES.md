@@ -229,3 +229,19 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Referência:** [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seção 6.
 - **Limitação:** dados gerados em memória por sementes determinísticas, mas CSVs e gerador específico ainda não foram versionados. Evidência exploratória; C05/C06 não estão formalmente aprovados como fixtures reproduzíveis.
 - **Conclusão:** o componente de interação forte foi separado da repetibilidade em C05; o componente gerado como zero permaneceu pequeno, mas positivo, em C06. A correspondência momentos/REML foi numericamente próxima. Não há validação do código de produção, dos intervalos de confiança ou dos desenhos desbalanceados.
+
+
+### Execução E-007 — materialização e regeneração das fixtures AN-05 C02–C07
+
+- **Data:** 2026-12-01
+- **Tipo:** geração e verificação estrutural de dados sintéticos; comparação numérica externa apenas para C05/C06
+- **Gerador:** `EVIDENCIAS/gerar_fixtures_an05.py`, Python padrão, xorshift32 + Box-Muller, sementes fixas e valores gravados com 12 casas decimais.
+- **Manifesto:** [AN05_FIXTURES_MANIFEST.json](./EVIDENCIAS/AN05_FIXTURES_MANIFEST.json).
+- **Fixtures criadas:** C02 (191 linhas), C03 (180), C04 (189), C05 (432), C06 (432), C07 (96).
+- **Verificações estruturais:** C02 possui 1 célula com 2 observações e 63 com 3; C03 remove a combinação Analista A04 × Dia D04; C04 possui 62 células com 3 repetições, uma com 2 e uma com 1; C07 apresenta duas componentes conexas no grafo bipartido Peça–Analista.
+- **C05:** REML `lbfgs` convergiu sem avisos; diferença absoluta máxima entre componentes por momentos e REML = 0,00036065 mm².
+- **C06:** REML `powell` convergiu com aviso de fronteira; o componente bruto por momentos Peça(Dia)×Analista foi −0,00158499 mm² e o REML ficou na fronteira zero; diferença absoluta máxima = 0,00158499 mm².
+- **Ambiente da comparação REML:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6.
+- **Documentação:** [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seções 6 e 7; [EVIDENCIAS/README.md](./EVIDENCIAS/README.md).
+- **Ressalva:** E-007 não executa os critérios contra o motor TypeScript. C02–C04/C07 são fixtures estruturais; C05/C06 são comparações externas exploratórias. O adendo E-006-A anterior continha resultados exploratórios não versionados e foi substituído, para fins de reprodutibilidade, pelos valores E-007 e pelos CSVs agora versionados.
+- **Estado AN-05:** A-AN05-01 permanece aberto. Nenhum código de produção foi modificado.
