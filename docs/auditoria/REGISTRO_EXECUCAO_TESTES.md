@@ -273,3 +273,5 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Conclusão limitada:** a proximidade apoia a derivação dos EMS para o modelo aleatório completamente balanceado. Não valida IC, testes, cobertura, dados desbalanceados ou código de produção.
 - **Referências:** [Especificação teórica AN-05, Apêndice 16.13](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md); [comparação REML, seção 9](./AN05_COMPARACAO_INDEPENDENTE_REML.md); [saída C08](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
 - **Estado:** evidência preliminar complementar; A-AN05-01 permanece aberto e nenhuma alteração de produção foi realizada.
+
+**Reprodução da E-009:** [an05_crossed_ems_monte_carlo.py](./EVIDENCIAS/an05_crossed_ems_monte_carlo.py), dependência NumPy, semente fixa 20261201. A saída agregada está preservada em [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
