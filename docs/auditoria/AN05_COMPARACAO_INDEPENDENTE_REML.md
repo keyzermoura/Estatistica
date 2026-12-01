@@ -173,3 +173,23 @@ A conectividade foi verificada no grafo bipartido Peça–Analista: C02, C03 e C
 | Erro/repetibilidade | 0,0832147343 | 0,0832142985 |
 
 **Limitação:** comparação de uma realização sintética balanceada. Não valida intervalos de confiança, testes de hipóteses, propriedades em repetidas simulações, desenhos desbalanceados ou a implementação TypeScript. O ajuste REML foi realizado externamente e não integra a CI. A-AN05-01 permanece aberto.
+
+
+## 9. C08 — verificação Monte Carlo dos EMS do cenário B
+
+- **Simulações:** 20.000; semente 20261201.
+- **Desenho:** 3 dias × 4 peças × 3 analistas × 2 repetições.
+- **Variâncias geradoras (mm²):** Dia 0,30; Peça 0,40; Analista 0,20; Dia×Peça 0,15; Dia×Analista 0,10; Peça×Analista 0,25; Dia×Peça×Analista 0,30; erro 0,08.
+
+| Fonte | MS médio simulado (mm²) | EMS teórico (mm²) |
+|---|---:|---:|
+| Dia | 9,556850 | 9,580000 |
+| Peça | 10,281782 | 10,280000 |
+| Analista | 7,766744 | 7,780000 |
+| Dia × Peça | 1,585468 | 1,580000 |
+| Dia × Analista | 1,476660 | 1,480000 |
+| Peça × Analista | 2,171881 | 2,180000 |
+| Dia × Peça × Analista | 0,675407 | 0,680000 |
+| Erro | 0,079913 | 0,080000 |
+
+**Interpretação:** a média simulada dos quadrados médios ficou próxima dos EMS derivados, apoiando a parametrização algébrica. Essa é uma checagem Monte Carlo preliminar, não valida cobertura de IC, testes de hipóteses, componentes na fronteira, dados desbalanceados ou implementação TypeScript.
