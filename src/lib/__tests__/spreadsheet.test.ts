@@ -230,6 +230,19 @@ describe('importação estrita de réplicas AN-05', () => {
       .toThrow(/inteiro positivo/);
   });
 
+  it('mantém Réplica independente da ordem técnica de importação', () => {
+    const bytes = workbookBytes({
+      Analista: 'A1',
+      Dia: 'D1',
+      Parte: 'P1',
+      'Réplica': 3,
+      Valor: 10,
+    });
+    const imported = parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true });
+    expect(imported[0].runOrder).toBe(1);
+    expect(imported[0].replicate).toBe(3);
+  });
+
   it('aceita réplica explicitamente informada e preserva compatibilidade não estrita', () => {
     const bytes = workbookBytes({ Analista: 'A1', Dia: 'D1', Parte: 'P1', 'Réplica': 1, Valor: 10 });
     expect(parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true })[0].replicate).toBe(1);
