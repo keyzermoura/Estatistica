@@ -20,6 +20,7 @@ import {
   saveReport,
   signReport,
   updateValidation,
+  updateMeasurement,
   verifyValidationAuditTrail,
 } from '../repository';
 import { composeReport } from '../report';
