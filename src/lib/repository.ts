@@ -593,6 +593,38 @@ function methodFamilyForValidation(validationId: string): MethodFamily {
  * identidade e resultado permanecerem inalterados; novos/alterados precisam
  * cumprir D01, D03 e D04. Linhas totalmente vazias são placeholders da UI.
  */
+function isEmptyAn05Placeholder(measurement: Measurement): boolean {
+  const textFields = [
+    measurement.level,
+    measurement.analyst,
+    measurement.day,
+    measurement.equipment,
+    measurement.lot,
+    measurement.sample,
+    measurement.partId ?? '',
+    measurement.specimen ?? '',
+    measurement.category ?? '',
+    measurement.textValue,
+    measurement.notes,
+    measurement.manufacturer ?? '',
+  ];
+  const hasText = textFields.some((value) => String(value ?? '').trim() !== '');
+  const hasNumeric =
+    measurement.value !== null ||
+    measurement.referenceValue != null ||
+    measurement.refValue != null ||
+    measurement.refUncertainty != null;
+  const condition = measurement.condition;
+  const hasCondition = Boolean(
+    condition &&
+    (condition.temperature !== null ||
+      condition.humidity !== null ||
+      condition.testSpeed !== null ||
+      condition.other.trim() !== ''),
+  );
+  return !hasText && !hasNumeric && !hasCondition && measurement.destructive !== true;
+}
+
 function assertAn05IntegrityForWrite(
   validationId: string,
   nextRows: Measurement[],
@@ -600,16 +632,7 @@ function assertAn05IntegrityForWrite(
 ): void {
   if (methodFamilyForValidation(validationId) !== 'dimensional') return;
   const previousById = new Map(previousRows.map((measurement) => [measurement.id, measurement]));
-  const activeRows = nextRows.filter((measurement) =>
-    measurement.value !== null ||
-    measurement.textValue.trim() !== '' ||
-    measurement.analyst.trim() !== '' ||
-    measurement.day.trim() !== '' ||
-    (measurement.partId ?? '').trim() !== '' ||
-    measurement.equipment.trim() !== '' ||
-    measurement.sample.trim() !== '' ||
-    measurement.lot.trim() !== '',
-  );
+  const activeRows = nextRows.filter((measurement) => !isEmptyAn05Placeholder(measurement));
   const candidates = activeRows.filter((measurement) => {
     const hasRowIssues = validateAn05MeasurementData([measurement]).length > 0;
     if (!hasRowIssues) return true;
@@ -933,11 +956,15 @@ export function replaceMeasurements(
 ): Measurement[] {
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
-  const normalized = measurements.map((measurement) => ({
-    ...normalizeMeasurement(measurement),
-    validationId,
-  }));
   const family = methodFamilyForValidation(validationId);
+  const normalized = measurements
+    .map((measurement) => ({
+      ...normalizeMeasurement(measurement),
+      validationId,
+    }))
+    .filter((measurement) =>
+      family !== 'dimensional' || !isEmptyAn05Placeholder(measurement),
+    );
   if (family === 'dimensional') {
     assertAn05IntegrityForWrite(validationId, normalized, before);
   } else {
