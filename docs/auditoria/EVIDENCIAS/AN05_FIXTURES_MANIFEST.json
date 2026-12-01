@@ -284,6 +284,75 @@
         }
       },
       "limitations": "One generating variance configuration; 50 replications per pattern; no CI coverage, tests, bootstrap, sensitivity grid, or production TypeScript validation."
+    },
+    {
+      "id": "C12",
+      "type": "REML variance-component sensitivity simulation",
+      "script": "an05_c12_sensitivity.py",
+      "summary": "AN05_C12_SENSITIVITY_SUMMARY.json",
+      "report": "../AN05_C12_SENSIBILIDADE_VARIANCIAS.md",
+      "total_attempts": 100,
+      "replications_by_configuration": {
+        "C12A": 20,
+        "C12B": 20,
+        "C12C": 5,
+        "C12D": 5
+      },
+      "patterns": [
+        "C10B",
+        "C10C"
+      ],
+      "results": {
+        "C12A": {
+          "C10B": {
+            "converged": "20/20",
+            "boundary_or_singular_warnings": "13/20",
+            "hessian_not_positive_definite": "4/20"
+          },
+          "C10C": {
+            "converged": "19/20",
+            "boundary_or_singular_warnings": "17/20",
+            "hessian_not_positive_definite": "10/20"
+          }
+        },
+        "C12B": {
+          "C10B": {
+            "converged": "8/20",
+            "boundary_or_singular_warnings": "20/20",
+            "hessian_not_positive_definite": "20/20"
+          },
+          "C10C": {
+            "converged": "12/20",
+            "boundary_or_singular_warnings": "19/20",
+            "hessian_not_positive_definite": "18/20"
+          }
+        },
+        "C12C": {
+          "C10B": {
+            "converged": "5/5",
+            "boundary_or_singular_warnings": "5/5",
+            "hessian_not_positive_definite": "2/5"
+          },
+          "C10C": {
+            "converged": "3/5",
+            "boundary_or_singular_warnings": "5/5",
+            "hessian_not_positive_definite": "3/5"
+          }
+        },
+        "C12D": {
+          "C10B": {
+            "converged": "3/5",
+            "boundary_or_singular_warnings": "5/5",
+            "hessian_not_positive_definite": "5/5"
+          },
+          "C10C": {
+            "converged": "3/5",
+            "boundary_or_singular_warnings": "5/5",
+            "hessian_not_positive_definite": "4/5"
+          }
+        }
+      },
+      "limitations": "20 replications for C12A/B and 5 pilot replications for C12C/D; one design size and optimizer; no inferential validation or production TypeScript validation."
     }
   ]
 }
