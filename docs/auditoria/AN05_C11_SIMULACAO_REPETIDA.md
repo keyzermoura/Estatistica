@@ -62,4 +62,4 @@ As estimativas são variáveis entre realizações. Exemplo: desvio-padrão emp�
 
 - Script reproduzível: [an05_c11_monte_carlo.py](./EVIDENCIAS/an05_c11_monte_carlo.py)
 - Resumo: [AN05_C11_MONTE_CARLO_SUMMARY.json](./EVIDENCIAS/AN05_C11_MONTE_CARLO_SUMMARY.json)
-- Registro das 150 realizações: [AN05_C11_REPLICATIONS.csv](./EVIDENCIAS/AN05_C11_REPLICATIONS.csv)
+- O script gera o CSV com o registro das 150 realizações no diretório informado por `--output-dir`; o CSV não foi anexado ao repositório nesta execução.
