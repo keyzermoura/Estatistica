@@ -3,6 +3,7 @@ import {
   assertMeasurementIdentities,
   assertAn05MeasurementData,
   validateAn05MeasurementData,
+  validateAn05ReplicateSequence,
   assertMethodTolerance,
   normalizeMethodFamily,
   validateMeasurementIdentities,
@@ -119,5 +120,47 @@ describe('integridade dos dados AN-05 (Lote 1)', () => {
       { ...validRows[0], runOrder: 4, equipment: 'EQ-ALTERADO' },
     ]);
     expect(issues.join(' ')).toMatch(/Réplica 1 duplicada/);
+  });
+});
+
+
+describe('sequência de réplicas AN-05', () => {
+  const row = (analyst: string, replicate: number) => ({
+    validationId: 'V1',
+    runOrder: replicate,
+    analyst,
+    equipment: 'EQ1',
+    day: 'D1',
+    partId: 'P1',
+    replicate,
+  });
+
+  it('sinaliza lacunas sem renumerar as réplicas', () => {
+    const warnings = validateAn05ReplicateSequence([
+      row('A1', 1),
+      row('A1', 3),
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/2 ausente/);
+    expect(warnings[0]).toMatch(/Nenhuma réplica foi renumerada/);
+  });
+
+  it('não confunde sequências de analistas diferentes', () => {
+    expect(
+      validateAn05ReplicateSequence([
+        row('A1', 1),
+        row('A2', 1),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('não emite alerta para sequência completa', () => {
+    expect(
+      validateAn05ReplicateSequence([
+        row('A1', 1),
+        row('A1', 2),
+        row('A1', 3),
+      ]),
+    ).toEqual([]);
   });
 });
