@@ -375,3 +375,15 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Conteúdo:** 12 requisitos L1, 12 requisitos L2, 11 critérios L1, 11 critérios L2, 15 testes L1 e 15 testes L2, estratégia de implementação e gates.
 - **Resultado:** plano documental criado. Os requisitos e critérios ainda aguardam aprovação; nenhum teste foi executado.
 - **Limites:** sem alteração de código de produção, migração, reclassificação de dados históricos ou autorização para implementar o motor multi-analista. D05 permanece pendente e C13 não executado.
+
+
+### Registro E-018 — inventário de cobertura dos testes dos Lotes 1 e 2
+
+- **Data:** 2026-12-01.
+- **Tipo:** inspeção estática da árvore de testes e de quatro arquivos de teste relevantes; sem execução de Vitest.
+- **Documento:** [AN05_INVENTARIO_COBERTURA_TESTES_LOTES_01_02.md](./AN05_INVENTARIO_COBERTURA_TESTES_LOTES_01_02.md).
+- **Arquivos inspecionados:** `design-structure.test.ts`, `nested-dimensional.test.ts`, `nested.test.ts`, `spreadsheet.test.ts`.
+- **Resultado:** cobertura existente para cruzado balanceado/desbalanceado, aninhado, desconectado e round-trip de planilhas; lacunas críticas para fallback de Analista, ausência/duplicidade de Réplica, identidade persistente de Peça e adaptador multi-analista.
+- **Achado específico:** o teste legado de planilha inclui `Réplica: 1`; não cobre ausência da coluna/célula. Os testes do ramo nested usam um analista.
+- **Prioridade proposta:** P0 D01/D04 e bloqueio do caminho multi-analista; P1 D03 e estruturas A/B/parciais; P2 regressão.
+- **Limites:** análise documental, sem execução de testes, typecheck ou build. Nenhum código de produção foi alterado.
