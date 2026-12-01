@@ -314,7 +314,7 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
 }
 
 /** Lê a primeira aba (Medições/Coleta) de um XLSX, XLS ou CSV. */
-export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): ImportedRow[] {
+export interface SpreadsheetParseOptions {\n  /** Em AN-05, réplica ausente/inválida não pode ser convertida silenciosamente em 1. */\n  requireExplicitReplicate?: boolean;\n}\n\nexport function parseSpreadsheetBuffer(\n  buffer: ArrayBuffer | Uint8Array,\n  options: SpreadsheetParseOptions = {},\n): ImportedRow[] {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isOle = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
@@ -328,9 +328,34 @@ export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): Import
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], {
     defval: '',
   });
-  return raw
-    .map(mapImportRow)
-    .filter((r) => r.value !== null || r.textValue !== '' || r.category !== '');
+  const mapped = raw.map(mapImportRow);
+  const retainedIndexes = mapped
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.value !== null || row.textValue !== '' || row.category !== '');
+  if (options.requireExplicitReplicate) {
+    const invalid = retainedIndexes.filter(({ index }) => {
+      const source = raw[index];
+      const normalized = new Map(
+        Object.entries(source).map(([key, value]) => [normalizeHeader(key), value]),
+      );
+      const rawReplicate = HEADER_ALIASES.replicate
+        .map((alias) => normalized.get(alias))
+        .find((value) => value !== undefined);
+      if (rawReplicate === undefined || rawReplicate === null || rawReplicate === '') return true;
+      const parsed = typeof rawReplicate === 'number'
+        ? rawReplicate
+        : Number(String(rawReplicate).trim().replace(',', '.'));
+      return !Number.isInteger(parsed) || parsed < 1;
+    });
+    if (invalid.length) {
+      const lines = invalid.slice(0, 8).map(({ row }) => row.runOrder).join(', ');
+      const suffix = invalid.length > 8 ? ` e mais ${invalid.length - 8}` : '';
+      throw new Error(
+        `Importação AN-05 interrompida: Réplica ausente ou inválida nas linhas ${lines}${suffix}. Informe um inteiro positivo; o sistema não atribuirá réplica 1 automaticamente.`,
+      );
+    }
+  }
+  return retainedIndexes.map(({ row }) => row);
 }
 
 export function importedToMeasurements(
