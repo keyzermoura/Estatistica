@@ -352,3 +352,15 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Orientação:** estratégia mista pode ser avaliada para dupla finalidade, mas somente com estimandos separados e plano de amostragem defensável. Equipamento segue metadado por padrão (D02); repetibilidade é definida dentro de peça×analista×dia; variação entre peças e estabilidade temporal são reportadas separadamente.
 - **Próximas decisões:** população-alvo de analistas; natureza dos dias; população de peças; finalidade de generalização; papel do equipamento.
 - **Limites:** E-015 não é simulação, validação inferencial, aprovação metrológica ou implementação. C13 continua não executado; D05 e A-AN05-01 permanecem abertos. Nenhum código de produção foi alterado.
+
+
+### Registro E-016 — auditoria de aderência das decisões D01–D04 ao código
+
+- **Data:** 2026-12-01.
+- **Tipo:** inspeção estática de arquivos na branch `main`; sem execução local de testes.
+- **Documento:** [AN05_AUDITORIA_ADERENCIA_D01_D04_IMPLEMENTACAO.md](./AN05_AUDITORIA_ADERENCIA_D01_D04_IMPLEMENTACAO.md).
+- **Arquivos inspecionados:** `src/lib/types.ts`, `src/stats/designStructure.ts`, `src/stats/parameters/dimensional.ts`, `src/lib/spreadsheet.ts`.
+- **Achados:** fallback de Analista para Equipamento/“Operador” (D01); `partId` opcional sem validação contextual (D03); importador assume Réplica=1 quando ausente e adaptador agrupa Dia×Peça sem separar Analista nem usar Réplica explícita (D04).
+- **Avaliação:** lacunas críticas para análise AN-05 multi-analista; o caminho estatístico atual pode confundir diferenças de analistas com repetições intra-célula.
+- **Limites:** inspeção estática, sem testes locais ou execução estatística. Não é validação de software. Nenhum código de produção foi modificado.
+- **Estado:** correções propostas em quatro lotes, ainda não autorizadas/executadas. D05 e A-AN05-01 permanecem abertos.
