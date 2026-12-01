@@ -150,3 +150,42 @@ Antes de implementar:
 3. derivar os critérios de aceitação dos testes de coleta/importação e do adaptador;
 4. executar C13 para os modelos e estimandos aprovados;
 5. só então implementar em branch isolada, sem alterar dados históricos silenciosamente.
+
+
+## 7. Reauditoria de integração do Lote 1 — E-020
+
+- **Data:** 2026-12-01.
+- **Branch:** `fix/an05-lote-1-integridade-dados`.
+- **PR:** [#4 — AN-05 Lote 1](https://github.com/keyzermoura/Estatistica/pull/4), aberto em rascunho, não mesclado.
+- **Commit avaliado:** `4516b72becf7461db19b7c17387b6d0366e21254`.
+- **CI:** execução `46773695047`, sucesso — Typecheck, 34 arquivos de teste aprovados e build de produção aprovado.
+
+### 7.1 Correções integradas
+
+1. Validador contextual exige Analista, Peça, Dia e Réplica inteira positiva; Equipamento não substitui Analista e não compõe a chave da célula.
+2. Importação dimensional em modo estrito não converte Réplica ausente/inválida para 1. O importador geral mantém compatibilidade não estrita para outras famílias.
+3. A coleta manual exibe Réplica vazia (sentinela interna inválida) em vez de preencher 1 automaticamente.
+4. A coleta apresenta pendências de integridade e lacunas de sequência de Réplica. Lacunas são alertas; os números não são renumerados.
+5. A camada de persistência valida operações em lote e operações unitárias, detectando duplicidade dentro de Validação×Peça×Analista×Dia.
+6. Registros históricos incompletos já existentes são preservados quando os campos de identidade e resultado permanecem inalterados. Alteração substantiva de registro ainda incompleto é bloqueada até correção baseada em fonte confiável.
+7. Alertas AN-05 são incorporados ao motivo do evento de auditoria quando a coleta é salva.
+
+### 7.2 Testes adicionados
+
+- Analista ausente com Equipamento preenchido.
+- Peça/Dia ausentes e Réplica ausente, zero, negativa, fracionária ou não numérica.
+- Réplica duplicada na mesma célula, inclusive nas operações unitárias de inclusão/edição.
+- Mesma Réplica permitida para analistas distintos.
+- Lacunas de sequência sinalizadas sem renumeração.
+- Réplica mantida distinta de `runOrder`.
+- Preservação de registro histórico incompleto inalterado e bloqueio de alteração substantiva sem resolver a identidade.
+- Importação estrita sem coluna/célula de Réplica, preservando compatibilidade não estrita fora do perfil dimensional.
+
+### 7.3 Limites e pendências
+
+- O Lote 1 está implementado na branch e a CI passou; **ainda não foi mesclado nem declarado encerrado**. A revisão final do PR e os critérios completos L1-T01…L1-T15 permanecem necessários.
+- A regra de persistência é aplicada à família dimensional porque o domínio atual não possui um subtipo AN-05 separado.
+- A importação dimensional sem `partId` é carregada com alerta; a persistência de novos registros incompletos é bloqueada. Não há ainda fluxo dedicado de importação histórica com proveniência explícita.
+- O fallback estatístico em `designStructure.ts` (Analista → Equipamento/“Operador”) **não foi alterado**. Ele permanece como pendência do Lote 2 e impede considerar o caminho analítico AN-05 multi-analista liberado.
+- O adaptador `dimensionalNestedDayStudy` e o motor estatístico não foram alterados.
+- D05 permanece pendente; C13 não foi executado. Nenhuma autorização para Lote 3 ou liberação metrológica decorre desta entrega.
