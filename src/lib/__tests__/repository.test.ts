@@ -519,6 +519,14 @@ describe('repositório e persistência SQLite', () => {
 
 
 describe('integridade AN-05 na camada de persistência', () => {
+  let an05Db: Database;
+  beforeEach(async () => {
+    an05Db = await openMemoryDb();
+    setDatabaseForTests(an05Db);
+  });
+  afterEach(() => {
+    an05Db.close();
+  });
   const createDimensionalValidation = () => {
     const method = saveMethod({ ...makeMethod('m-an05-integrity'), family: 'dimensional' });
     return createValidation(method.id, 'AN-05 integridade', 'Ana');
