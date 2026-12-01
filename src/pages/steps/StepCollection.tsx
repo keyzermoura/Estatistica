@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
 import { replaceMeasurements, updateValidation } from '../../lib/repository';
-import {\n  assertMeasurementIdentities,\n  validateAn05MeasurementData,\n  validateAn05ReplicateSequence,\n} from '../../lib/validation';
+import {
+  assertMeasurementIdentities,
+  validateAn05MeasurementData,
+  validateAn05ReplicateSequence,
+} from '../../lib/validation';
 import {
   computeBufferSha256,
   downloadDesignTemplate,
