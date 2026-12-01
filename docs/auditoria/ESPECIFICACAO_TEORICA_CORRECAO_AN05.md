@@ -555,25 +555,25 @@ AN-05 somente poderá ser encerrado quando todos os itens abaixo estiverem compr
 
 Considere o desenho balanceado:
 
-- (d): número de dias;
-- (p): número de peças distintas por dia;
-- (a): número de analistas, os mesmos em todos os dias;
-- (r): número de repetições por combinação dia × peça × analista;
-- (N=dpar): número total de observações.
+- \(d\): número de dias;
+- \(p\): número de peças distintas por dia;
+- \(a\): número de analistas, os mesmos em todos os dias;
+- \(r\): número de repetições por combinação dia × peça × analista;
+- \(N=dpar\): número total de observações.
 
-Os índices são (i=1,\ldots,d), (j=1,\ldots,p), (k=1,\ldots,a) e (l=1,\ldots,r). A notação (P_{j(i)}) identifica a peça (j) aninhada no dia (i).
+Os índices são \(i=1,\ldots,d\), \(j=1,\ldots,p\), \(k=1,\ldots,a\) e \(l=1,\ldots,r\). A notação \(P_{j(i)}\) identifica a peça \(j\) aninhada no dia \(i\).
 
-Para a derivação apresentada nesta seção, **dia, peça(dia), analista e as duas interações são tratados como efeitos aleatórios**, mutuamente independentes, com média zero e variâncias constantes. Esta é uma hipótese de modelo, não uma propriedade automática dos dados. Se analistas ou dias forem fatores fixos, as equações de componentes e os testes precisam ser rederivados para esse modelo.
+Para esta derivação, dia, peça(dia), analista e as duas interações são tratados como efeitos aleatórios, mutuamente independentes, com média zero e variâncias constantes. Esta é uma hipótese de modelo, não uma propriedade automática dos dados. Se analistas ou dias forem fatores fixos, as equações de componentes e os testes precisam ser rederivados para esse modelo.
 
 ### 16.2 Modelo aleatório
 
-[
+\[
 y_{ijkl}=\mu+D_i+P_{j(i)}+A_k+(DA)_{ik}+(PA)_{j(i)k}+\varepsilon_{ijkl}
-]
+\]
 
 com:
 
-[
+\[
 \begin{aligned}
 D_i&\sim iid\;N(0,\sigma_D^2),\\
 P_{j(i)}&\sim iid\;N(0,\sigma_{P(D)}^2),\\
@@ -582,7 +582,7 @@ A_k&\sim iid\;N(0,\sigma_A^2),\\
 (PA)_{j(i)k}&\sim iid\;N(0,\sigma_{PA(D)}^2),\\
 \varepsilon_{ijkl}&\sim iid\;N(0,\sigma_e^2).
 \end{aligned}
-]
+\]
 
 A independência entre os termos aleatórios e a homogeneidade das variâncias são pressupostos do modelo. Se houver heterocedasticidade, correlação temporal, deriva ou dependência por ordem de execução, a estrutura acima não é suficiente.
 
@@ -590,162 +590,171 @@ A independência entre os termos aleatórios e a homogeneidade das variâncias s
 
 Defina as médias:
 
-- (ar y_{i...}): média de todas as observações do dia (i);
-- (ar y_{ij..}): média da peça (j) no dia (i), sobre analistas e repetições;
-- (ar y_{.k..}): média do analista (k), sobre dias, peças e repetições;
-- (ar y_{i.k.}): média do analista (k) no dia (i), sobre peças e repetições;
-- (ar y_{ijk.}): média da célula dia × peça × analista, sobre repetições;
-- (ar y_{....}): média geral.
+- \(\bar y_{i...}\): média de todas as observações do dia \(i\);
+- \(\bar y_{ij..}\): média da peça \(j\) no dia \(i\), sobre analistas e repetições;
+- \(\bar y_{.k..}\): média do analista \(k\), sobre dias, peças e repetições;
+- \(\bar y_{i.k.}\): média do analista \(k\) no dia \(i\), sobre peças e repetições;
+- \(\bar y_{ijk.}\): média da célula dia × peça × analista, sobre repetições;
+- \(\bar y_{....}\): média geral.
 
 As somas de quadrados para o desenho balanceado são:
 
-[
+\[
 SS_D=apr\sum_i(\bar y_{i...}-\bar y_{....})^2
-]
+\]
 
-[
+\[
 SS_{P(D)}=ar\sum_i\sum_j(\bar y_{ij..}-\bar y_{i...})^2
-]
+\]
 
-[
+\[
 SS_A=dpr\sum_k(\bar y_{.k..}-\bar y_{....})^2
-]
+\]
 
-[
+\[
 SS_{DA}=pr\sum_i\sum_k
 (\bar y_{i.k.}-\bar y_{i...}-\bar y_{.k..}+\bar y_{....})^2
-]
+\]
 
-[
+\[
 SS_{PA(D)}=r\sum_i\sum_j\sum_k
 (\bar y_{ijk.}-\bar y_{ij..}-\bar y_{i.k.}+\bar y_{i...})^2
-]
+\]
 
-[
+\[
 SS_E=\sum_i\sum_j\sum_k\sum_l
 (y_{ijkl}-\bar y_{ijk.})^2
-]
+\]
 
 A soma dessas parcelas deve satisfazer a identidade:
 
-[
+\[
 SS_T=SS_D+SS_{P(D)}+SS_A+SS_{DA}+SS_{PA(D)}+SS_E
-]
+\]
 
-com (SS_T=\sum(y_{ijkl}-\bar y_{....})^2). Esta identidade é um teste obrigatório da implementação: diferença acima da tolerância numérica deve reprovar o cálculo.
+com \(SS_T=\sum(y_{ijkl}-\bar y_{....})^2\). Esta identidade é um teste obrigatório da implementação: diferença acima da tolerância numérica deve reprovar o cálculo.
 
 ### 16.4 Graus de liberdade
 
 | Fonte | Graus de liberdade |
 |---|---:|
-| Dia (D) | (d-1) |
-| Peça dentro de Dia, P(D) | (d(p-1)) |
-| Analista (A) | (a-1) |
-| Dia × Analista (DA) | ((d-1)(a-1)) |
-| Peça(Dia) × Analista, PA(D) | (d(p-1)(a-1)) |
-| Erro de repetição (E) | (dpa(r-1)) |
-| Total | (dpar-1) |
+| Dia (D) | \(d-1\) |
+| Peça dentro de Dia, P(D) | \(d(p-1)\) |
+| Analista (A) | \(a-1\) |
+| Dia × Analista (DA) | \((d-1)(a-1)\) |
+| Peça(Dia) × Analista, PA(D) | \(d(p-1)(a-1)\) |
+| Erro de repetição (E) | \(dpa(r-1)\) |
+| Total | \(dpar-1\) |
 
-A soma dos graus de liberdade das seis fontes deve ser exatamente (dpar-1). Para o conjunto sintético AN-05 ((d=2,p=4,a=3,r=2)), os graus de liberdade são, respectivamente, 1, 6, 2, 2, 12 e 24, totalizando 47.
+A soma dos graus de liberdade das seis fontes deve ser exatamente \(dpar-1\). Para o conjunto sintético AN-05 (\(d=2,p=4,a=3,r=2\)), os graus de liberdade são, respectivamente, 1, 6, 2, 2, 12 e 24, totalizando 47.
 
 ### 16.5 Quadrados médios esperados
 
-Defina (MS_q=SS_q/\nu_q), em que (\nu_q) é o grau de liberdade da fonte (q).
+Defina \(MS_q=SS_q/\nu_q\), em que \(\nu_q\) é o grau de liberdade da fonte \(q\).
 
 | Fonte | Esperança do quadrado médio |
 |---|---|
-| Erro (E) | (E[MS_E]=\sigma_e^2) |
-| PA(D) | (E[MS_{PA(D)}]=\sigma_e^2+r\sigma_{PA(D)}^2) |
-| DA | (E[MS_{DA}]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2) |
-| P(D) | (E[MS_{P(D)}]=\sigma_e^2+r\sigma_{PA(D)}^2+ar\sigma_{P(D)}^2) |
-| A | (E[MS_A]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2+dpr\sigma_A^2) |
-| D | (E[MS_D]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2+apr\sigma_D^2) |
+| Erro (E) | \(E[MS_E]=\sigma_e^2\) |
+| PA(D) | \(E[MS_{PA(D)}]=\sigma_e^2+r\sigma_{PA(D)}^2\) |
+| DA | \(E[MS_{DA}]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2\) |
+| P(D) | \(E[MS_{P(D)}]=\sigma_e^2+r\sigma_{PA(D)}^2+ar\sigma_{P(D)}^2\) |
+| A | \(E[MS_A]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2+dpr\sigma_A^2\) |
+| D | \(E[MS_D]=\sigma_e^2+r\sigma_{PA(D)}^2+pr\sigma_{DA}^2+ar\sigma_{P(D)}^2+apr\sigma_D^2\) |
 
-A leitura da tabela é central: o quadrado médio de analista contém o componente de interação dia × analista; o quadrado médio de dia também contém essa interação. Da mesma forma, os quadrados médios marginais contêm a contribuição de PA(D). Por isso, não é correto estimar cada componente subtraindo apenas o erro residual quando o EMS mostra outras fontes no denominador.
+**Atenção à hierarquia:** o quadrado médio de dia também contém a contribuição de Peça(Dia), porque peças diferentes estão alocadas a cada dia. O quadrado médio de analista não contém Peça(Dia), pois os mesmos itens são avaliados por todos os analistas e essa contribuição se cancela nos contrastes entre analistas. Essas diferenças são essenciais para obter o estimador correto de \(\sigma_D^2\).
 
 ### 16.6 Estimadores por método dos momentos
 
 Resolvendo o sistema de equações dos EMS, obtêm-se:
 
-[
+\[
 \widehat{\sigma_e^2}=MS_E
-]
+\]
 
-[
+\[
 \widehat{\sigma_{PA(D)}^2}=
 \frac{MS_{PA(D)}-MS_E}{r}
-]
+\]
 
-[
+\[
 \widehat{\sigma_{DA}^2}=
 \frac{MS_{DA}-MS_{PA(D)}}{pr}
-]
+\]
 
-[
+\[
 \widehat{\sigma_{P(D)}^2}=
 \frac{MS_{P(D)}-MS_{PA(D)}}{ar}
-]
+\]
 
-[
+\[
 \widehat{\sigma_A^2}=
 \frac{MS_A-MS_{DA}}{dpr}
-]
+\]
 
-[
+\[
 \widehat{\sigma_D^2}=
-\frac{MS_D-MS_{DA}}{apr}
-]
+\frac{MS_D-MS_{DA}-MS_{P(D)}+MS_{PA(D)}}{apr}
+\]
+
+O estimador de dia exige o contraste de quatro quadrados médios. A subtração simples \(MS_D-MS_{DA}\) não isola o componente de dia, pois ainda contém a variação de Peça(Dia).
 
 Esses estimadores são não viesados sob o modelo aleatório balanceado e seus pressupostos. Podem, contudo, produzir estimativas negativas em amostras finitas. O valor bruto deve ser preservado para auditoria. Para apresentação de desvio-padrão, não se pode extrair raiz quadrada de variância negativa; qualquer truncamento em zero deve ser explicitamente identificado, sem apagar o valor bruto nem ocultar o diagnóstico.
 
-### 16.7 Testes F associados às fontes aleatórias
+### 16.7 Testes e inferência das componentes
 
-Sob normalidade, independência e balanceamento, os testes clássicos para componentes aleatórias nulas usam os estratos denominadores correspondentes:
+Sob normalidade, independência e balanceamento, os testes F clássicos para as quatro fontes com estratos denominadores diretos são:
 
 | Componente sob teste | Estatística F | GL do numerador | GL do denominador |
 |---|---|---:|---:|
-| (sigma_D^2=0) | (MS_D/MS_{DA}) | (d-1) | ((d-1)(a-1)) |
-| (sigma_{P(D)}^2=0) | (MS_{P(D)}/MS_{PA(D)}) | (d(p-1)) | (d(p-1)(a-1)) |
-| (sigma_A^2=0) | (MS_A/MS_{DA}) | (a-1) | ((d-1)(a-1)) |
-| (sigma_{DA}^2=0) | (MS_{DA}/MS_{PA(D)}) | ((d-1)(a-1)) | (d(p-1)(a-1)) |
-| (sigma_{PA(D)}^2=0) | (MS_{PA(D)}/MS_E) | (d(p-1)(a-1)) | (dpa(r-1)) |
+| \(\sigma_{P(D)}^2=0\) | \(MS_{P(D)}/MS_{PA(D)}\) | \(d(p-1)\) | \(d(p-1)(a-1)\) |
+| \(\sigma_A^2=0\) | \(MS_A/MS_{DA}\) | \(a-1\) | \((d-1)(a-1)\) |
+| \(\sigma_{DA}^2=0\) | \(MS_{DA}/MS_{PA(D)}\) | \((d-1)(a-1)\) | \(d(p-1)(a-1)\) |
+| \(\sigma_{PA(D)}^2=0\) | \(MS_{PA(D)}/MS_E\) | \(d(p-1)(a-1)\) | \(dpa(r-1)\) |
 
-Esses testes não substituem a avaliação da magnitude metrológica das componentes. Um efeito pode ser estatisticamente detectável e metrologicamente irrelevante, ou não ser detectado por falta de poder estatístico. O relatório deve apresentar estimativas e incertezas, não apenas valores-p.
+Para o componente de dia, o estimador é o contraste:
+
+\[
+L_D=MS_D-MS_{DA}-MS_{P(D)}+MS_{PA(D)}
+\]
+
+Não se deve usar automaticamente \(MS_D/MS_{DA}\) como teste F exato para dia, pois \(MS_D\) contém também a componente de Peça(Dia). A inferência para \(\sigma_D^2\) deve usar método validado para componentes de variância, como perfil de verossimilhança ou bootstrap paramétrico. Uma aproximação de Satterthwaite para esse contraste exige derivação explícita e validação própria.
+
+Os testes não substituem a avaliação da magnitude metrológica das componentes. Um efeito pode ser estatisticamente detectável e metrologicamente irrelevante, ou não ser detectado por falta de poder estatístico. O relatório deve apresentar estimativas e incertezas, não apenas valores-p. Componentes de variância nulas estão na fronteira do espaço paramétrico; a inferência convencional requer cuidado adicional.
 
 ### 16.8 Componentes para repetibilidade e precisão intermediária
 
 Neste modelo:
 
-[
+\[
 \sigma_{rep}^2=\sigma_e^2
-]
+\]
 
 A repetibilidade estrita corresponde às repetições sob a mesma combinação dia × peça × analista.
 
 Se o objetivo declarado for precisão intermediária com analistas e dias variáveis, e todos esses fatores forem aleatórios e representativos da rotina, uma composição possível é:
 
-[
+\[
 \sigma_{IP}^2=
 \sigma_e^2+
 \sigma_A^2+
 \sigma_D^2+
 \sigma_{DA}^2+
 \sigma_{PA(D)}^2
-]
+\]
 
-A componente (\sigma_{P(D)}^2) fica fora dessa soma porque representa variação entre peças. A definição final de precisão intermediária deve, porém, declarar quais condições variam na rotina. Se dia não fizer parte do escopo, não incluir (\sigma_D^2) nem (\sigma_{DA}^2) sem justificativa. Se os analistas forem fixos, não reportar (\sigma_A^2) como variância populacional de analistas.
+A componente \(\sigma_{P(D)}^2\) fica fora dessa soma porque representa variação entre peças. A definição final de precisão intermediária deve, porém, declarar quais condições variam na rotina. Se dia não fizer parte do escopo, não incluir \(\sigma_D^2\) nem \(\sigma_{DA}^2\) sem justificativa. Se os analistas forem fixos, não reportar \(\sigma_A^2\) como variância populacional de analistas.
 
-**Cuidado de interpretação:** como cada peça física aparece em um único dia, a interpretação de (D) como variação do processo de medição exige que a alocação das peças aos dias seja representativa/aleatória e que não haja mudança sistemática na composição dos itens entre dias. Sem isso, o efeito de dia pode refletir diferenças entre conjuntos de peças, e não apenas mudança temporal do processo de medição. Quando possível, incluir artefato ou peça de referência estável repetida ao longo dos dias fortalece a identificação da deriva temporal.
+**Cuidado de interpretação:** como cada peça física aparece em um único dia, a interpretação de \(D\) como variação do processo de medição exige que a alocação das peças aos dias seja representativa/aleatória e que não haja mudança sistemática na composição dos itens entre dias. Sem isso, o efeito de dia pode refletir diferenças entre conjuntos de peças, e não apenas mudança temporal do processo de medição. Quando possível, incluir artefato ou peça de referência estável repetida ao longo dos dias fortalece a identificação da deriva temporal.
 
 ### 16.9 Condições de validade e limites
 
 As equações desta seção somente são aplicáveis quando:
 
-1. os mesmos (a) analistas participam de todos os (d) dias;
+1. os mesmos \(a\) analistas participam de todos os \(d\) dias;
 2. cada peça pertence a exatamente um dia;
-3. cada dia contém exatamente (p) peças;
-4. cada peça é medida por todos os (a) analistas;
-5. cada combinação dia × peça × analista contém exatamente (r\geq2) repetições;
+3. cada dia contém exatamente \(p\) peças;
+4. cada peça é medida por todos os \(a\) analistas;
+5. cada combinação dia × peça × analista contém exatamente \(r\geq2\) repetições;
 6. os identificadores de dia, peça, analista e réplica estão íntegros e não há duplicidade indevida;
 7. as condições experimentais são compatíveis com o modelo e a independência das repetições é plausível;
 8. não há confundimento estrutural entre os fatores;
@@ -766,4 +775,4 @@ Antes de incorporar as equações ao motor, executar as verificações:
 - comparação da repetibilidade calculada com a variância residual intra-célula;
 - teste de sensibilidade quando o efeito de dia e a distribuição de peças por dia não forem intercambiáveis.
 
-A implementação só poderá ser considerada validada quando o código, a referência independente, o modelo e as opções de efeitos fixos/aleatórios forem equivalentes e as diferenças estiverem dentro de tolerâncias pré-registradas.
+A implementação só poderá ser validada quando o código, a referência independente, o modelo e as opções de efeitos fixos/aleatórios forem equivalentes e as diferenças estiverem dentro de tolerâncias pré-registradas.
