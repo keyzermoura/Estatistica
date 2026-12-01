@@ -1041,3 +1041,13 @@ O caso C09 usa o mesmo desenho balanceado de C08 (5 dias × 8 peças × 4 analis
 A estimativa bruta por momentos de Dia×Peça×Analista foi −0,0045033726 mm². O ajuste independente statsmodels MixedLM REML com Powell convergiu na fronteira (estimativa aproximada (6,57\times10^{-11}\;mm^2)) e emitiu aviso explícito de possível solução na fronteira. Excluída a componente na fronteira, a maior diferença remanescente foi 0,00280912 mm² (repetibilidade); a maior diferença global foi a própria componente na fronteira, 0,00450337 mm². A repetibilidade estimada foi 0,08723770 mm² por momentos e 0,08442858 mm² por REML.
 
 **Interpretação:** o caso demonstra por que estimativas brutas negativas devem ser preservadas e por que a solução REML na fronteira deve ser reportada com aviso. Uma única realização não demonstra propriedades gerais do estimador, nem valida IC, testes ou implementação de produção.
+
+## 16.15 C10 — desenhos cruzados incompletos/desbalanceados
+
+A evidência C10 está documentada em [AN05_C10_DESENHOS_INCOMPLETOS.md](./AN05_C10_DESENHOS_INCOMPLETOS.md), com gerador/calculadora REML [an05_c10_unbalanced_reml.py](./EVIDENCIAS/an05_c10_unbalanced_reml.py) e saída [AN05_C10_REML_OUTPUT.json](./EVIDENCIAS/AN05_C10_REML_OUTPUT.json).
+
+Foram examinados três padrões sintéticos no Cenário B: (C10A) quatro células Dia×Peça×Analista ausentes, com grafo Peça–Analista conectado; (C10B) 160 células presentes, mas com 22 células de uma repetição, 27 de duas e 111 de três; (C10C) dois componentes desconectados no grafo bipartido Peça–Analista.
+
+REML convergiu sem avisos em C10A e C10B. Em C10C convergiu numericamente com aviso de fronteira e componente de Analista aproximadamente igual a zero. O caso demonstra que `converged=true` isoladamente não libera uma análise. Ao mesmo tempo, a desconexão não autoriza afirmar, sem análise adicional, que todos os componentes de variância sejam matematicamente não estimáveis: contrastes entre blocos não são sustentados pela incidência observada, e a estimabilidade deve ser examinada na parametrização completa.
+
+**Conclusão limitada:** a especificação futura deve separar validação de células e réplicas, conectividade, posto/estimabilidade, convergência, fronteiras e condicionamento. Não aplicar EMS ou estimadores por momentos do desenho balanceado a estes casos. C10 é uma realização sintética por padrão; não valida IC, testes, cobertura, métodos de graus de liberdade, bootstrap ou produção. D05 permanece parcialmente especificada.
