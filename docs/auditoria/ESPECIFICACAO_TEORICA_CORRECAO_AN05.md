@@ -1061,3 +1061,16 @@ Foram feitas 50 realizações por padrão C10A, C10B e C10C (150 ajustes REML). 
 Os vieses relativos médios dos componentes variaram por cenário; em particular, o componente Analista apresentou −12,5% em C10A, +18,5% em C10B e +45,9% em C10C. O estudo reforça que convergência numérica não basta para validar estimativas nem liberar inferências.
 
 **Limite:** 50 realizações por padrão e uma configuração geradora não sustentam critérios universais nem validação inferencial. Não foram avaliados cobertura de IC, testes, métodos de graus de liberdade, bootstrap, grade de variâncias ou implementação de produção.
+
+
+## 16.17 C12 — sensibilidade a componentes nulas, pequenas e de magnitudes desiguais
+
+O estudo exploratório C12 está registrado em [AN05_C12_SENSIBILIDADE_VARIANCIAS.md](./AN05_C12_SENSIBILIDADE_VARIANCIAS.md), com script [an05_c12_sensitivity.py](./EVIDENCIAS/an05_c12_sensitivity.py) e resumo [AN05_C12_SENSITIVITY_SUMMARY.json](./EVIDENCIAS/AN05_C12_SENSITIVITY_SUMMARY.json).
+
+Foram comparados dois padrões incompletos do cenário B: C10B (células presentes com replicação desigual) e C10C (incidência Peça–Analista desconectada). C12A anulou a componente Analista; C12B anulou as quatro interações; C12C tornou Analista, Dia×Analista e Dia×Peça×Analista muito pequenas; C12D estabeleceu magnitudes muito desiguais entre componentes. Houve 20 realizações por padrão em C12A/B e cinco por padrão em C12C/D, totalizando 100 tentativas REML.
+
+O C12B apresentou instabilidade acentuada: apenas 8/20 ajustes C10B e 12/20 C10C convergiram; todos os 20 ajustes C10B e 19/20 C10C apresentaram avisos de fronteira/singularidade. Em C12A, embora a variância geradora de Analista fosse zero, a média estimada permaneceu positiva (0,0422 mm² em C10B e 0,0556 mm² em C10C). C12C/D são pilotos de cinco realizações e não permitem conclusões quantitativas estáveis.
+
+**Implicação para a especificação:** a solução futura não pode tratar componente estimada positiva como prova de componente verdadeira não nula, nem convergência como critério suficiente. Deve preservar avisos de fronteira, Hessiana, falhas e estimativas; avaliar estimabilidade e estrutura antes da inferência; e não autorizar contrastes entre blocos desconectados. Não foram definidos limites universais de aceitação.
+
+**Limites:** um único tamanho de desenho e otimizador; sem IC, cobertura, testes, bootstrap, Satterthwaite/Kenward–Roger, sensibilidade a otimizadores ou validação TypeScript. C12 é evidência externa exploratória, não validação do motor de produção.
