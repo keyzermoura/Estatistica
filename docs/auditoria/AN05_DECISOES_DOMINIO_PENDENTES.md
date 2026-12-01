@@ -124,3 +124,18 @@ Foi criada a [matriz de decisão D05 — fatores, estimandos e generalização](
 **Pendências para ratificação:** população-alvo de analistas; natureza dos dias; população de peças; finalidade da conclusão (níveis observados, generalização ou ambas); papel de equipamento. A matriz não escolhe essas respostas em nome do usuário.
 
 **Estado:** documento técnico preparado; D05 permanece pendente de ratificação e A-AN05-01 permanece aberto. Nenhuma implementação de produção foi autorizada.
+
+
+## 10. Auditoria de aderência D01–D04 ao código atual
+
+A [auditoria de aderência D01–D04](./AN05_AUDITORIA_ADERENCIA_D01_D04_IMPLEMENTACAO.md) inspecionou diretamente o contrato, o diagnóstico estrutural, o adaptador dimensional e o importador na branch `main`.
+
+**Lacunas confirmadas:**
+- D01: `designStructure.ts` ainda usa fallback de Analista para Equipamento ou “Operador”.
+- D03: `partId` permanece opcional nos tipos, sem validação contextual de unicidade por validação.
+- D04: importação converte Réplica ausente em 1; o adaptador Dia×Peça não separa Analista nem usa o identificador explícito de Réplica.
+- D02: os campos são distintos no contrato, mas o fallback do diagnóstico viola a separação.
+
+**Risco:** crítico para AN-05 multi-analista. O caminho atual pode misturar observações de analistas diferentes no vetor de repetições do modelo aninhado de três níveis. A análise multi-analista não deve ser liberada com esse caminho.
+
+**Estado:** auditoria documental concluída; correções ainda não executadas. Nenhum código de produção foi alterado. D05 permanece pendente.
