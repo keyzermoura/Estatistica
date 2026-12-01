@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-01
 - **Base de inspeção:** `src/lib/types.ts`, `src/stats/designStructure.ts`, `src/stats/parameters/dimensional.ts`
-- **Estado:** evidência estática; decisões ainda não aprovadas
+- **Estado:** decisão AN05-D03 ratificada pelo usuário em 2026-12-01; demais decisões permanecem pendentes
 
 ## 1. Fator Analista e Equipamento
 
@@ -22,9 +22,16 @@ Entretanto, `designStructure.ts` usa a expressão `m.analyst || m.equipment || '
 
 O contrato declara `partId?: string`, mas a interface não declara que o identificador é globalmente único dentro da validação. O diagnóstico agrega todas as observações em `Map<partId, ...>`, enquanto o adaptador Dia > Peça constrói as células usando Dia e Peça em conjunto.
 
-**Proposta:** adotar como chave interna da unidade experimental `(validationId, day, partId)` quando a unidade física for identificada dentro do dia; ou exigir e validar unicidade global de `partId` na validação. A escolha deve corresponder ao processo real de identificação da peça. Não presumir a unicidade a partir do tipo TypeScript.
+**Decisão ratificada (AN05-D03):** cada peça física terá identificador único dentro da validação (`validationId + partId`). O identificador não inclui o dia. Se a mesma peça física for medida em dias diferentes, conserva o mesmo `partId`; peças físicas distintas devem receber identificadores distintos, ainda que sejam medidas no mesmo dia ou em dias diferentes.
 
-**Pendência:** confirmar se o mesmo código de peça pode ser reutilizado em dias diferentes para corpos de prova físicos distintos.
+**Regras decorrentes:**
+- `partId` deverá ser obrigatório nos estudos que utilizem o fator Peça.
+- A aplicação poderá gerar identificador automaticamente, desde que preserve unicidade dentro da validação.
+- `day` será atributo independente de cada medição.
+- A chave da peça no modelo estatístico será a identidade da peça dentro da validação; a estrutura hierárquica Dia > Peça só será aceita quando corresponder ao delineamento efetivamente registrado.
+- Dados históricos com `partId` ausente ou ambíguo serão sinalizados para revisão, sem inferir identidade nem reatribuir medições automaticamente.
+
+**Fundamento operacional:** o usuário informou que não existe padrão prévio definido e aprovou a adoção desta regra em 2026-12-01.
 
 ## 3. Réplica e repetição
 
@@ -38,7 +45,7 @@ O contrato declara `partId?: string`, mas a interface não declara que o identif
 |---|---|---|---|
 | AN05-D01 | Analista é fator próprio e não pode ser substituído por equipamento | `Measurement` e `RunRow` declaram ambos separadamente | Pendente |
 | AN05-D02 | Equipamento deve permanecer como fator distinto, quando aplicável | Contrato de domínio possui campo próprio | Pendente |
-| AN05-D03 | Identidade da peça deve ser validada no escopo da validação e da hierarquia Dia > Peça | `partId` é opcional e não documenta unicidade global | Pendente |
+| AN05-D03 | Cada peça física terá `partId` único dentro da validação; dia é atributo separado | `partId` é opcional no tipo atual; usuário aprovou o padrão em 2026-12-01 | **Aprovada** |
 | AN05-D04 | Cada medição deve preservar identificador de repetição ou ordem de execução | Campos `runOrder` e `sample`; adaptador atual concatena valores | Pendente |
 | AN05-D05 | Modelo AN-05 deve representar Analista e suas interações com Dia e Peça(Dia) | Modelo teórico aprovado para o achado | Pendente de contrato de integração |
 
