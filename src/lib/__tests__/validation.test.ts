@@ -93,7 +93,7 @@ describe('integridade dos dados AN-05 (Lote 1)', () => {
     const issues = validateAn05MeasurementData([
       { ...validRows[0], partId: '  ', day: '' },
     ]);
-    expect(issues.join(' ')).toMatch(/partId obrigatório/);
+    expect(issues.join(' ')).toMatch(/partId\\) obrigatório/);
     expect(issues.join(' ')).toMatch(/Dia obrigatório/);
   });
 
