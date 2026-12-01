@@ -1029,3 +1029,6 @@ Foi realizada simulação independente com 20.000 realizações, semente 2026120
 | Erro | 0,079913 | 0,080000 |
 
 A concordância é compatível com a derivação dos EMS para o cenário balanceado. Trata-se de checagem algébrica/numérica preliminar; não substitui validação inferencial, comparação em múltiplas configurações, análise de cobertura de intervalos ou validação do motor de produção. Os valores e condições estão preservados no JSON C08.
+
+
+A simulação Monte Carlo é reproduzível por [an05_crossed_ems_monte_carlo.py](./EVIDENCIAS/an05_crossed_ems_monte_carlo.py), que requer NumPy e preserva a semente, as variâncias geradoras, as médias simuladas e os EMS teóricos.
