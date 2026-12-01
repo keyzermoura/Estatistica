@@ -3,7 +3,7 @@ import type { Measurement } from '../../lib/types';
 import type { ParameterDef } from '../../profiles/types';
 import type { AnalysisContext } from '../analysis-types';
 import { diagnoseDesignStructure } from '../designStructure';
-import { dimensionalRepeatabilityAnalysis } from '../parameters/dimensional';
+import { dimensionalNestedDayStudy } from '../parameters/dimensional';
 
 function measurement(
   id: string,
@@ -135,19 +135,24 @@ describe('AN-05 — validação do modelo Dia > Peça com múltiplos analistas',
     const data = generateAn05Data();
     const context = createContext(data);
 
-    const result = dimensionalRepeatabilityAnalysis({
-      parameter: repeatabilityParameter,
-      criteria: [],
-      context,
-    });
+    const study = dimensionalNestedDayStudy(context, []);
 
-    expect(result.n).toBe(48);
-    expect(result.verdict).not.toBe('not_evaluated');
+    expect(study).not.toBeNull();
+    if (study === null) throw new Error('O adaptador não selecionou o modelo nested_day.');
+    if ('error' in study) {
+      throw new Error(`O adaptador bloqueou a execução AN05-T03: ${study.error}`);
+    }
+
+    expect(study.measurements).toBe(48);
+    const repeatability = study.result.components.find(
+      (component) => component.key === 'repeatability',
+    );
+    expect(repeatability).toBeDefined();
 
     // Dentro de cada analista, as duas repetições são -0,01 e +0,01 mm.
     // A variância residual amostral é 0,0002 mm² (MSE); sigma = sqrt(MSE).
     // Agrupar os seis valores por peça sem separar analistas produz
     // variância 0,0014 mm², contaminada pelo efeito A1/A2/A3.
-    expect(result.rawMetrics.sigma_rep).toBeCloseTo(Math.sqrt(0.0002), 6);
+    expect(repeatability!.standardDeviation).toBeCloseTo(Math.sqrt(0.0002), 6);
   });
 });
