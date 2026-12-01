@@ -1026,6 +1026,9 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   const next = normalizeMeasurement(measurement);
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
+    if (isEmptyAn05Placeholder(next)) {
+      throw new Error('Linha dimensional vazia não pode ser persistida como medição.');
+    }
     const existing = listMeasurements(measurement.validationId);
     assertAn05IntegrityForWrite(
       measurement.validationId,
@@ -1080,6 +1083,9 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
   const next = normalizeMeasurement(measurement);
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
+    if (isEmptyAn05Placeholder(next)) {
+      throw new Error('Linha dimensional vazia não pode ser persistida como medição.');
+    }
     const existing = listMeasurements(measurement.validationId);
     const proposed = existing.map((current) => current.id === next.id ? next : current);
     assertAn05IntegrityForWrite(
