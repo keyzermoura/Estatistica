@@ -1,5 +1,5 @@
 # Especificação Teórica da Correção AN-05
-## Modelo estatístico para peças aninhadas em dias e cruzadas com analistas
+## Modelos estatísticos para peças aninhadas em dias ou acompanhadas ao longo de vários dias
 
 - **Projeto:** ValidaMétodo
 - **Achado:** AN-05 — contaminação da repetibilidade por diferenças entre analistas
@@ -13,7 +13,7 @@
 
 ## 1. Objetivo e decisão central
 
-Esta especificação estabelece a fundamentação metrológica, experimental e estatística necessária para corrigir o caminho dimensional `nested_day` quando as mesmas peças são medidas por mais de um analista dentro do dia ao qual cada peça pertence.
+Esta especificação estabelece a fundamentação metrológica, experimental e estatística para corrigir o achado AN-05 e delimita dois desenhos que não podem compartilhar automaticamente o mesmo modelo: (A) peças físicas distintas alocadas a um único dia, aninhadas em Dia; e (B) mesmas peças físicas acompanhadas em mais de um dia, cruzadas com Dia ou observadas em estrutura longitudinal/repetida. O caminho `nested_day` atual só pode ser candidato ao cenário A, e ainda assim não representa por si só o cruzamento com Analista.
 
 O defeito não é simplesmente a presença de mais de um analista. O problema é a incompatibilidade entre a estrutura real das observações e o modelo de três níveis atualmente aplicado:
 
@@ -136,6 +136,30 @@ O diagnóstico deve ser feito a partir da matriz de incidência e dos identifica
 | Analistas diferentes em cada dia | Analista aninhado em Dia | Efeito de analista pode ficar confundido com dia se não houver conexão entre grupos |
 | Células peça × analista ausentes | Cruzamento incompleto | Requer análise de conectividade e método para dados desbalanceados; algumas componentes podem não ser identificáveis |
 
+
+
+### 4.3 Regra de classificação entre peças aninhadas e peças acompanhadas
+
+A identidade física definida em AN05-D03 é persistente dentro da validação. O diagnóstico deve usar a incidência observada de `partId` por `day`, e não inferir a estrutura apenas pelo número de peças ou por nomes de campos:
+
+| Evidência na matriz Peça × Dia | Classificação estrutural inicial | Encaminhamento |
+|---|---|---|
+| Cada `partId` aparece em exatamente um dia e os conjuntos de peças são distintos entre dias | Peças aninhadas em Dia | Candidato ao cenário A; ainda avaliar Analista, células e conectividade |
+| O mesmo `partId` aparece em dois ou mais dias | Peça acompanhada em vários dias | Cenário B; modelar dependência/repetição por peça, não Peça(Dia) |
+| Parte das peças aparece em mais de um dia e parte em apenas um | Cruzamento parcial/desbalanceado | Cenário B incompleto; avaliar estimabilidade por incidência e REML/método validado |
+| Identificadores ausentes, duplicados ou ambíguos | Estrutura indeterminada | Bloquear classificação estatística automática e solicitar correção/revisão |
+
+A presença do mesmo identificador em dias diferentes é evidência de acompanhamento da mesma peça conforme D03. Não se deve “corrigir” esse padrão criando cópias de identificadores por dia. Inversamente, dois identificadores distintos não devem ser fundidos por semelhança de descrição.
+
+A classificação estrutural não garante identificabilidade. Devem ser examinadas também as incidências Peça×Analista, Analista×Dia e as células Peça×Analista×Dia, com suas repetições explícitas.
+
+### 4.4 Condições mínimas para distinguir os cenários
+
+- **Cenário A — Peça(Dia):** cada peça física pertence a um único dia; vários analistas podem medir a mesma peça; os analistas e suas conexões entre dias devem ser identificados. Repetições são feitas dentro de Dia×Peça×Analista.
+- **Cenário B — Peça×Dia:** a mesma peça física é medida em mais de um dia. Se todas as peças forem medidas em todos os dias, há cruzamento completo Peça×Dia; se houver células ausentes, há cruzamento incompleto/desbalanceado. Repetições são feitas dentro de Dia×Peça×Analista.
+- **Cenário não identificável:** falta de identidade física, ausência de Analista, falta de réplica explícita ou incidência desconectada/deficiente pode impedir a decomposição pretendida. O software deve bloquear a análise específica ou restringir explicitamente o escopo, sem selecionar silenciosamente outro modelo.
+
+
 ## 5. Modelo estatístico proposto
 
 ### 5.1 Modelo misto de referência
@@ -217,6 +241,32 @@ A inclusão de (sigma_D^2), (sigma_{DA}^2) e (sigma_A^2) deve ser definida pela 
 A interação analista × peça dentro do dia representa respostas diferentes dos analistas às peças. Ela não é repetibilidade pura. Em estudos Gage R&R cruzados, a interação peça × operador é parte relevante da reprodutibilidade do sistema e não deve desaparecer dentro do erro residual quando há réplicas suficientes para estimá-la.
 
 Se não houver repetição por combinação peça × analista, a interação pode ficar confundida com o erro residual. O software deve informar essa limitação e não apresentar uma estimativa separada que o desenho não suporta.
+
+
+
+### 5.5 Cenário B — mesmas peças medidas em vários dias
+
+Quando a mesma peça física é acompanhada em vários dias, a peça não é aninhada em Dia. Para o caso balanceado completo em que cada peça é medida em cada dia, pelos mesmos analistas, com réplicas em cada célula, um modelo misto fatorial de referência é:
+
+```text
+y_ijkr = μ + D_i + P_j + A_k
+          + (DP)_ij + (DA)_ik + (PA)_jk
+          + (DPA)_ijk + ε_ijkr
+
+índices:
+  i = dia
+  j = peça física (mesmo ID entre dias)
+  k = analista
+  r = repetição explícita dentro de dia × peça × analista
+```
+
+Os termos representam efeitos principais e interações do arranjo Dia×Peça×Analista. A especificação não obriga que todos sejam aleatórios: natureza fixa/aleatória, restrições de parametrização e população de inferência devem ser declaradas. Se o protocolo não cruzar todos os analistas com todas as peças/dias, o modelo deve refletir a matriz de incidência efetiva; não se pode manter termos não estimáveis apenas porque aparecem na fórmula completa.
+
+A repetibilidade estrita continua sendo a variação residual dentro da mesma célula Dia×Peça×Analista, sob condições constantes. Interações Dia×Peça, Dia×Analista, Peça×Analista e Dia×Peça×Analista não são repetibilidade; sua inclusão em precisão intermediária depende do objetivo metrológico e da interpretação do delineamento. A variação entre peças físicas não deve ser somada ao GRR como se fosse variação do sistema de medição.
+
+Se as mesmas peças forem medidas em apenas alguns dias, o desenho é cruzado incompleto/longitudinal desbalanceado. A matriz de covariância deve respeitar a dependência das observações da mesma peça e as interações estimáveis. REML pode ser candidato, mas somente após verificar posto, conectividade, convergência, componentes na fronteira e desempenho por simulação e referência independente. Convergência não prova identificabilidade.
+
+Não reutilizar os EMS, graus de liberdade ou estimadores derivados para Peça(Dia) no cenário B. Uma derivação específica de EMS balanceados, inferência e intervalos de confiança para o cenário B é entregável separado; até essa validação, o cenário B deve ser encaminhado a um método misto validado ou permanecer bloqueado no produto.
 
 ## 6. Estimação das componentes de variância
 
@@ -359,6 +409,20 @@ A conectividade deve ser examinada para os fatores cujo efeito se pretende estim
 - **Não convergiu:** o algoritmo numérico não encontrou solução aceitável.
 
 Nenhum estado deve ser convertido automaticamente em aprovação de desempenho metrológico. O veredito de conformidade é uma etapa posterior e depende dos critérios previamente definidos.
+
+
+
+### 8.4 Decisão automática entre cenário A e cenário B
+
+1. Validar presença e unicidade de `partId` dentro da validação, conforme D03.
+2. Construir a matriz binária Peça×Dia usando IDs físicos persistentes.
+3. Se cada peça aparece em um único dia, classificar a relação Peça–Dia como aninhada (cenário A), sem ainda declarar o modelo elegível.
+4. Se algum `partId` aparece em mais de um dia, classificar como acompanhamento/cruzamento (cenário B); se a matriz não for completa, marcar cruzamento incompleto/desbalanceado.
+5. Se identidade estiver ausente/ambígua, não inferir cenário.
+6. Em todos os cenários, avaliar Analista obrigatório, conectividade, células Peça×Analista×Dia e repetições explícitas D04.
+7. Selecionar método estatístico somente após verificar a identificabilidade dos efeitos pretendidos. Não converter cenário B em A duplicando IDs ou particionando artificialmente peças por dia.
+
+A classificação A/B é estrutural; a decisão de executar ANOVA balanceada, REML ou bloquear a análise é uma decisão posterior de elegibilidade matemática.
 
 ## 9. Métricas e interpretação
 
@@ -854,7 +918,7 @@ MS_E=0,0002\;mm^2,\qquad
 
 A componente bruta negativa de Peça(Dia) × Analista é esperada neste conjunto de controle sem interação adicionada. O teste deve preservar o valor bruto \(-0,0001\;mm^2\), sinalizar a estimativa na fronteira e não convertê-la silenciosamente em evidência de variância exatamente nula.
 
-Este conjunto é um **controle sintético de estrutura e repetibilidade**, não uma validação completa de todos os estimadores de componentes aleatórias. O desenho contém somente dois dias e não deve ser usado isoladamente para concluir desempenho geral do estimador de dia ou para validar REML. Seu uso principal é confirmar a decomposição das células, os graus de liberdade, a identidade das somas de quadrados e a recuperação da repetibilidade intra-célula.
+Este conjunto é um **controle sintético de estrutura e repetibilidade**, não uma validação completa de todos os estimadores de componentes aleatórias. O desenho contém somente dois dias e não deve ser usado isoladamente para concluir desempenho geral do estimador de dia ou para validar REML. Seu uso principal é confirmar a decomposição das células, os graus de liberdade, a identidade das somas de quadrados e a recuperação da repetibilidade intra-célula no cenário A. C01 não valida o cenário B.
 
 
 
