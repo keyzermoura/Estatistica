@@ -147,7 +147,7 @@
       "raw_moment_day_part_analyst_mm2": -0.004503372619150028,
       "reml_day_part_analyst_mm2": 6.568447181063461e-11,
       "max_abs_moment_vs_reml_mm2": 0.0045033726848345,
-      "max_abs_difference_excluding_boundary_component_mm2": 0.00089303555,
+      "max_abs_difference_excluding_boundary_component_mm2": 0.002809118253,
       "repeatability_moments_mm2": 0.08723769963577274,
       "repeatability_reml_mm2": 0.08442858138244361
     }
