@@ -66,7 +66,7 @@ function blankMeasurement(bundle: StepProps['bundle'], index: number): Measureme
     refValue: null,
     refUncertainty: null,
     category: '',
-    replicate: run?.replicate ?? 1,
+    replicate: run?.replicate ?? (bundle.method.family === 'dimensional' ? 0 : 1),
     value: null,
     referenceValue: null,
     textValue: '',
@@ -509,9 +509,13 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           .filter(
             (row) =>
               row.value !== null ||
+              row.textValue.trim() !== '' ||
               row.analyst.trim() !== '' ||
               row.day.trim() !== '' ||
-              (row.partId ?? '').trim() !== '',
+              (row.partId ?? '').trim() !== '' ||
+              row.equipment.trim() !== '' ||
+              row.sample.trim() !== '' ||
+              row.lot.trim() !== '',
           )
           .map((row) => ({ ...row, validationId: bundle.validation.id })),
       )
