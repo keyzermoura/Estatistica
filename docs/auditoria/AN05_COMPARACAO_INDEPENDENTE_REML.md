@@ -93,44 +93,59 @@ Diferença absoluta máxima: **0,00007313 mm²**.
 **Estado do defeito AN-05:** permanece **aberto**. Antes de qualquer implementação corretiva, ainda são necessários casos de interação e componentes nulos, desenhos incompletos/desbalanceados e desconectados, validação das regras de inferência e testes automatizados no repositório. Nenhum código de produção foi modificado nesta etapa.
 
 
-## 6. Casos adicionais de interação — C05 e C06
+## 6. Casos C05/C06 — fixtures reproduzíveis e comparação REML
 
-Foram executadas duas simulações adicionais com o mesmo modelo REML independente e a mesma decomposição por momentos. Ambas usaram 6 dias × 6 peças/dia × 4 analistas × 3 repetições (N = 432), Python 3.13.5, NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0 e statsmodels 0.14.6.
+Os resultados exploratórios anteriores desta seção foram substituídos por uma execução baseada nos CSVs versionados e no gerador determinístico `gerar_fixtures_an05.py`. O manifesto completo está em [AN05_FIXTURES_MANIFEST.json](./EVIDENCIAS/AN05_FIXTURES_MANIFEST.json).
 
-### C05 — interação Peça(Dia)×Analista dominante
+**Ambiente:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6. A geração dos CSVs usa somente a biblioteca padrão do Python (xorshift32 + Box-Muller). O REML foi ajustado com `MixedLM`, usando componentes separados para Dia, Peça(Dia), Analista, Dia×Analista e Peça(Dia)×Analista.
 
-- Semente: `20261205`
+### C05 — interação Peça(Dia)×Analista forte
+
+- Semente: `20261205`; N = 432; 6 dias × 6 peças/dia × 4 analistas × 3 repetições.
 - Variâncias geradoras (mm²): Dia 0,20; Peça(Dia) 0,30; Analista 0,15; Dia×Analista 0,40; Peça(Dia)×Analista 0,80; repetibilidade 0,10.
-- REML convergiu sem avisos.
-- Estimativas por momentos / REML (mm²):
+- REML: `lbfgs`, convergiu sem avisos.
 
-| Componente | Momentos | REML |
-|---|---:|---:|
-| Dia | 0,295344 | 0,295389 |
-| Peça(Dia) | 0,228796 | 0,228807 |
-| Analista | 0,211352 | 0,211397 |
-| Dia×Analista | 0,237261 | 0,237342 |
-| Peça(Dia)×Analista | 0,896062 | 0,895976 |
-| Repetibilidade | 0,123691 | 0,123693 |
+| Componente | Momentos (mm²) | REML (mm²) | Diferença absoluta |
+|---|---:|---:|---:|
+| Dia | 0,105902 | 0,106262 | 0,000361 |
+| Peça(Dia) | 0,203762 | 0,203595 | 0,000166 |
+| Analista | 0,018692 | 0,018707 | 0,000014 |
+| Dia×Analista | 0,247714 | 0,247468 | 0,000246 |
+| Peça(Dia)×Analista | 0,727206 | 0,727306 | 0,000099 |
+| Repetibilidade | 0,096545 | 0,096546 | 0,000001 |
 
-Diferença absoluta máxima: **0,00008556 mm²**. A interação Peça(Dia)×Analista foi recuperada como componente separado e dominante, sem ser absorvida pela repetibilidade.
+Diferença absoluta máxima: **0,00036065 mm²**. A interação gerada como dominante foi estimada separadamente da repetibilidade.
 
 ### C06 — interação Peça(Dia)×Analista gerada como zero
 
-- Semente: `20261206`
+- Semente: `20261206`; N = 432; mesmo desenho balanceado de C05.
 - Variâncias geradoras (mm²): Dia 0,20; Peça(Dia) 0,30; Analista 0,15; Dia×Analista 0,40; Peça(Dia)×Analista 0,00; repetibilidade 0,10.
-- REML convergiu, mas emitiu aviso de possível estimativa na fronteira.
-- Estimativas por momentos / REML (mm²):
+- REML: `powell`, convergiu com aviso de possível estimativa na fronteira.
 
-| Componente | Momentos | REML |
-|---|---:|---:|
-| Dia | 0,765054 | 0,765121 |
-| Peça(Dia) | 0,219539 | 0,219563 |
-| Analista | 0,025447 | 0,025465 |
-| Dia×Analista | 0,465090 | 0,465041 |
-| Peça(Dia)×Analista | 0,004433 | 0,004433 |
-| Repetibilidade | 0,095092 | 0,095091 |
+| Componente | Momentos (mm²) | REML (mm²) | Diferença absoluta |
+|---|---:|---:|---:|
+| Dia | 0,007404 | 0,007183 | 0,000221 |
+| Peça(Dia) | 0,299124 | 0,298860 | 0,000263 |
+| Analista | 0,066899 | 0,066760 | 0,000139 |
+| Dia×Analista | 0,270786 | 0,270711 | 0,000076 |
+| Peça(Dia)×Analista | **−0,001585** | **0,000000** | 0,001585 |
+| Repetibilidade | 0,102589 | 0,101457 | 0,001132 |
 
-Diferença absoluta máxima: **0,00006700 mm²**. A componente estimada para a interação gerada como zero ficou pequena e positiva (≈0,00443 mm²), ilustrando que uma realização finita não precisa produzir exatamente zero. O aviso de fronteira foi mantido no registro.
+Diferença absoluta máxima: **0,00158499 mm²**. O estimador bruto por momentos da interação ficou negativo, enquanto o REML restringiu o componente à fronteira zero. Essa diferença é esperada porque o estimador por momentos não impõe não negatividade e o REML trabalha no espaço paramétrico admissível. O aviso de fronteira é parte da evidência, não um erro a ser ocultado.
 
-**Limite de evidência dos casos C05/C06:** os dados foram gerados deterministicamente em memória pelas sementes e pelos parâmetros acima; nesta rodada não foram versionados arquivos CSV individuais nem um script executável específico para regenerá-los. Portanto, estes resultados são uma comparação exploratória registrada, menos reprodutível que os artefatos C01. Não os tratar como fixtures formais aprovadas. A etapa seguinte deverá materializar os geradores e os dados antes de usá-los como critérios de aceitação.
+## 7. Fixtures estruturais C02–C04 e C07
+
+Os arquivos foram gerados e versionados para testar validação de estrutura e identificabilidade, não para afirmar que o motor já os trata corretamente.
+
+| Caso | Arquivo | N | Estrutura observada | Critério de avaliação futuro |
+|---|---|---:|---|---|
+| C02 | `AN05_C02_UMA_OBSERVACAO_AUSENTE.csv` | 191 | Uma célula com 2 observações; 63 com 3 | Não aplicar fórmulas balanceadas sem verificar desbalanceamento |
+| C03 | `AN05_C03_AUSENCIA_ANALISTA_DIA.csv` | 180 | Todas as observações de A04 no dia D04 removidas | Detectar cruzamento incompleto e avaliar identificabilidade |
+| C04 | `AN05_C04_REPETICOES_DESIGUAIS.csv` | 189 | 62 células com 3 repetições, uma com 2 e uma com 1 | Não assumir número uniforme de repetições |
+| C07 | `AN05_C07_DESENHO_DESCONECTADO.csv` | 96 | Analistas A01/A02 medem apenas peças P01/P02; A03/A04 apenas P03/P04 | Detectar duas componentes conexas no grafo peça–analista e bloquear contrastes entre blocos não identificáveis |
+
+A conectividade foi verificada no grafo bipartido Peça–Analista: C02, C03 e C04 mantêm uma componente conexa; C07 possui duas. Essa verificação estrutural não substitui uma análise completa de posto da matriz do modelo misto nem define, por si só, o método inferencial adequado.
+
+**Limites:** C02–C04/C07 são fixtures estruturais. Não foram apresentados como validação numérica de REML ou como testes aprovados do motor. Os ajustes REML de C05/C06 são comparações externas exploratórias, fora da CI. Não foram validados intervalos de confiança, testes de hipóteses, cobertura inferencial ou implementação TypeScript.
+
+**Estado AN-05:** permanece **aberto**. Os arquivos e o gerador tornam os cenários reproduzíveis, mas a execução dos critérios contra o motor de produção, a análise inferencial dos desenhos incompletos e a revisão independente ainda são pendentes. Nenhum código de produção foi modificado.
