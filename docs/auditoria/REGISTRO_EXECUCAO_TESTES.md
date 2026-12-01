@@ -245,3 +245,18 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Documentação:** [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seções 6 e 7; [EVIDENCIAS/README.md](./EVIDENCIAS/README.md).
 - **Ressalva:** E-007 não executa os critérios contra o motor TypeScript. C02–C04/C07 são fixtures estruturais; C05/C06 são comparações externas exploratórias. O adendo E-006-A anterior continha resultados exploratórios não versionados e foi substituído, para fins de reprodutibilidade, pelos valores E-007 e pelos CSVs agora versionados.
 - **Estado AN-05:** A-AN05-01 permanece aberto. Nenhum código de produção foi modificado.
+
+
+### Execução E-008 — referência balanceada do cenário B (C08)
+
+- **Data:** 2026-12-01.
+- **Tipo:** cálculo ANOVA fatorial por momentos e comparação externa REML; dados inteiramente sintéticos.
+- **Gerador/calculadora:** `EVIDENCIAS/an05_crossed_reference.py`, Python padrão; semente 20261208.
+- **Desenho:** 5 dias × 8 mesmas peças × 4 analistas × 3 repetições = 480 observações.
+- **Graus de liberdade:** D=4, P=7, A=3, D×P=28, D×A=12, P×A=21, D×P×A=84, erro=320, total=479.
+- **Identidade da soma de quadrados:** erro absoluto 2,273736754×10⁻¹³.
+- **Repetibilidade por momentos:** 0,083214734292 mm².
+- **Comparação independente:** statsmodels 0.14.6 MixedLM REML; lbfgs convergiu sem avisos. Diferença absoluta máxima entre oito componentes por momentos e REML = 0,000380551980 mm².
+- **Saída:** [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json); método e comparação detalhados em [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seção 8.
+- **Limites:** uma realização sintética balanceada; não valida IC, testes, cobertura, dados desbalanceados, covariâncias adicionais, nem implementação TypeScript. REML externo não integra a CI. C08 não executa o motor de produção.
+- **Estado AN-05:** derivação balanceada do cenário B e comparação numérica inicial registradas; A-AN05-01 permanece aberto. Nenhum código de produção foi modificado.
