@@ -841,3 +841,13 @@ A componente bruta negativa de Peça(Dia) × Analista é esperada neste conjunto
 
 Este conjunto é um **controle sintético de estrutura e repetibilidade**, não uma validação completa de todos os estimadores de componentes aleatórias. O desenho contém somente dois dias e não deve ser usado isoladamente para concluir desempenho geral do estimador de dia ou para validar REML. Seu uso principal é confirmar a decomposição das células, os graus de liberdade, a identidade das somas de quadrados e a recuperação da repetibilidade intra-célula.
 
+
+
+A execução reproduzível é feita pela calculadora independente [an05_ems_reference.py](./EVIDENCIAS/an05_ems_reference.py), usando somente a biblioteca padrão do Python. O resultado preservado está em [AN05_C01_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C01_REFERENCE_OUTPUT.json). Comando:
+
+\`\`\`bash
+python an05_ems_reference.py AN05_C01_BALANCED_MULTI_ANALYST.csv
+\`\`\`
+
+A execução confirmou \(N=48\), \(GL_T=47\), identidade da soma de quadrados com erro numérico absoluto de aproximadamente \(8,52\\times10^{-15}\;mm^2\), \(MS_E=0,0002\;mm^2\) e \(\sigma_{rep}=0,0141421\;mm\). A componente bruta PA(D) foi \(-0,0001\;mm^2\), mantida sem truncamento na saída. A referência é deliberadamente limitada ao desenho balanceado C01; não implementa REML nem inferência por intervalos de confiança.
+
