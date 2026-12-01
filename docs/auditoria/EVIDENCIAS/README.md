@@ -43,3 +43,32 @@ A referência verifica a estrutura balanceada, calcula as somas de quadrados, gr
 
 **Limite:** a calculadora cobre somente o desenho balanceado definido no Apêndice A. Não calcula REML, intervalos de confiança, testes de hipóteses nem desenhos desbalanceados. Sua finalidade é fornecer uma referência transparente para a decomposição ANOVA e a repetibilidade do caso C01.
 
+
+
+## Fixtures estruturais e de interação AN-05 — C02 a C07
+
+Arquivos versionados:
+
+- `gerar_fixtures_an05.py`: gerador determinístico em Python padrão (xorshift32 + Box-Muller).
+- `AN05_FIXTURES_MANIFEST.json`: sementes, desenho, tamanho e limitações de cada caso.
+- `AN05_C02_UMA_OBSERVACAO_AUSENTE.csv`: uma observação ausente em célula.
+- `AN05_C03_AUSENCIA_ANALISTA_DIA.csv`: ausência completa de um analista em um dia.
+- `AN05_C04_REPETICOES_DESIGUAIS.csv`: células com 3, 2 e 1 repetições.
+- `AN05_C05_INTERACAO_FORTE.csv`: interação Peça(Dia)×Analista dominante.
+- `AN05_C06_INTERACAO_ZERO.csv`: interação Peça(Dia)×Analista gerada com variância zero.
+- `AN05_C07_DESENHO_DESCONECTADO.csv`: grafo peça–analista com duas componentes conexas.
+
+Regeneração dos CSVs a partir desta pasta:
+
+```bash
+python gerar_fixtures_an05.py --output-dir .
+```
+
+Para executar a referência ANOVA por momentos nos casos balanceados C05 e C06:
+
+```bash
+python an05_ems_reference.py AN05_C05_INTERACAO_FORTE.csv
+python an05_ems_reference.py AN05_C06_INTERACAO_ZERO.csv
+```
+
+A comparação REML independente de C05/C06 está documentada em [AN05_COMPARACAO_INDEPENDENTE_REML.md](../AN05_COMPARACAO_INDEPENDENTE_REML.md). C02–C04 e C07 são dados estruturais para testes futuros; não devem ser submetidos às fórmulas balanceadas da referência. Nenhum desses arquivos representa dados laboratoriais reais ou execução automatizada do motor de produção.
