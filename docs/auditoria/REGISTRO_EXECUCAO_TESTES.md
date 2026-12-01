@@ -216,3 +216,16 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Conclusão limitada:** nos dois desenhos completos e balanceados, os seis estimadores por momentos concordaram numericamente com as estimativas REML independentes dentro das diferenças acima. Isso fornece uma verificação independente da decomposição/parametrização balanceada e da correspondência dos componentes; não demonstra que as estimativas de uma realização recuperem exatamente as variâncias geradoras, nem valida IC, testes de hipótese, desenhos desbalanceados, o código de produção ou o comportamento do adaptador dimensional.
 - **Observação de fronteira:** CROSS-01 apresentou componente de Analista estimado em aproximadamente 0,0082 mm², apesar do valor gerador 0,40 mm², com aviso do otimizador. O resultado é mantido como evidência de instabilidade amostral/fronteira, não ocultado nem tratado como falha de convergência.
 - **Estado AN-05:** comparação independente balanceada concluída; validação ampliada ainda pendente. A-AN05-01 permanece aberto. Nenhum código de produção foi alterado.
+
+
+### Adendo E-006-A — cenários de interação C05/C06
+
+- **Data:** 2026-12-01
+- **Tipo:** simulação externa exploratória; não integrada à CI
+- **Desenho:** 6 dias × 6 peças/dia × 4 analistas × 3 repetições (432 observações) em cada cenário.
+- **C05:** interação Peça(Dia)×Analista gerada com variância 0,80 mm²; REML convergiu sem avisos; estimativa por momentos 0,896062 mm² e REML 0,895976 mm².
+- **C06:** interação Peça(Dia)×Analista gerada com variância zero; estimativa por momentos 0,004433 mm² e REML 0,004433 mm²; REML convergiu com aviso de possível fronteira.
+- **Diferença absoluta máxima momentos × REML:** 0,00008556 mm² (C05) e 0,00006700 mm² (C06).
+- **Referência:** [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seção 6.
+- **Limitação:** dados gerados em memória por sementes determinísticas, mas CSVs e gerador específico ainda não foram versionados. Evidência exploratória; C05/C06 não estão formalmente aprovados como fixtures reproduzíveis.
+- **Conclusão:** o componente de interação forte foi separado da repetibilidade em C05; o componente gerado como zero permaneceu pequeno, mas positivo, em C06. A correspondência momentos/REML foi numericamente próxima. Não há validação do código de produção, dos intervalos de confiança ou dos desenhos desbalanceados.
