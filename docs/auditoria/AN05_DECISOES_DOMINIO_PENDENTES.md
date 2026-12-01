@@ -139,3 +139,14 @@ A [auditoria de aderência D01–D04](./AN05_AUDITORIA_ADERENCIA_D01_D04_IMPLEME
 **Risco:** crítico para AN-05 multi-analista. O caminho atual pode misturar observações de analistas diferentes no vetor de repetições do modelo aninhado de três níveis. A análise multi-analista não deve ser liberada com esse caminho.
 
 **Estado:** auditoria documental concluída; correções ainda não executadas. Nenhum código de produção foi alterado. D05 permanece pendente.
+
+
+## 11. Plano de correção dos Lotes 1 e 2
+
+Foi criado o [plano de correção AN-05 — Lotes 1 e 2](./AN05_PLANO_CORRECAO_LOTES_01_02.md), derivado das lacunas confirmadas na auditoria E-016.
+
+- **Lote 1:** integridade de Analista, Peça, Réplica, runOrder e preservação de dados legados na coleta/importação.
+- **Lote 2:** incidência Peça×Dia, Peça×Analista e Dia×Analista; classificação A/B/parcial; conectividade, balanceamento e elegibilidade por estimando.
+- **Conteúdo:** requisitos L1-RF/L2-RF, critérios de aceitação L1-CA/L2-CA, 30 casos de teste mínimos e gates de aprovação.
+- **Dependências:** D05 e C13 permanecem pendentes para liberação do modelo estatístico; o plano não os substitui.
+- **Estado:** plano proposto, aguardando aprovação. Não foram feitas alterações de produção nem executados os testes propostos.
