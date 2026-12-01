@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { Measurement } from '../../lib/types';
-import type { ParameterDef } from '../../profiles/types';
 import type { AnalysisContext } from '../analysis-types';
 import { diagnoseDesignStructure } from '../designStructure';
 import { dimensionalNestedDayStudy } from '../parameters/dimensional';
@@ -96,18 +95,7 @@ function createContext(measurements: Measurement[]): AnalysisContext {
   };
 }
 
-const repeatabilityParameter: ParameterDef = {
-  key: 'repeatability',
-  label: 'Repetibilidade',
-  shortDescription: 'Repetibilidade dimensional',
-  reference: 'AN-05 — conjunto sintético multi-analista',
-  metrics: [
-    { key: 'sigma_rep', label: 'σ_rep', unit: 'mm' },
-    { key: 'ev_pct', label: '%EV', unit: '%' },
-    { key: 'grr_pct', label: '%GRR', unit: '%' },
-    { key: 'ndc', label: 'ndc', unit: '' },
-  ],
-};
+
 
 describe('AN-05 — validação do modelo Dia > Peça com múltiplos analistas', () => {
   it('AN05-T01: identifica três analistas por peça e não autoriza modelo que absorva analista na repetibilidade', () => {
