@@ -148,5 +148,7 @@
     "One design size and one optimizer; exploratory evidence only.",
     "No confidence interval coverage, hypothesis tests, bootstrap, Satterthwaite/Kenward-Roger, optimizer sensitivity or production TypeScript validation.",
     "C10C cross-block contrasts are unsupported by observed incidence."
-  ]
+  ],
+  "reproducibility_status": "PENDENTE — auditoria detectou erro de sintaxe no script originalmente versionado. A correção foi preparada, mas a execução integral de 100 ajustes não foi concluída no ambiente de verificação; resultados numéricos anteriores permanecem provisórios e não devem ser usados como evidência reproduzida até reteste integral.",
+  "reproducibility_note": "A primeira execução integral após correção foi interrompida pelo limite de tempo do ambiente durante o terceiro padrão; resultados parciais não foram usados para atualizar os números."
 }
