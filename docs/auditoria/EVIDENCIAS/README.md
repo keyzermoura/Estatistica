@@ -87,3 +87,9 @@ python an05_crossed_reference.py --output-dir .
 ```
 
 C08 representa as mesmas peças identificadas em todos os dias, com todos os analistas medindo todas as peças e três repetições por célula. É uma referência de ANOVA balanceada do cenário B; não cobre desenhos incompletos/desbalanceados, IC, testes inferenciais ou o motor de produção. A comparação externa por REML está na seção 8 de [AN05_COMPARACAO_INDEPENDENTE_REML.md](../AN05_COMPARACAO_INDEPENDENTE_REML.md).
+
+A checagem Monte Carlo dos EMS é reproduzida por `an05_crossed_ems_monte_carlo.py` (requer NumPy):
+
+```bash
+python an05_crossed_ems_monte_carlo.py
+```
