@@ -937,8 +937,12 @@ export function replaceMeasurements(
     ...normalizeMeasurement(measurement),
     validationId,
   }));
-  assertMeasurementIdentities(normalized, methodFamilyForValidation(validationId));
-  assertAn05IntegrityForWrite(validationId, normalized, before);
+  const family = methodFamilyForValidation(validationId);
+  if (family === 'dimensional') {
+    assertAn05IntegrityForWrite(validationId, normalized, before);
+  } else {
+    assertMeasurementIdentities(normalized, family);
+  }
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
@@ -993,13 +997,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
-  assertAn05IntegrityForWrite(
-    measurement.validationId,
-    [next],
-    before ? [mapMeasurement(before)] : [],
-  );
-  assertAn05IntegrityForWrite(measurement.validationId, [next], []);
+  const family = methodFamilyForValidation(measurement.validationId);
+  if (family === 'dimensional') {
+    assertAn05IntegrityForWrite(measurement.validationId, [next], []);
+  } else {
+    assertMeasurementIdentities([next], family);
+  }
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
@@ -1043,7 +1046,16 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
   const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  const family = methodFamilyForValidation(measurement.validationId);
+  if (family === 'dimensional') {
+    assertAn05IntegrityForWrite(
+      measurement.validationId,
+      [next],
+      before ? [mapMeasurement(before)] : [],
+    );
+  } else {
+    assertMeasurementIdentities([next], family);
+  }
   transaction(() => {
     run(
       `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?
