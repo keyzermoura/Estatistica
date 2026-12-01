@@ -109,3 +109,18 @@ Foi criado o [protocolo C13 de validação inferencial](./AN05_C13_PROTOCOLO_VAL
 A próxima deliberação de D05 deve manter as duas estruturas físicas (peças distintas por dia e mesmas peças acompanhadas) como ramos diferentes. A matriz Peça×Dia baseada no identificador partId identifica o ramo observacional; não determina, sozinha, se Dia/Analista/Peça são efeitos fixos ou aleatórios, nem define quais componentes integram precisão intermediária. Essas escolhas dependem do objetivo metrológico e do universo de generalização.
 
 **Estado:** D05 permanece parcialmente especificada e pendente de ratificação. O protocolo C13 é documento de planejamento, não autorização de implementação nem aprovação de método.
+
+
+## 9. Matriz D05 — natureza dos fatores e estimandos
+
+Foi criada a [matriz de decisão D05 — fatores, estimandos e generalização](./AN05_MATRIZ_DECISAO_D05_FATORES_E_ESTIMANDOS.md). Ela separa explicitamente:
+- estrutura física das peças (Cenário A, B ou cruzamento parcial);
+- natureza fixa/aleatória dos fatores Dia, Analista, Peça e Equipamento;
+- estimandos de repetibilidade, precisão intermediária, reprodutibilidade, variação entre peças e estabilidade temporal;
+- finalidade restrita aos níveis observados versus generalização para população-alvo.
+
+**Orientação provisória:** não presumir que os analistas participantes sejam amostra representativa. A estratégia mista pode atender à dupla finalidade de comparar participantes e estimar variabilidade populacional, mas exige plano de amostragem defensável e estimandos separados. Equipamento permanece metadado por padrão (D02); repetibilidade permanece dentro da célula peça×analista×dia; variação entre peças e estabilidade temporal são separadas da variação do sistema de medição.
+
+**Pendências para ratificação:** população-alvo de analistas; natureza dos dias; população de peças; finalidade da conclusão (níveis observados, generalização ou ambas); papel de equipamento. A matriz não escolhe essas respostas em nome do usuário.
+
+**Estado:** documento técnico preparado; D05 permanece pendente de ratificação e A-AN05-01 permanece aberto. Nenhuma implementação de produção foi autorizada.
