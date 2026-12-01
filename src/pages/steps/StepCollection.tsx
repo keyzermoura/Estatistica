@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
 import { replaceMeasurements, updateValidation } from '../../lib/repository';
-import { assertMeasurementIdentities } from '../../lib/validation';
+import { assertMeasurementIdentities, validateAn05MeasurementData } from '../../lib/validation';
 import {
   computeBufferSha256,
   downloadDesignTemplate,
@@ -442,18 +442,18 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       const buffer = await file.arrayBuffer();
       const [fileSha256, rows] = await Promise.all([
         computeBufferSha256(buffer),
-        Promise.resolve(parseSpreadsheetBuffer(buffer)),
+        Promise.resolve(parseSpreadsheetBuffer(buffer, { requireExplicitReplicate: dimensional })),
       ]);
       if (!rows.length) {
         toast.push('Nenhuma linha com valor ou texto foi encontrada na planilha.', 'danger');
         return;
       }
       assertMeasurementIdentities(rows, bundle.method.family);
-      const balanceWarnings = validateImportBalance(rows, bundle.method.family);
+      const balanceWarnings = validateImportBalance(rows, bundle.method.family);\n      const an05Warnings = dimensional\n        ? validateAn05MeasurementData(\n            rows.map((row) => ({ ...row, validationId: bundle.validation.id })),\n          )\n        : [];\n      const importWarnings = [...balanceWarnings, ...an05Warnings];
       setImportAudit({
         fileName: file.name,
         sha256: fileSha256,
-        warnings: balanceWarnings,
+        warnings: importWarnings,
       });
       setMeasurements(importedToMeasurements(rows, bundle.validation.id));
       setReferenceDrafts({});
