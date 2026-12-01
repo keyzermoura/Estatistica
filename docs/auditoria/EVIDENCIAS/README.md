@@ -72,3 +72,18 @@ python an05_ems_reference.py AN05_C06_INTERACAO_ZERO.csv
 ```
 
 A comparação REML independente de C05/C06 está documentada em [AN05_COMPARACAO_INDEPENDENTE_REML.md](../AN05_COMPARACAO_INDEPENDENTE_REML.md). C02–C04 e C07 são dados estruturais para testes futuros; não devem ser submetidos às fórmulas balanceadas da referência. Nenhum desses arquivos representa dados laboratoriais reais ou execução automatizada do motor de produção.
+
+
+## Cenário B — referência balanceada Dia × Peça × Analista (C08)
+
+- `an05_crossed_reference.py`: gera C08 e calcula somas de quadrados, graus de liberdade, quadrados médios e componentes brutas por momentos.
+- `AN05_C08_REFERENCE_OUTPUT.json`: saída reproduzível da referência.
+- CSV gerado: `AN05_C08_PECAS_CRUZADAS_DIA.csv`.
+
+Para gerar o CSV e a saída JSON:
+
+```bash
+python an05_crossed_reference.py --output-dir .
+```
+
+C08 representa as mesmas peças identificadas em todos os dias, com todos os analistas medindo todas as peças e três repetições por célula. É uma referência de ANOVA balanceada do cenário B; não cobre desenhos incompletos/desbalanceados, IC, testes inferenciais ou o motor de produção. A comparação externa por REML está na seção 8 de [AN05_COMPARACAO_INDEPENDENTE_REML.md](../AN05_COMPARACAO_INDEPENDENTE_REML.md).
