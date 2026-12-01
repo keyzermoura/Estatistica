@@ -266,7 +266,7 @@ A repetibilidade estrita continua sendo a variação residual dentro da mesma c�
 
 Se as mesmas peças forem medidas em apenas alguns dias, o desenho é cruzado incompleto/longitudinal desbalanceado. A matriz de covariância deve respeitar a dependência das observações da mesma peça e as interações estimáveis. REML pode ser candidato, mas somente após verificar posto, conectividade, convergência, componentes na fronteira e desempenho por simulação e referência independente. Convergência não prova identificabilidade.
 
-Não reutilizar os EMS, graus de liberdade ou estimadores derivados para Peça(Dia) no cenário B. Uma derivação específica de EMS balanceados, inferência e intervalos de confiança para o cenário B é entregável separado; até essa validação, o cenário B deve ser encaminhado a um método misto validado ou permanecer bloqueado no produto.
+Não reutilizar os EMS, graus de liberdade ou estimadores derivados para Peça(Dia) no cenário B. A derivação do caso balanceado completo está registrada no Apêndice 16.13 e foi confrontada com ajuste REML independente no caso sintético C08. Essa evidência cobre somente a decomposição balanceada e uma realização simulada; não valida intervalos de confiança, testes, desempenho amostral, nem desenhos incompletos. Até validação ampliada, o cenário B desbalanceado deve permanecer bloqueado ou ser encaminhado a método misto validado.
 
 ## 6. Estimação das componentes de variância
 
@@ -930,3 +930,84 @@ python an05_ems_reference.py AN05_C01_BALANCED_MULTI_ANALYST.csv
 
 A execução confirmou \(N=48\), \(GL_T=47\), identidade da soma de quadrados com erro numérico absoluto de aproximadamente \(8,52\\times10^{-15}\;mm^2\), \(MS_E=0,0002\;mm^2\) e \(\sigma_{rep}=0,0141421\;mm\). A componente bruta PA(D) foi \(-0,0001\;mm^2\), mantida sem truncamento na saída. A referência é deliberadamente limitada ao desenho balanceado C01; não implementa REML nem inferência por intervalos de confiança.
 
+
+
+### 16.13 Cenário B — ANOVA fatorial balanceada Dia × Peça × Analista
+
+#### 16.13.1 Delineamento e modelo aleatório
+
+Considere:
+- (d) dias;
+- (p) mesmas peças físicas, identificadas de forma persistente e medidas em todos os dias;
+- (a) mesmos analistas, medindo todas as peças em todos os dias;
+- (r) repetições em cada célula Dia × Peça × Analista.
+
+O total é (N=dpar). Para componentes aleatórias independentes, o modelo é:
+
+\[
+y_{ijkr}=\mu+D_i+P_j+A_k+(DP)_{ij}+(DA)_{ik}+(PA)_{jk}+(DPA)_{ijk}+\varepsilon_{ijkr}.
+\]
+
+A formulação pressupõe cruzamento completo, balanceamento, homogeneidade das variâncias e independência entre os efeitos aleatórios. Se Dia, Peça ou Analista forem fatores fixos, os efeitos correspondentes são parâmetros e esta tabela de componentes aleatórias não deve ser aplicada sem nova derivação compatível.
+
+#### 16.13.2 Graus de liberdade
+
+| Fonte | Graus de liberdade |
+|---|---:|
+| Dia (D) | (d-1) |
+| Peça (P) | (p-1) |
+| Analista (A) | (a-1) |
+| D × P | ((d-1)(p-1)) |
+| D × A | ((d-1)(a-1)) |
+| P × A | ((p-1)(a-1)) |
+| D × P × A | ((d-1)(p-1)(a-1)) |
+| Erro | (dpa(r-1)) |
+| Total | (dpar-1) |
+
+#### 16.13.3 Quadrados médios esperados (EMS)
+
+Denotando as componentes por \(\sigma_D^2,\sigma_P^2,\sigma_A^2,\sigma_{DP}^2,\sigma_{DA}^2,\sigma_{PA}^2,\sigma_{DPA}^2,\sigma_e^2\):
+
+| Fonte | Esperança do quadrado médio |
+|---|---|
+| Erro | \(\sigma_e^2\) |
+| D × P × A | \(\sigma_e^2+r\sigma_{DPA}^2\) |
+| D × P | \(\sigma_e^2+r\sigma_{DPA}^2+ar\sigma_{DP}^2\) |
+| D × A | \(\sigma_e^2+r\sigma_{DPA}^2+pr\sigma_{DA}^2\) |
+| P × A | \(\sigma_e^2+r\sigma_{DPA}^2+dr\sigma_{PA}^2\) |
+| D | \(\sigma_e^2+r\sigma_{DPA}^2+ar\sigma_{DP}^2+pr\sigma_{DA}^2+apr\sigma_D^2\) |
+| P | \(\sigma_e^2+r\sigma_{DPA}^2+ar\sigma_{DP}^2+dr\sigma_{PA}^2+adr\sigma_P^2\) |
+| A | \(\sigma_e^2+r\sigma_{DPA}^2+pr\sigma_{DA}^2+dr\sigma_{PA}^2+dpr\sigma_A^2\) |
+
+#### 16.13.4 Estimadores por método dos momentos
+
+Para o modelo inteiramente aleatório e balanceado, os estimadores brutos são:
+
+\[
+\begin{aligned}
+\hat\sigma_e^2 &= MS_E,\\
+\hat\sigma_{DPA}^2 &= (MS_{DPA}-MS_E)/r,\\
+\hat\sigma_{DP}^2 &= (MS_{DP}-MS_{DPA})/(ar),\\
+\hat\sigma_{DA}^2 &= (MS_{DA}-MS_{DPA})/(pr),\\
+\hat\sigma_{PA}^2 &= (MS_{PA}-MS_{DPA})/(dr),\\
+\hat\sigma_D^2 &= (MS_D-MS_{DP}-MS_{DA}+MS_{DPA})/(apr),\\
+\hat\sigma_P^2 &= (MS_P-MS_{DP}-MS_{PA}+MS_{DPA})/(adr),\\
+\hat\sigma_A^2 &= (MS_A-MS_{DA}-MS_{PA}+MS_{DPA})/(dpr).
+\end{aligned}
+\]
+
+Os valores brutos negativos devem ser preservados e sinalizados. Não truncar silenciosamente para zero nem interpretar estimativa negativa como prova de componente populacional nula.
+
+#### 16.13.5 Interpretação metrológica
+
+A repetibilidade estrita é \(\sigma_{rep}^2=\sigma_e^2\), pois o erro residual compara repetições sob a mesma célula Dia × Peça × Analista. A componente Peça é variação entre itens e não deve ser somada ao GRR. A interação Dia × Peça pode representar mudança específica da peça ao longo do tempo (estabilidade/condição do item), não necessariamente variação do sistema de medição. A inclusão de Dia, Analista, D×A, P×A e D×P×A em precisão intermediária depende do objetivo metrológico, do protocolo e da população de condições à qual se deseja generalizar; deve ser declarada, não inferida automaticamente.
+
+#### 16.13.6 Limites
+
+A derivação vale somente para o desenho completamente cruzado e balanceado descrito. Não se aplica a peças observadas em subconjuntos de dias, analistas que não medem todas as peças, células ausentes, repetições desiguais, covariâncias adicionais ou componentes confundidas. Nesses casos, a matriz de incidência e a matriz de desenho devem ser examinadas; REML é candidato, não garantia de identificabilidade. Os intervalos de confiança e testes das componentes ainda exigem método específico e validação independente.
+
+#### 16.13.7 Referência reproduzível C08
+
+O script [an05_crossed_reference.py](./EVIDENCIAS/an05_crossed_reference.py) gera o caso sintético C08 e calcula a ANOVA fatorial por momentos usando somente a biblioteca padrão do Python. O desenho é 5 dias × 8 mesmas peças × 4 analistas × 3 repetições (480 observações), semente 20261208. O resultado está em [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
+
+Na execução registrada, a identidade da soma de quadrados teve erro absoluto de aproximadamente \(2,27\times10^{-13}\). O estimador de repetibilidade foi \(0,0832147343\;mm^2\). A comparação independente com statsmodels MixedLM REML 0.14.6 convergiu por lbfgs, sem avisos; a maior diferença absoluta entre os oito componentes por momentos e REML foi \(0,0003805520\;mm^2\). Isso é uma verificação numérica da parametrização para esta realização, não validação de cobertura inferencial, IC, testes, dados desbalanceados ou motor de produção.
