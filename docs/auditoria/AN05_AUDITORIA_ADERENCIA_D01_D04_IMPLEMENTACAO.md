@@ -189,3 +189,11 @@ Antes de implementar:
 - O fallback estatístico em `designStructure.ts` (Analista → Equipamento/“Operador”) **não foi alterado**. Ele permanece como pendência do Lote 2 e impede considerar o caminho analítico AN-05 multi-analista liberado.
 - O adaptador `dimensionalNestedDayStudy` e o motor estatístico não foram alterados.
 - D05 permanece pendente; C13 não foi executado. Nenhuma autorização para Lote 3 ou liberação metrológica decorre desta entrega.
+
+
+### 7.4 Revalidação final após proteção de linhas vazias
+
+- **Commit de código:** `f23752d2833f99c5db5437f27e04b218be7c65ea`.
+- **CI:** `46774516530`, sucesso — Typecheck, 34 arquivos de teste e build de produção.
+- **Ajuste adicional:** linhas dimensionais totalmente vazias são descartadas na substituição em lote e rejeitadas nas operações unitárias; campos auxiliares preenchidos também fazem a linha ser tratada como ativa para validação.
+- **Estado:** PR #4 permanece aberto em rascunho e não mesclado; T05/T15 continuam pendentes para fechamento formal do Lote 1.
