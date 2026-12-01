@@ -39,6 +39,8 @@ import {
 } from './auditChain';
 import {
   assertMeasurementIdentities,
+  assertAn05MeasurementData,
+  validateAn05MeasurementData,
   assertMethodTolerance,
   normalizeMethodFamily,
 } from './validation';
@@ -585,6 +587,46 @@ function methodFamilyForValidation(validationId: string): MethodFamily {
   return method?.family ?? 'analytical';
 }
 
+/**
+ * AN-05: valida o conjunto no limite da persistência.
+ * Registros históricos incompletos são preservados somente se os campos de
+ * identidade e resultado permanecerem inalterados; novos/alterados precisam
+ * cumprir D01, D03 e D04. Linhas totalmente vazias são placeholders da UI.
+ */
+function assertAn05IntegrityForWrite(
+  validationId: string,
+  nextRows: Measurement[],
+  previousRows: Measurement[],
+): void {
+  if (methodFamilyForValidation(validationId) !== 'dimensional') return;
+  const previousById = new Map(previousRows.map((measurement) => [measurement.id, measurement]));
+  const activeRows = nextRows.filter((measurement) =>
+    measurement.value !== null ||
+    measurement.textValue.trim() !== '' ||
+    measurement.analyst.trim() !== '' ||
+    measurement.day.trim() !== '' ||
+    (measurement.partId ?? '').trim() !== '' ||
+    measurement.equipment.trim() !== '' ||
+    measurement.sample.trim() !== '' ||
+    measurement.lot.trim() !== '',
+  );
+  const candidates = activeRows.filter((measurement) => {
+    const hasRowIssues = validateAn05MeasurementData([measurement]).length > 0;
+    if (!hasRowIssues) return true;
+    const previous = previousById.get(measurement.id);
+    if (!previous) return true;
+    const identityAndResultFields: Array<keyof Measurement> = [
+      'analyst', 'equipment', 'day', 'partId', 'replicate',
+      'runOrder', 'value', 'textValue',
+    ];
+    const unchanged = identityAndResultFields.every(
+      (field) => (measurement[field] ?? null) === (previous[field] ?? null),
+    );
+    return !unchanged;
+  });
+  assertAn05MeasurementData(candidates);
+}
+
 export function createValidation(
   methodId: string,
   title?: string,
@@ -896,6 +938,7 @@ export function replaceMeasurements(
     validationId,
   }));
   assertMeasurementIdentities(normalized, methodFamilyForValidation(validationId));
+  assertAn05IntegrityForWrite(validationId, normalized, before);
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
@@ -951,6 +994,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
   assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  assertAn05IntegrityForWrite(
+    measurement.validationId,
+    [next],
+    before ? [mapMeasurement(before)] : [],
+  );
+  assertAn05IntegrityForWrite(measurement.validationId, [next], []);
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
