@@ -173,15 +173,18 @@ export function validateAn05ReplicateSequence(
     const ordered = [...cell.replicates].sort((a, b) => a - b);
     const missing: number[] = [];
     let expected = 1;
+    let truncated = false;
     for (const replicate of ordered) {
-      while (expected < replicate && missing.length < 20) {
-        missing.push(expected);
-        expected += 1;
+      const gap = Math.max(0, replicate - expected);
+      const slots = 20 - missing.length;
+      for (let index = 0; index < Math.min(gap, slots); index += 1) {
+        missing.push(expected + index);
       }
+      if (gap > slots) truncated = true;
       expected = replicate + 1;
     }
     if (missing.length) {
-      const suffix = expected < ordered[ordered.length - 1] ? ', …' : '';
+      const suffix = truncated ? ', …' : '';
       warnings.push(
         `${cell.label}: sequência de réplicas com lacuna(s) (${missing.join(', ')}${suffix} ausente(s)); confira o desbalanceamento. Nenhuma réplica foi renumerada.`,
       );
