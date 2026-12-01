@@ -69,9 +69,23 @@ O contrato declara `partId?: string`, mas a interface não declara que o identif
 | AN05-D02 | Equipamento é metadado por padrão; só entra como fator mediante objetivo explícito e delineamento estimável | Campo próprio no domínio; decisão aprovada pelo usuário em 2026-12-01 | **Aprovada** |
 | AN05-D03 | Cada peça física terá `partId` único dentro da validação; dia é atributo separado | `partId` é opcional no tipo atual; usuário aprovou o padrão em 2026-12-01 | **Aprovada** |
 | AN05-D04 | Cada medição deve preservar repetição explícita, distinta da ordem de execução | Campos `runOrder` e `replicate`; importador usa default 1 | **Aprovada** |
-| AN05-D05 | Definir estrutura do modelo conforme identidade e alocação real das peças: peças distintas por dia (aninhamento) versus mesmas peças acompanhadas em vários dias (cruzamento/medidas repetidas), incluindo Analista e interações estimáveis | D03 determina identidade persistente da peça; a estrutura Dia > Peça(Dia) não pode ser presumida para todos os desenhos | Pendente de reconciliação teórica e contrato de integração |
+| AN05-D05 | Classificar o desenho como peças distintas por dia (Peça(Dia)) ou mesmas peças acompanhadas em vários dias (Peça×Dia/repetidas), e definir modelo estimável com Analista | D03 exige identidade persistente; aprovação do usuário para especificar os dois cenários em 2026-12-01 | Em especificação; modelo final pendente |
 
-## 5. Ponto crítico para fechar o modelo (AN05-D05)\n\nA regra D03 estabelece que a mesma peça física conserva o mesmo identificador quando medida em dias diferentes. Portanto, a estrutura estatística não pode assumir universalmente Peça aninhada em Dia. Devem ser distinguidos, no mínimo:\n- **Peças diferentes em cada dia:** Peça(Dia), se o protocolo e os dados confirmarem que cada peça pertence a um único dia.\n- **Mesmas peças acompanhadas em vários dias:** Peça cruzada com Dia ou estrutura de medidas repetidas, com covariâncias/interações especificadas e estimabilidade avaliadas.\n\nA escolha depende do protocolo real, não apenas do formato dos identificadores. A especificação teórica anterior para o caso Peça(Dia) permanece aplicável somente ao primeiro cenário; não deve ser reutilizada automaticamente no segundo.\n\n## 6. Gate antes de implementar
+## 5. AN05-D05 — especificação dos dois cenários de peça
+
+O usuário aprovou em 2026-12-01 a elaboração documental dos dois cenários antes de escolher o modelo final. Essa aprovação autoriza a especificação e a análise teórica, não a implementação de produção nem a seleção automática de um dos cenários.
+
+- **Cenário A — peças distintas por dia:** cada peça física aparece em um único dia. A relação é Peça(Dia). Se vários analistas medirem cada peça, o modelo deve ainda representar Analista e as interações estimáveis; o modelo Dia > Peça > Réplica simples não é suficiente.
+- **Cenário B — mesmas peças acompanhadas em vários dias:** o mesmo `partId` aparece em mais de um dia. Peça e Dia são cruzados, ou há estrutura longitudinal/repetida. Se nem todas as peças forem observadas em todos os dias, trata-se de cruzamento incompleto/desbalanceado.
+- **Estrutura indeterminada:** `partId` ausente/ambíguo ou inconsistência de identidade impede selecionar automaticamente A ou B.
+
+**Critério de seleção:** construir a matriz de incidência Peça×Dia com os IDs físicos persistentes definidos em D03. Um `partId` em um único dia indica relação aninhada; o mesmo `partId` em vários dias indica peça acompanhada. A classificação A/B não basta para liberar a análise: também são obrigatórias as verificações de Analista (D01), equipamento (D02), repetição (D04), conectividade e identificabilidade.
+
+A especificação teórica existente de EMS para Peça(Dia) aplica-se somente ao cenário A. O cenário B requer modelo fatorial/repetido próprio (incluindo interações Dia×Peça, Dia×Analista, Peça×Analista e Dia×Peça×Analista quando estimáveis), derivação de inferência e validação independente. Não reutilizar automaticamente EMS, GL ou estimadores do cenário A.
+
+**Estado de D05:** em especificação teórica e reconciliação do contrato; ainda não ratificada como modelo estatístico final. Permanecem pendentes a escolha fixa/aleatória dos fatores conforme objetivo, os estimadores e intervalos de confiança validados para cada cenário, os limites de elegibilidade e a validação por referências independentes.
+
+## 6. Gate antes de implementar
 
 Não iniciar a implementação estatística AN-05 até:
 1. confirmar a regra operacional de identificação de peça;
@@ -80,7 +94,7 @@ Não iniciar a implementação estatística AN-05 até:
 4. fechar a estrutura de observação e os identificadores de réplica;
 5. definir o estimador para o caso balanceado e o método para desenhos desbalanceados.
 
-Estas decisões não alteram o código, os dados ou o resultado da CI. Devem ser ratificadas antes da implementação.
+Estas decisões não alteram o código nem os dados. D05 está em especificação: a seleção do modelo final e a autorização de implementação dependem da conclusão da derivação e validação para os dois cenários.
 ## 7. Auditoria do contrato de coleta e importação
 
 A análise da interface, planilha, validação e persistência foi registrada em [AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md](./AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md). O documento confirma que D03 está aprovada no domínio, mas ainda não está integralmente aplicada no produto. Nenhuma alteração de produção foi realizada.
