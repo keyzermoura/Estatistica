@@ -231,3 +231,23 @@ C11 estendeu os três padrões C10 para 50 realizações cada, totalizando 150 a
 O componente Analista apresentou viés relativo médio de −12,5% em C10A, +18,5% em C10B e +45,9% em C10C. A dispersão também foi elevada em diversos componentes. O C10C apresentou três falhas de convergência, avisos de fronteira e Hessiana em várias realizações.
 
 **Conclusão:** esta configuração não permite adotar convergência como critério único de aceitação. As estimativas em C10C são exploratórias, e contrastes entre os blocos desconectados não são suportados. O número de realizações e a única configuração geradora são insuficientes para critérios universais; não foram avaliados IC, testes, cobertura ou produção.
+
+
+## 13. C12 — sensibilidade a componentes nulas e magnitudes desiguais
+
+O estudo C12 executou 100 tentativas REML em padrões C10B/C10C, com quatro configurações de variâncias geradoras. Resultados completos: [relatório C12](./AN05_C12_SENSIBILIDADE_VARIANCIAS.md), [script](./EVIDENCIAS/an05_c12_sensitivity.py), [resumo](./EVIDENCIAS/AN05_C12_SENSITIVITY_SUMMARY.json).
+
+| Configuração | Padrão | Convergência | Fronteira/singularidade | Hessiana não definida positiva |
+|---|---|---:|---:|---:|
+| C12A — Analista zero | C10B | 20/20 | 13/20 | 4/20 |
+| C12A — Analista zero | C10C | 19/20 | 17/20 | 10/20 |
+| C12B — interações zero | C10B | 8/20 | 20/20 | 20/20 |
+| C12B — interações zero | C10C | 12/20 | 19/20 | 18/20 |
+| C12C — componentes pequenas | C10B | 5/5 | 5/5 | 2/5 |
+| C12C — componentes pequenas | C10C | 3/5 | 5/5 | 3/5 |
+| C12D — magnitudes desiguais | C10B | 3/5 | 5/5 | 5/5 |
+| C12D — magnitudes desiguais | C10C | 3/5 | 5/5 | 4/5 |
+
+Em C12A, a componente Analista foi gerada em zero, mas as médias REML convergentes foram 0,0422 mm² (C10B) e 0,0556 mm² (C10C). Isso demonstra que uma estimativa positiva isolada não prova componente verdadeira positiva. Em C12B, a anulação simultânea das quatro interações resultou em alta frequência de falhas e avisos. C12C/D têm somente cinco realizações por padrão e são pilotos, sem precisão para caracterizar viés ou taxas populacionais.
+
+**Conclusão:** a avaliação futura deve separar estimabilidade estrutural, convergência, alertas de fronteira/Hessiana e validade inferencial. O indicador converged isolado não é suficiente. Não foram definidos limites universais. Sem IC, cobertura, testes, bootstrap, Satterthwaite/Kenward–Roger, sensibilidade a otimizadores ou validação TypeScript. C10C não sustenta contrastes entre seus blocos desconectados.
