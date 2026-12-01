@@ -2,7 +2,7 @@
 
 - **Data:** 2026-12-01
 - **Base de inspeção:** `src/lib/types.ts`, `src/stats/designStructure.ts`, `src/stats/parameters/dimensional.ts`
-- **Estado:** decisões AN05-D01, D03 e D04 ratificadas pelo usuário em 2026-12-01; demais decisões permanecem pendentes
+- **Estado:** decisões AN05-D01, D02, D03 e D04 ratificadas pelo usuário em 2026-12-01; demais decisões permanecem pendentes
 
 ## 1. Fator Analista e Equipamento
 
@@ -21,7 +21,14 @@ Entretanto, `designStructure.ts` usa a expressão `m.analyst || m.equipment || '
 - É proibido preencher ou inferir Analista a partir de `equipment` ou de um valor genérico como “Operador”.
 - Registros históricos sem identificação de Analista devem ser preservados, mas classificados como incompletos e não utilizados na análise multi-analista até que sua identificação seja resolvida por fonte confiável. Não fazer imputação automática.
 
-**Fundamento:** regra aprovada pelo usuário em 2026-12-01. A implementação deverá aplicar a validação no fluxo de coleta/importação e no motor estatístico, sem alterar silenciosamente registros históricos.
+**Decisão ratificada (AN05-D02):**
+- `equipment` permanece como variável distinta de `analyst`.
+- Por padrão, equipamento será metadado/condição do estudo, não fator estatístico automático no modelo AN-05.
+- Equipamento só poderá ser incluído como fator quando o protocolo tiver objetivo explícito de avaliar seu efeito e o delineamento oferecer cruzamento, replicação e identificabilidade suficientes para estimá-lo.
+- Quando não for objeto de estudo, a condição de equipamento deverá ser mantida constante ou documentada; eventual variação não será interpretada automaticamente como efeito estimado.
+- Equipamento nunca poderá substituir Analista.
+
+**Fundamento:** regra aprovada pelo usuário em 2026-12-01. A implementação deverá manter os campos separados e exigir justificativa de desenho para inclusão de equipamento como fator.
 
 ## 2. Identidade da peça
 
@@ -59,21 +66,21 @@ O contrato declara `partId?: string`, mas a interface não declara que o identif
 | ID | Decisão proposta | Evidência / justificativa | Estado |
 |---|---|---|---|
 | AN05-D01 | Analista é fator próprio, obrigatório na análise multi-analista, e nunca pode ser inferido do equipamento ou de valor genérico | Campos distintos no domínio; risco de fallback silencioso em `designStructure.ts`; regra aprovada pelo usuário em 2026-12-01 | **Aprovada** |
-| AN05-D02 | Equipamento deve permanecer como fator distinto, quando aplicável | Contrato de domínio possui campo próprio | Pendente |
+| AN05-D02 | Equipamento é metadado por padrão; só entra como fator mediante objetivo explícito e delineamento estimável | Campo próprio no domínio; decisão aprovada pelo usuário em 2026-12-01 | **Aprovada** |
 | AN05-D03 | Cada peça física terá `partId` único dentro da validação; dia é atributo separado | `partId` é opcional no tipo atual; usuário aprovou o padrão em 2026-12-01 | **Aprovada** |
 | AN05-D04 | Cada medição deve preservar repetição explícita, distinta da ordem de execução | Campos `runOrder` e `replicate`; importador usa default 1 | **Aprovada** |
-| AN05-D05 | Modelo AN-05 deve representar Analista e suas interações com Dia e Peça(Dia) | Modelo teórico aprovado para o achado | Pendente de contrato de integração |
+| AN05-D05 | Definir estrutura do modelo conforme identidade e alocação real das peças: peças distintas por dia (aninhamento) versus mesmas peças acompanhadas em vários dias (cruzamento/medidas repetidas), incluindo Analista e interações estimáveis | D03 determina identidade persistente da peça; a estrutura Dia > Peça(Dia) não pode ser presumida para todos os desenhos | Pendente de reconciliação teórica e contrato de integração |
 
-## 5. Gate antes de implementar
+## 5. Ponto crítico para fechar o modelo (AN05-D05)\n\nA regra D03 estabelece que a mesma peça física conserva o mesmo identificador quando medida em dias diferentes. Portanto, a estrutura estatística não pode assumir universalmente Peça aninhada em Dia. Devem ser distinguidos, no mínimo:\n- **Peças diferentes em cada dia:** Peça(Dia), se o protocolo e os dados confirmarem que cada peça pertence a um único dia.\n- **Mesmas peças acompanhadas em vários dias:** Peça cruzada com Dia ou estrutura de medidas repetidas, com covariâncias/interações especificadas e estimabilidade avaliadas.\n\nA escolha depende do protocolo real, não apenas do formato dos identificadores. A especificação teórica anterior para o caso Peça(Dia) permanece aplicável somente ao primeiro cenário; não deve ser reutilizada automaticamente no segundo.\n\n## 6. Gate antes de implementar
 
 Não iniciar a implementação estatística AN-05 até:
 1. confirmar a regra operacional de identificação de peça;
 2. implementar e testar a política aprovada para `analyst` ausente, preservando os registros históricos;
-3. definir se equipamento entra no modelo ou apenas como metadado;
+3. implementar e testar a regra aprovada para equipamento como metadado por padrão e fator apenas quando justificado pelo protocolo e pelo delineamento;
 4. fechar a estrutura de observação e os identificadores de réplica;
 5. definir o estimador para o caso balanceado e o método para desenhos desbalanceados.
 
 Estas decisões não alteram o código, os dados ou o resultado da CI. Devem ser ratificadas antes da implementação.
-## 6. Auditoria do contrato de coleta e importação
+## 7. Auditoria do contrato de coleta e importação
 
 A análise da interface, planilha, validação e persistência foi registrada em [AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md](./AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md). O documento confirma que D03 está aprovada no domínio, mas ainda não está integralmente aplicada no produto. Nenhuma alteração de produção foi realizada.
