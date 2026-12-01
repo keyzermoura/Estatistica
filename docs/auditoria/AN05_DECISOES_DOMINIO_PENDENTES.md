@@ -83,7 +83,9 @@ O usuário aprovou em 2026-12-01 a elaboração documental dos dois cenários an
 
 A especificação teórica existente de EMS para Peça(Dia) aplica-se somente ao cenário A. O cenário B requer modelo fatorial/repetido próprio (incluindo interações Dia×Peça, Dia×Analista, Peça×Analista e Dia×Peça×Analista quando estimáveis), derivação de inferência e validação independente. Não reutilizar automaticamente EMS, GL ou estimadores do cenário A.
 
-**Estado de D05:** em especificação teórica e reconciliação do contrato; ainda não ratificada como modelo estatístico final. Permanecem pendentes a escolha fixa/aleatória dos fatores conforme objetivo, os estimadores e intervalos de confiança validados para cada cenário, os limites de elegibilidade e a validação por referências independentes.
+**Progresso de D05:** a derivação dos EMS e estimadores por momentos para o cenário A está documentada; para o cenário B, a derivação balanceada Dia×Peça×Analista foi acrescentada ao Apêndice 16.13 da especificação teórica e confrontada com REML independente no fixture sintético C08. A comparação inicial convergiu sem avisos e apresentou diferença absoluta máxima de 0,0003805520 mm².
+
+**Estado de D05:** parcialmente especificada; ainda não ratificada como modelo estatístico final. Permanecem pendentes: escolha fixa/aleatória conforme objetivo; validação por simulação repetida e referências independentes; IC/testes e comportamento de fronteira; desenhos desbalanceados/incompletos; covariâncias adicionais; critérios de elegibilidade e integração. A evidência C08 não autoriza implementação.
 
 ## 6. Gate antes de implementar
 
