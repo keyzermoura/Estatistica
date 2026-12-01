@@ -59,3 +59,6 @@ Não iniciar a implementação estatística AN-05 até:
 5. definir o estimador para o caso balanceado e o método para desenhos desbalanceados.
 
 Estas decisões não alteram o código, os dados ou o resultado da CI. Devem ser ratificadas antes da implementação.
+## 6. Auditoria do contrato de coleta e importação
+
+A análise da interface, planilha, validação e persistência foi registrada em [AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md](./AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md). O documento confirma que D03 está aprovada no domínio, mas ainda não está integralmente aplicada no produto. Nenhuma alteração de produção foi realizada.
