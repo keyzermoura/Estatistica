@@ -999,7 +999,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   const next = normalizeMeasurement(measurement);
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
-    assertAn05IntegrityForWrite(measurement.validationId, [next], []);
+    const existing = listMeasurements(measurement.validationId);
+    assertAn05IntegrityForWrite(
+      measurement.validationId,
+      [...existing, next],
+      existing,
+    );
   } else {
     assertMeasurementIdentities([next], family);
   }
@@ -1048,10 +1053,12 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
   const next = normalizeMeasurement(measurement);
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
+    const existing = listMeasurements(measurement.validationId);
+    const proposed = existing.map((current) => current.id === next.id ? next : current);
     assertAn05IntegrityForWrite(
       measurement.validationId,
-      [next],
-      before ? [mapMeasurement(before)] : [],
+      proposed,
+      existing,
     );
   } else {
     assertMeasurementIdentities([next], family);
