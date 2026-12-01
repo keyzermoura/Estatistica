@@ -93,3 +93,16 @@ A checagem Monte Carlo dos EMS é reproduzida por `an05_crossed_ems_monte_carlo.
 ```bash
 python an05_crossed_ems_monte_carlo.py
 ```
+
+
+## Cenário B — interação tripla na fronteira (C09)
+
+- `an05_crossed_boundary_reference.py`: gera C09 com variância geradora D×P×A igual a zero e calcula os estimadores balanceados por momentos.
+- `AN05_C09_REFERENCE_OUTPUT.json`: saída dos momentos e comparação REML independente.
+- CSV gerado: `AN05_C09_INTERACAO_TRIPLA_ZERO.csv`.
+
+Execução:
+
+```bash
+python an05_crossed_boundary_reference.py --output-dir .
+```
