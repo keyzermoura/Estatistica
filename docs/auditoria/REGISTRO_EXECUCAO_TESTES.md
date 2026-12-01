@@ -202,3 +202,17 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 
 **Limites:** esta referência valida a decomposição balanceada e o cálculo de repetibilidade no caso C01. Não é software estatístico independente comercial, não valida REML, não calcula IC e não cobre desenhos desbalanceados. A comparação com pacote estatístico independente permanece pendente.
 
+
+
+### Execução E-006 — comparação independente dos estimadores AN-05 por REML
+
+- **Data:** 2026-12-01
+- **Tipo:** comparação numérica externa, fora da CI do repositório
+- **Ambiente:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6
+- **Métodos confrontados:** estimadores ANOVA por momentos da referência `an05_ems_reference.py` (mesma decomposição algébrica documentada) versus ajuste REML por `statsmodels.MixedLM`, com interceptos aleatórios para Dia, Peça(Dia), Analista, Dia×Analista e Peça(Dia)×Analista.
+- **Desenho CROSS-01:** semente 20261201; 12 dias × 8 peças/dia × 5 analistas × 4 repetições = 1.920 observações. Ajuste REML convergiu. Houve aviso de estimativa na fronteira; componente de Analista próximo de zero. Diferença absoluta máxima entre REML e momentos: 0,00048183 mm².
+- **Desenho CROSS-02:** semente 20261202; 10 dias × 6 peças/dia × 8 analistas × 3 repetições = 1.440 observações. Ajuste REML convergiu sem avisos. Diferença absoluta máxima entre REML e momentos: 0,00007313 mm².
+- **Resultados detalhados:** [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md).
+- **Conclusão limitada:** nos dois desenhos completos e balanceados, os seis estimadores por momentos concordaram numericamente com as estimativas REML independentes dentro das diferenças acima. Isso fornece uma verificação independente da decomposição/parametrização balanceada e da correspondência dos componentes; não demonstra que as estimativas de uma realização recuperem exatamente as variâncias geradoras, nem valida IC, testes de hipótese, desenhos desbalanceados, o código de produção ou o comportamento do adaptador dimensional.
+- **Observação de fronteira:** CROSS-01 apresentou componente de Analista estimado em aproximadamente 0,0082 mm², apesar do valor gerador 0,40 mm², com aviso do otimizador. O resultado é mantido como evidência de instabilidade amostral/fronteira, não ocultado nem tratado como falha de convergência.
+- **Estado AN-05:** comparação independente balanceada concluída; validação ampliada ainda pendente. A-AN05-01 permanece aberto. Nenhum código de produção foi alterado.
