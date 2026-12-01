@@ -364,3 +364,14 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Avaliação:** lacunas críticas para análise AN-05 multi-analista; o caminho estatístico atual pode confundir diferenças de analistas com repetições intra-célula.
 - **Limites:** inspeção estática, sem testes locais ou execução estatística. Não é validação de software. Nenhum código de produção foi modificado.
 - **Estado:** correções propostas em quatro lotes, ainda não autorizadas/executadas. D05 e A-AN05-01 permanecem abertos.
+
+
+### Registro E-017 — plano de correção dos Lotes 1 e 2
+
+- **Data:** 2026-12-01.
+- **Tipo:** planejamento técnico e especificação de requisitos/testes; sem execução.
+- **Documento:** [AN05_PLANO_CORRECAO_LOTES_01_02.md](./AN05_PLANO_CORRECAO_LOTES_01_02.md).
+- **Escopo:** Lote 1 (integridade de coleta/importação) e Lote 2 (diagnóstico estrutural).
+- **Conteúdo:** 12 requisitos L1, 12 requisitos L2, 11 critérios L1, 11 critérios L2, 15 testes L1 e 15 testes L2, estratégia de implementação e gates.
+- **Resultado:** plano documental criado. Os requisitos e critérios ainda aguardam aprovação; nenhum teste foi executado.
+- **Limites:** sem alteração de código de produção, migração, reclassificação de dados históricos ou autorização para implementar o motor multi-analista. D05 permanece pendente e C13 não executado.
