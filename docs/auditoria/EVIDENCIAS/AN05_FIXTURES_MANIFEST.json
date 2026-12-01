@@ -126,5 +126,46 @@
     "C05/C06 REML comparisons are external exploratory reference calculations, not CI tests.",
     "No confidence intervals, hypothesis tests, or production TypeScript implementation are validated by this manifest.",
     "C08 validates only the balanced crossed scenario B decomposition for one synthetic realization; no confidence intervals, hypothesis tests, unbalanced designs, or production TypeScript implementation are validated."
-  ]
+  ],
+  "monte_carlo_ems_C08": {
+    "simulations": 20000,
+    "seed": 20261201,
+    "design": {
+      "days": 3,
+      "parts": 4,
+      "analysts": 3,
+      "replicates": 2
+    },
+    "generating_variances_mm2": {
+      "day": 0.3,
+      "part": 0.4,
+      "analyst": 0.2,
+      "day_part": 0.15,
+      "day_analyst": 0.1,
+      "part_analyst": 0.25,
+      "day_part_analyst": 0.3,
+      "repeatability": 0.08
+    },
+    "observed_mean_ms_mm2": {
+      "day": 9.55685,
+      "part": 10.281782,
+      "analyst": 7.766744,
+      "day_part": 1.585468,
+      "day_analyst": 1.47666,
+      "part_analyst": 2.171881,
+      "day_part_analyst": 0.675407,
+      "error": 0.079913
+    },
+    "theoretical_ems_mm2": {
+      "day": 9.58,
+      "part": 10.28,
+      "analyst": 7.78,
+      "day_part": 1.58,
+      "day_analyst": 1.48,
+      "part_analyst": 2.18,
+      "day_part_analyst": 0.68,
+      "error": 0.08
+    },
+    "note": "Preliminary numerical check of the balanced scenario B EMS; not inferential or production validation."
+  }
 }
