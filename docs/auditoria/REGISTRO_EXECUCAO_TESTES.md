@@ -198,7 +198,7 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - \`an05_ems_reference.py\` — calculadora de referência em Python, biblioteca padrão, fora do motor de produção;
 - \`AN05_C01_REFERENCE_OUTPUT.json\` — saída preservada da execução.
 
-**Execução local realizada:** o script foi executado contra o CSV. Resultado: 48 observações; GL total 47; identidade de soma de quadrados aprovada (erro absoluto aproximado \(8,52\\times10^{-15}\)); \(MS_E=0,0002\\;mm^2\); \(\sigma_{rep}=0,0141421\\;mm\). A componente bruta PA(D) foi negativa (\(-0,0001\\;mm^2\)) e permaneceu explícita no JSON, sem truncamento.
+**Execução local realizada:** script executado contra o CSV em Python 3.13.5, usando apenas a biblioteca padrão. Comando: `python an05_ems_reference.py AN05_C01_BALANCED_MULTI_ANALYST.csv`. Resultado: 48 observações; GL total 47; identidade de soma de quadrados aprovada (erro absoluto aproximado \(8,52\\times10^{-15}\)); \(MS_E=0,0002\\;mm^2\); \(\sigma_{rep}=0,0141421\\;mm\). A componente bruta PA(D) foi negativa (\(-0,0001\\;mm^2\)) e permaneceu explícita no JSON, sem truncamento.
 
 **Limites:** esta referência valida a decomposição balanceada e o cálculo de repetibilidade no caso C01. Não é software estatístico independente comercial, não valida REML, não calcula IC e não cobre desenhos desbalanceados. A comparação com pacote estatístico independente permanece pendente.
 
