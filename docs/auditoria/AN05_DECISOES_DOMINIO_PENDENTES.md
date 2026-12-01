@@ -161,3 +161,12 @@ Foi criado o [inventário de cobertura de testes dos Lotes 1 e 2](./AN05_INVENTA
 **Prioridade:** criar testes P0 para Analista ausente com Equipamento preenchido, Réplica ausente/duplicada e bloqueio do caminho nested multi-analista; em seguida P1 para identidade persistente da peça e estruturas A/B/parciais.
 
 **Estado:** inventário documental; nenhuma suíte executada nesta atividade. E-017 segue como plano proposto e não aprovado. Nenhum código de produção foi alterado.
+
+
+## 13. Especificação dos testes prioritários P0
+
+Foi criada a [especificação dos testes P0 dos Lotes 1 e 2](./AN05_ESPECIFICACAO_TESTES_P0_LOTES_01_02.md).
+
+A especificação detalha fixtures determinísticas, asserções, testes negativos/positivos e rastreabilidade para seis grupos críticos: (P0-01) Analista não inferido de Equipamento; (P0-02) Réplica ausente não convertida em 1; (P0-03) domínio e unicidade contextual da Réplica; (P0-04) bloqueio do adaptador nested inadequado a múltiplos analistas; (P0-05) identidade persistente de Peça; (P0-06) distinção entre classificação física e elegibilidade estatística.
+
+**Estado:** proposta não executada. Depende de aprovação do plano E-017 e da própria especificação. Não altera o status pendente de D05/C13 nem autoriza código de produção.
