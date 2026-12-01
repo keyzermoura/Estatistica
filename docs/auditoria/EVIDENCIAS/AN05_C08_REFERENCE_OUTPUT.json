@@ -61,5 +61,70 @@
     "max_absolute_difference_moments_vs_reml_mm2": 0.0003805519804973567
   },
   "ss_identity_absolute_error": 2.2737367544323206e-13,
-  "scope": "Synthetic balanced scenario B control. Confirms the balanced ANOVA decomposition and numerical agreement with an independent REML fit for this generated realization only. Does not validate production TypeScript, confidence intervals, tests, or unbalanced designs."
+  "scope": "Synthetic balanced scenario B control. Confirms the balanced ANOVA decomposition and numerical agreement with an independent REML fit for this generated realization only. Does not validate production TypeScript, confidence intervals, tests, or unbalanced designs.",
+  "sum_of_squares_mm2": {
+    "day": 165.36933714271777,
+    "part": 192.27395365677796,
+    "analyst": 24.083742850320967,
+    "day_part": 47.48863295346116,
+    "day_analyst": 35.20167967134669,
+    "part_analyst": 62.88252806359915,
+    "day_part_analyst": 82.5216805830875,
+    "error": 26.628714973392125
+  },
+  "mean_squares_mm2": {
+    "day": 41.34233428567944,
+    "part": 27.467707665253993,
+    "analyst": 8.027914283440323,
+    "day_part": 1.696022605480756,
+    "day_analyst": 2.9334733059455576,
+    "part_analyst": 2.9944060982666265,
+    "day_part_analyst": 0.9824009593224703,
+    "error": 0.08321473429185039
+  },
+  "monte_carlo_ems_check": {
+    "simulations": 20000,
+    "seed": 20261201,
+    "design": {
+      "days": 3,
+      "parts": 4,
+      "analysts": 3,
+      "replicates": 2
+    },
+    "mean_observed_vs_theoretical_ms_mm2": {
+      "day": {
+        "observed": 9.55685,
+        "theoretical": 9.58
+      },
+      "part": {
+        "observed": 10.281782,
+        "theoretical": 10.28
+      },
+      "analyst": {
+        "observed": 7.766744,
+        "theoretical": 7.78
+      },
+      "day_part": {
+        "observed": 1.585468,
+        "theoretical": 1.58
+      },
+      "day_analyst": {
+        "observed": 1.47666,
+        "theoretical": 1.48
+      },
+      "part_analyst": {
+        "observed": 2.171881,
+        "theoretical": 2.18
+      },
+      "day_part_analyst": {
+        "observed": 0.675407,
+        "theoretical": 0.68
+      },
+      "error": {
+        "observed": 0.079913,
+        "theoretical": 0.08
+      }
+    },
+    "note": "Monte Carlo check of the derived EMS; displayed means rounded to 6 decimals. Preliminary algebraic/numerical check, not CI or production validation."
+  }
 }
