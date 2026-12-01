@@ -1,0 +1,48 @@
+{
+  "design": {
+    "days": 2,
+    "parts_per_day": 4,
+    "analysts": 3,
+    "replicates_per_cell": 2,
+    "n": 48
+  },
+  "degrees_of_freedom": {
+    "day": 1,
+    "part_within_day": 6,
+    "analyst": 2,
+    "day_by_analyst": 2,
+    "part_within_day_by_analyst": 12,
+    "error": 24
+  },
+  "sum_of_squares": {
+    "day": 0.11999999999999489,
+    "part_within_day": 0.023999999999998974,
+    "analyst": 0.05119999999999782,
+    "day_by_analyst": 1.0097419586828951e-28,
+    "part_within_day_by_analyst": 2.145701662201152e-28,
+    "error": 0.004800000000000008,
+    "total": 0.2000000000000002
+  },
+  "mean_squares": {
+    "day": 0.11999999999999489,
+    "part_within_day": 0.003999999999999829,
+    "analyst": 0.02559999999999891,
+    "day_by_analyst": 5.048709793414476e-29,
+    "part_within_day_by_analyst": 1.7880847185009602e-29,
+    "error": 0.00020000000000000033
+  },
+  "raw_variance_components": {
+    "day": 0.004833333333333128,
+    "part_within_day": 0.0006666666666666382,
+    "analyst": 0.0015999999999999318,
+    "day_by_analyst": 4.075781343641894e-30,
+    "part_within_day_by_analyst": -0.00010000000000000017,
+    "repeatability": 0.00020000000000000033
+  },
+  "checks": {
+    "df_total": 47,
+    "expected_df_total": 47,
+    "ss_identity_error": 8.520961713998076e-15,
+    "ss_identity_pass": true
+  }
+}
