@@ -275,3 +275,17 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Estado:** evidência preliminar complementar; A-AN05-01 permanece aberto e nenhuma alteração de produção foi realizada.
 
 **Reprodução da E-009:** [an05_crossed_ems_monte_carlo.py](./EVIDENCIAS/an05_crossed_ems_monte_carlo.py), dependência NumPy, semente fixa 20261201. A saída agregada está preservada em [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
+
+
+### Execução E-010 — cenário B com componente tripla na fronteira (C09)
+
+- **Data:** 2026-12-01.
+- **Tipo:** fixture sintética balanceada e comparação REML independente.
+- **Desenho:** 5 dias × 8 mesmas peças × 4 analistas × 3 repetições = 480 observações; semente 20261209.
+- **Variância geradora D×P×A:** zero; demais componentes conforme manifesto C09.
+- **Método dos momentos:** estimativa bruta D×P×A = −0,004503372619 mm²; repetibilidade = 0,087237699636 mm².
+- **REML:** statsmodels 0.14.6 MixedLM, Powell, convergiu com aviso de fronteira; D×P×A ≈ 6,57×10⁻¹¹ mm²; repetibilidade = 0,084428581382 mm².
+- **Diferença absoluta máxima:** 0,004503372685 mm², correspondente à componente negativa por momentos versus fronteira REML. Sem essa componente, máximo = 0,000893035550 mm².
+- **Saída:** [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json); gerador [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
+- **Limite:** uma realização sintética; não valida inferência, cobertura de IC, testes ou implementação TypeScript.
+- **Estado:** evidência complementar de fronteira; A-AN05-01 permanece aberto.
