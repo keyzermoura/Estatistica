@@ -340,3 +340,15 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Pré-condições:** fechar D05, fatores fixos/aleatórios, estimandos, população-alvo, método candidato e elegibilidade.
 - **Critério:** nenhum limite universal foi estabelecido; os critérios deverão ser justificados por objetivo metrológico e precisão Monte Carlo.
 - **Estado:** protocolo documental para orientar trabalho futuro. Não constitui evidência de desempenho nem validação do motor TypeScript. Nenhum código de produção foi alterado.
+
+
+### Registro E-015 — matriz de decisão D05 sobre fatores e estimandos
+
+- **Data:** 2026-12-01.
+- **Tipo:** análise documental e especificação para deliberação; sem execução estatística.
+- **Documento:** [AN05_MATRIZ_DECISAO_D05_FATORES_E_ESTIMANDOS.md](./AN05_MATRIZ_DECISAO_D05_FATORES_E_ESTIMANDOS.md).
+- **Escopo:** distinção entre estrutura física das peças (A/B/parcial), natureza fixa/aleatória dos fatores Dia, Analista, Peça e Equipamento, estimandos metrológicos e população-alvo.
+- **Resultado:** matriz preparada; não foi escolhida natureza fixa/aleatória para o estudo real porque a população-alvo e o plano de amostragem ainda não foram informados/ratificados.
+- **Orientação:** estratégia mista pode ser avaliada para dupla finalidade, mas somente com estimandos separados e plano de amostragem defensável. Equipamento segue metadado por padrão (D02); repetibilidade é definida dentro de peça×analista×dia; variação entre peças e estabilidade temporal são reportadas separadamente.
+- **Próximas decisões:** população-alvo de analistas; natureza dos dias; população de peças; finalidade de generalização; papel do equipamento.
+- **Limites:** E-015 não é simulação, validação inferencial, aprovação metrológica ou implementação. C13 continua não executado; D05 e A-AN05-01 permanecem abertos. Nenhum código de produção foi alterado.
