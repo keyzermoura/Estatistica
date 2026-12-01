@@ -79,3 +79,10 @@ A execução inclui os testes adicionais de espaços no Analista, separação An
 - Esta auditoria não autoriza o Lote 3, não valida inferências e não libera AN-05 multi-analista para uso metrológico.
 
 **Conclusão:** Lote 1 parcialmente implementado, com CI aprovada no commit avaliado, mas sem fechamento formal do Gate L1 devido aos itens T05 e T15.
+
+
+## 7. Proposta para as pendências
+
+Foi criada a [proposta de fechamento T05/T15](./AN05_PROPOSTA_FECHAMENTO_T05_T15.md), recomendando cadastro controlado de peças por validação e importação histórica explícita com proveniência/estado persistente de incompletude e Réplica anulável apenas para legado.
+
+**Estado:** proposta documental aguardando aprovação. Nenhuma migração ou alteração de esquema foi executada. O Gate L1 permanece parcialmente atendido.
