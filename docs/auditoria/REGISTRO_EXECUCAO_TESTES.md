@@ -314,3 +314,18 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Artefatos:** [relatório](./AN05_C11_SIMULACAO_REPETIDA.md), [script](./EVIDENCIAS/an05_c11_monte_carlo.py), [resumo](./EVIDENCIAS/AN05_C11_MONTE_CARLO_SUMMARY.json). O script também gera CSV com as 150 realizações.
 - **Limitações:** sem IC, testes, cobertura, bootstrap, Satterthwaite/Kenward–Roger, grade de variâncias ou validação TypeScript.
 - **Estado:** Executado como estudo externo; não é aprovação de software. Nenhum código de produção foi alterado.
+
+
+### Execução E-013 — estudo C12 de sensibilidade das componentes de variância
+
+- **Data:** 2026-12-01.
+- **Tipo:** simulação REML externa exploratória; sem execução do motor TypeScript de produção.
+- **Script:** [an05_c12_sensitivity.py](./EVIDENCIAS/an05_c12_sensitivity.py); [resumo](./EVIDENCIAS/AN05_C12_SENSITIVITY_SUMMARY.json); [relatório](./AN05_C12_SENSIBILIDADE_VARIANCIAS.md).
+- **Ambiente:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6; MixedLM REML; lbfgs; máximo 1.500 iterações.
+- **Desenhos:** C10B (células presentes com 1/2/3 repetições) e C10C (dois blocos Peça–Analista desconectados).
+- **Configurações:** C12A Analista=0; C12B quatro interações=0; C12C componentes Analista, Dia×Analista e Dia×Peça×Analista=0,005 mm²; C12D componentes com magnitudes muito desiguais.
+- **Repetições:** 20 por padrão em C12A/B; cinco por padrão em C12C/D; total 100 tentativas.
+- **Convergência/alertas:** C12A C10B 20/20 convergentes, 13 avisos de fronteira/singularidade e 4 de Hessiana; C10C 19/20, 17 e 10. C12B C10B 8/20, 20 e 20; C10C 12/20, 19 e 18. C12C C10B 5/5, 5 e 2; C10C 3/5, 5 e 3. C12D C10B 3/5, 5 e 5; C10C 3/5, 5 e 4.
+- **Achado:** em C12A a variância Analista geradora foi zero, mas a média REML foi 0,0422 mm² (C10B) e 0,0556 mm² (C10C). Em C12B, anular simultaneamente as quatro interações levou a falhas e avisos frequentes.
+- **Conclusão limitada:** convergência isolada não basta; estimativas positivas não provam componentes geradoras positivas. C12C/D são pilotos de cinco réplicas e não suportam estimativas estáveis de viés/taxas. C10C não suporta contrastes entre blocos desconectados.
+- **Limitações:** um tamanho amostral e um otimizador; sem IC, cobertura, testes, bootstrap, Satterthwaite/Kenward–Roger, sensibilidade a otimizadores ou validação TypeScript. Nenhum código de produção foi alterado; D05 e A-AN05-01 permanecem abertos.
