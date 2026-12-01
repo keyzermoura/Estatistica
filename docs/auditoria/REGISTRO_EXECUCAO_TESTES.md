@@ -423,3 +423,11 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Resultado:** T01–T04, T06–T14 atendidos por validação/teste ou comportamento documentado; T05 permanece pendente porque o modelo atual não possui registro independente de identidade física que permita detectar colisão de `partId` entre objetos diferentes; T15 permanece parcial porque registros incompletos já existentes são preservados sem alteração substantiva, mas não há fluxo de importação histórica incompleta com proveniência e classificação persistentes.
 - **Conclusão:** o Gate L1 não está formalmente fechado. A CI aprovada comprova os testes existentes, não elimina as pendências T05/T15 nem valida o motor estatístico.
 - **Próxima ação:** especificar mecanismo controlado de identidade de peça e fluxo de importação histórica incompleta; qualquer migração/alteração persistente deve ter escopo e aprovação próprios. O PR #4 permanece em rascunho e não mesclado.
+
+
+### Complemento E-021 — revalidação final da proteção de placeholders
+
+- **Commit:** `f23752d2833f99c5db5437f27e04b218be7c65ea`.
+- **CI:** execução `46774516530`, sucesso — Typecheck, 34 arquivos de teste e build.
+- **Ajustes:** linhas dimensionais totalmente vazias não são persistidas como observações; inclusão/edição unitária vazia é rejeitada; qualquer campo de conteúdo preenchido aciona a revisão de integridade.
+- **Limite:** T05 e T15 continuam pendentes conforme a auditoria de aceite; a proposta de solução está documentada e aguarda aprovação.
