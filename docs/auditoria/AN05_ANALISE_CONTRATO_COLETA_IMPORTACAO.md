@@ -48,7 +48,7 @@ Em `src/lib/spreadsheet.ts`:
 - `parseSpreadsheetBuffer` lê XLSX, XLS e CSV e não bloqueia a ausência da coluna Parte;
 - o comentário do módulo confirma compatibilidade com planilhas antigas e defaults neutros para novas colunas.
 
-A importação, portanto, preserva compatibilidade, mas pode produzir dados sem identificação de peça ou sem distinção explícita de repetição.
+O parser, isoladamente, preserva compatibilidade e pode produzir linhas sem identificação de peça ou sem distinção explícita de repetição. O fluxo de importação da tela bloqueia a ausência de `partId` para famílias que o exigem; entretanto, ainda não valida a unicidade semântica da identidade da peça nem impede o default de repetição 1.
 
 ### 2.4 Validação e persistência
 
