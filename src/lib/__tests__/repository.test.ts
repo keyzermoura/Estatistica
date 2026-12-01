@@ -543,6 +543,30 @@ describe('integridade AN-05 na camada de persistência', () => {
     ...overrides,
   });
 
+  it('não persiste linha dimensional totalmente vazia como observação', () => {
+    const validation = createDimensionalValidation();
+    const blank = an05Row(validation.id, 'm-an05-blank', {
+      level: '',
+      analyst: '',
+      day: '',
+      equipment: '',
+      lot: '',
+      sample: '',
+      partId: '',
+      specimen: '',
+      category: '',
+      replicate: 0,
+      value: null,
+      referenceValue: null,
+      refValue: null,
+      refUncertainty: null,
+      textValue: '',
+      notes: '',
+      manufacturer: '',
+    });
+    expect(replaceMeasurements(validation.id, [blank], 'Ana', 'linha vazia')).toEqual([]);
+  });
+
   it('bloqueia gravação sem Analista mesmo quando Equipamento está preenchido', () => {
     const validation = createDimensionalValidation();
     expect(() =>
