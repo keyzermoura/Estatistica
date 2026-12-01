@@ -387,3 +387,14 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Achado específico:** o teste legado de planilha inclui `Réplica: 1`; não cobre ausência da coluna/célula. Os testes do ramo nested usam um analista.
 - **Prioridade proposta:** P0 D01/D04 e bloqueio do caminho multi-analista; P1 D03 e estruturas A/B/parciais; P2 regressão.
 - **Limites:** análise documental, sem execução de testes, typecheck ou build. Nenhum código de produção foi alterado.
+
+
+### Registro E-019 — especificação de testes prioritários P0
+
+- **Data:** 2026-12-01.
+- **Tipo:** especificação de testes; sem execução.
+- **Documento:** [AN05_ESPECIFICACAO_TESTES_P0_LOTES_01_02.md](./AN05_ESPECIFICACAO_TESTES_P0_LOTES_01_02.md).
+- **Escopo:** seis grupos P0, com fixtures determinísticas e asserções para D01–D04.
+- **Grupos:** Analista sem fallback; Réplica ausente; domínio/unicidade da Réplica; bloqueio do nested multi-analista; identidade persistente da Peça; classificação estrutural separada de elegibilidade.
+- **Resultado:** especificação proposta; testes não executados.
+- **Limites:** sem alterações de produção, migrações ou alterações de dados históricos. Aprovação de E-017 e E-019 pendente; D05/C13 permanecem gates separados.
