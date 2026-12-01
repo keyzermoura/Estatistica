@@ -149,3 +149,27 @@ A conectividade foi verificada no grafo bipartido Peça–Analista: C02, C03 e C
 **Limites:** C02–C04/C07 são fixtures estruturais. Não foram apresentados como validação numérica de REML ou como testes aprovados do motor. Os ajustes REML de C05/C06 são comparações externas exploratórias, fora da CI. Não foram validados intervalos de confiança, testes de hipóteses, cobertura inferencial ou implementação TypeScript.
 
 **Estado AN-05:** permanece **aberto**. Os arquivos e o gerador tornam os cenários reproduzíveis, mas a execução dos critérios contra o motor de produção, a análise inferencial dos desenhos incompletos e a revisão independente ainda são pendentes. Nenhum código de produção foi modificado.
+
+
+## 8. C08 — cenário B balanceado, mesmas peças acompanhadas em vários dias
+
+- **Desenho:** 5 dias × 8 mesmas peças × 4 analistas × 3 repetições = 480 observações; semente 20261208.
+- **Modelo:** efeitos aleatórios Dia, Peça, Analista, D×P, D×A, P×A, D×P×A e erro intra-célula.
+- **Gerador/calculadora:** [an05_crossed_reference.py](./EVIDENCIAS/an05_crossed_reference.py), Python padrão; saída [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
+- **Referência independente:** statsmodels 0.14.6 MixedLM, REML, otimizador lbfgs, 2.000 iterações máximas; convergiu sem avisos.
+- **Repetibilidade:** método dos momentos 0,083214734292 mm²; REML 0,083214298477 mm².
+- **Maior diferença absoluta entre os oito componentes:** 0,000380551980 mm² (componente Peça).
+- **Identidade das somas de quadrados:** erro absoluto 2,27×10⁻¹³.
+
+| Componente | Momentos (mm²) | REML (mm²) |
+|---|---:|---:|
+| Dia | 0,3926587431 | 0,3924216089 |
+| Peça | 0,3959946653 | 0,3963752173 |
+| Analista | 0,0256869653 | 0,0257737756 |
+| Dia × Peça | 0,0594684705 | 0,0594950611 |
+| Dia × Analista | 0,0812946811 | 0,0812584760 |
+| Peça × Analista | 0,1341336759 | 0,1340994792 |
+| Dia × Peça × Analista | 0,2997287417 | 0,2997191725 |
+| Erro/repetibilidade | 0,0832147343 | 0,0832142985 |
+
+**Limitação:** comparação de uma realização sintética balanceada. Não valida intervalos de confiança, testes de hipóteses, propriedades em repetidas simulações, desenhos desbalanceados ou a implementação TypeScript. O ajuste REML foi realizado externamente e não integra a CI. A-AN05-01 permanece aberto.
