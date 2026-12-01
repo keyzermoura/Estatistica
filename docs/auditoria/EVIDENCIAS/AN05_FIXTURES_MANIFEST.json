@@ -354,7 +354,7 @@
       },
       "limitations": "20 replications for C12A/B and 5 pilot replications for C12C/D; one design size and optimizer; no inferential validation or production TypeScript validation.",
       "reproducibility_status": "PROVISIONAL_NOT_REPRODUCED",
-      "note": "A post-publication audit found a syntax error in the original script. The script has been corrected, but the full 100-fit rerun has not completed. Numerical results remain provisional and must not be treated as reproduced evidence until script output JSON/CSV are regenerated and reconciled."
+      "note": "A post-publication audit found a syntax error in the original script. The script has been corrected, but the full 100-fit rerun has not completed. Numerical results remain provisional and must not be treated as reproduced evidence until script output JSON/CSV are regenerated and reconciled. Adicionalmente, o JSON histórico tem esquema diferente do esquema de saída do script versionado; a origem direta do JSON não está demonstrada."
     }
   ]
 }
