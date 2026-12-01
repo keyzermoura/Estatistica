@@ -535,3 +535,13 @@ AN-05 somente poderá ser encerrado quando todos os itens abaixo estiverem compr
 - [ ] revisão técnica e autorização de merge obtidas.
 
 **Conclusão:** a correção não deve consistir em uma alteração pontual do agrupamento. É necessário reconhecer que o desenho contém fatores aninhados e cruzados simultaneamente. Até que o modelo correspondente seja implementado e validado, a conduta segura é impedir que a variação entre analistas seja apresentada como repetibilidade.
+
+
+### 14.2 Links bibliográficos para conferência
+
+- ISO — [ISO 5725-3:2023, página oficial do catálogo](https://www.iso.org/standard/69420.html).
+- NIST — [Aviles, Ankenman e Pinheiro (2005), Assembled Designs for Estimation of Location, Dispersion, and Random Effects](https://www.nist.gov/publications/assembled-designs-estimation-location-dispersion-and-random-effects).
+- AIAG MSA — [prévia editorial da 4ª edição no catálogo ANSI](https://webstore.ansi.org/preview-pages/AIAG/preview_AIAG%2BMSA-4-2010.pdf). A prévia não substitui o manual licenciado.
+- Satterthwaite (1946) — [DOI: 10.2307/3002019](https://doi.org/10.2307/3002019).
+- Kenward e Roger (1997) — [DOI: 10.2307/2533558](https://doi.org/10.2307/2533558).
+
