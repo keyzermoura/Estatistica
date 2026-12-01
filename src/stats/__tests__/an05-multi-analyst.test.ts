@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Measurement } from '../../lib/types';
-import type { ParameterDef } from '../../../profiles/types';
+import type { ParameterDef } from '../../profiles/types';
 import type { AnalysisContext } from '../analysis-types';
 import { diagnoseDesignStructure } from '../designStructure';
 import { dimensionalRepeatabilityAnalysis } from '../parameters/dimensional';
