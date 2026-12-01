@@ -159,3 +159,21 @@ Copiar este bloco para cada rodada:
 ## Referência teórica AN-05
 
 A fundamentação metrológica, o modelo misto hierárquico-cruzado, as componentes de variância, os métodos de estimação, graus de liberdade, intervalos de confiança, regras de diagnóstico e critérios de validação da correção AN-05 estão consolidados em [ESPECIFICACAO_TEORICA_CORRECAO_AN05.md](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md). Este documento é uma especificação teórica; não registra correção implementada nem altera o estado dos testes.
+
+
+## Atualização da especificação matemática AN-05
+
+Foi incorporada ao documento [ESPECIFICACAO_TEORICA_CORRECAO_AN05.md](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md), Apêndice A, a derivação do modelo balanceado Dia + Peça(Dia) + Analista + Dia×Analista + Peça(Dia)×Analista + Erro.
+
+A derivação documenta somas de quadrados, graus de liberdade, EMS, estimadores por momentos, pressupostos e limites. Uma checagem Monte Carlo preliminar (20.000 conjuntos simulados) recuperou as esperanças teóricas e as seis componentes geradoras. A checagem foi feita fora da CI e não é evidência de validação formal do código.
+
+**Ponto técnico registrado:** o EMS de Dia contém também a contribuição de Peça(Dia). Portanto, o estimador por momentos de \(\sigma_D^2\) é o contraste de quatro quadrados médios:
+
+\[
+\widehat{\sigma_D^2}=
+\frac{MS_D-MS_{DA}-MS_{P(D)}+MS_{PA(D)}}{apr}
+\]
+
+Não se deve usar \((MS_D-MS_{DA})/(apr)\), nem tratar \(MS_D/MS_{DA}\) como teste F exato de Dia. A inferência desse componente requer método específico validado.
+
+**Estado:** avanço teórico/documental. Nenhum código de produção foi alterado; AN-05 continua aberto até derivação revisada, referência reproduzível, comparação independente, testes automatizados e CI de implementação aprovados.
