@@ -454,10 +454,12 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       }
       if (!dimensional) assertMeasurementIdentities(rows, bundle.method.family);
       const balanceWarnings = validateImportBalance(rows, bundle.method.family);
+      const an05Rows = rows.map((row) => ({ ...row, validationId: bundle.validation.id }));
       const an05Warnings = dimensional
-        ? validateAn05MeasurementData(
-            rows.map((row) => ({ ...row, validationId: bundle.validation.id })),
-          )
+        ? [
+            ...validateAn05MeasurementData(an05Rows),
+            ...validateAn05ReplicateSequence(an05Rows),
+          ]
         : [];
       const importWarnings = [...balanceWarnings, ...an05Warnings];
       setImportAudit({
@@ -491,7 +493,9 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         bundle.validation.id,
         normalized,
         actor,
-        'Coleta editada na interface',
+        an05IntegrityWarnings.length
+          ? `Coleta editada na interface. Alertas AN-05: ${an05IntegrityWarnings.slice(0, 8).join(' | ')}`
+          : 'Coleta editada na interface',
       );
       if (bundle.validation.status === 'draft') {
         updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
