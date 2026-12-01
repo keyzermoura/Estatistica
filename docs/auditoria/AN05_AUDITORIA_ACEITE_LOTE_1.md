@@ -56,12 +56,12 @@ A implementação cobre as validações centrais de Analista, Peça, Dia e Répl
 
 ## 4. Evidência automatizada
 
-No commit de código `85e6c7fb293050a870088340b031322f97f45a8b`, a CI `46774009078` concluiu com sucesso:
+No commit de código `f23752d2833f99c5db5437f27e04b218be7c65ea`, a CI `46774516530` concluiu com sucesso:
 - Typecheck aprovado.
 - 34 arquivos de teste aprovados.
 - Build de produção aprovado.
 
-A execução inclui os testes adicionais de espaços no Analista, separação Analista/Equipamento, persistência da mesma peça entre dias e uso da mesma Réplica em peças distintas. Os commits documentais posteriores devem ser conferidos no PR #4 antes da decisão de mesclagem.
+A execução inclui os testes adicionais de espaços no Analista, separação Analista/Equipamento, persistência da mesma peça entre dias, uso da mesma Réplica em peças distintas e descarte de linhas dimensionais totalmente vazias. A camada de persistência também rejeita inclusão/edição unitária de linhas vazias.
 
 ## 5. Ações necessárias para fechar L1
 
