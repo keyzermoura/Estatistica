@@ -314,7 +314,15 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
 }
 
 /** Lê a primeira aba (Medições/Coleta) de um XLSX, XLS ou CSV. */
-export interface SpreadsheetParseOptions {\n  /** Em AN-05, réplica ausente/inválida não pode ser convertida silenciosamente em 1. */\n  requireExplicitReplicate?: boolean;\n}\n\nexport function parseSpreadsheetBuffer(\n  buffer: ArrayBuffer | Uint8Array,\n  options: SpreadsheetParseOptions = {},\n): ImportedRow[] {
+export interface SpreadsheetParseOptions {
+  /** Em AN-05, réplica ausente/inválida não pode ser convertida silenciosamente em 1. */
+  requireExplicitReplicate?: boolean;
+}
+
+export function parseSpreadsheetBuffer(
+  buffer: ArrayBuffer | Uint8Array,
+  options: SpreadsheetParseOptions = {},
+): ImportedRow[] {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isOle = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
