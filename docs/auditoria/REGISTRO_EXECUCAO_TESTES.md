@@ -329,3 +329,14 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Achado:** em C12A a variância Analista geradora foi zero, mas a média REML foi 0,0422 mm² (C10B) e 0,0556 mm² (C10C). Em C12B, anular simultaneamente as quatro interações levou a falhas e avisos frequentes.
 - **Conclusão limitada:** convergência isolada não basta; estimativas positivas não provam componentes geradoras positivas. C12C/D são pilotos de cinco réplicas e não suportam estimativas estáveis de viés/taxas. C10C não suporta contrastes entre blocos desconectados.
 - **Limitações:** um tamanho amostral e um otimizador; sem IC, cobertura, testes, bootstrap, Satterthwaite/Kenward–Roger, sensibilidade a otimizadores ou validação TypeScript. Nenhum código de produção foi alterado; D05 e A-AN05-01 permanecem abertos.
+
+
+### Registro E-014 — protocolo C13 de validação inferencial
+
+- **Data:** 2026-12-01.
+- **Tipo:** especificação de protocolo; nenhuma simulação C13 executada.
+- **Documento:** [AN05_C13_PROTOCOLO_VALIDACAO_INFERENCIAL.md](./AN05_C13_PROTOCOLO_VALIDACAO_INFERENCIAL.md).
+- **Objetivo:** planejar avaliação de cobertura de IC, erro tipo I, poder, fronteiras, falhas, estimabilidade, bootstrap/perfil de verossimilhança e graus de liberdade, conforme aplicabilidade.
+- **Pré-condições:** fechar D05, fatores fixos/aleatórios, estimandos, população-alvo, método candidato e elegibilidade.
+- **Critério:** nenhum limite universal foi estabelecido; os critérios deverão ser justificados por objetivo metrológico e precisão Monte Carlo.
+- **Estado:** protocolo documental para orientar trabalho futuro. Não constitui evidência de desempenho nem validação do motor TypeScript. Nenhum código de produção foi alterado.
