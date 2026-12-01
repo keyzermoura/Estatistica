@@ -1,0 +1,67 @@
+{
+  "fixture": "C09",
+  "seed": 20261209,
+  "design": {
+    "days": 5,
+    "parts": 8,
+    "analysts": 4,
+    "replicates": 3,
+    "n": 480
+  },
+  "generating_variances_mm2": {
+    "day": 0.3,
+    "part": 0.4,
+    "analyst": 0.2,
+    "day_part": 0.15,
+    "day_analyst": 0.1,
+    "part_analyst": 0.25,
+    "day_part_analyst": 0,
+    "repeatability": 0.08
+  },
+  "degrees_of_freedom": {
+    "day": 4,
+    "part": 7,
+    "analyst": 3,
+    "day_part": 28,
+    "day_analyst": 12,
+    "part_analyst": 21,
+    "day_part_analyst": 84,
+    "error": 320,
+    "total": 479
+  },
+  "raw_moment_variance_components_mm2": {
+    "day": 0.03824060167198616,
+    "part": 0.7870040897435929,
+    "analyst": 0.11916426815503674,
+    "day_part": 0.167085116783666,
+    "day_analyst": 0.07243524470755335,
+    "part_analyst": 0.1745784225176922,
+    "day_part_analyst": -0.004503372619150028,
+    "repeatability": 0.08723769963577274
+  },
+  "independent_reml": {
+    "software": "statsmodels MixedLM 0.14.6",
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3",
+    "scipy": "1.17.0",
+    "method": "REML, optimizer Powell, maxiter 5000",
+    "converged": true,
+    "warnings": [
+      "The MLE may be on the boundary of the parameter space."
+    ],
+    "variance_components_mm2": {
+      "day": 0.03835165580217247,
+      "part": 0.7871839666955742,
+      "analyst": 0.11926594055281654,
+      "day_part": 0.16619208123327708,
+      "day_analyst": 0.07199245636264459,
+      "part_analyst": 0.173863753660484,
+      "day_part_analyst": 6.568447181063461e-11,
+      "repeatability": 0.08442858138244361
+    },
+    "max_absolute_difference_moments_vs_reml_mm2": 0.0045033726848345
+  },
+  "ss_identity_absolute_error": 6.821210263296962e-13,
+  "scope": "Synthetic balanced scenario B boundary case. The raw moment estimate for the generated-zero D×P×A component is negative; REML converges at the zero boundary with warning. One realization only; not CI or production validation."
+}
