@@ -515,13 +515,28 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     .filter(
       (row) =>
         row.value !== null ||
+        row.referenceValue != null ||
+        row.refValue != null ||
+        row.refUncertainty != null ||
         row.textValue.trim() !== '' ||
+        row.level.trim() !== '' ||
         row.analyst.trim() !== '' ||
         row.day.trim() !== '' ||
         (row.partId ?? '').trim() !== '' ||
+        (row.specimen ?? '').trim() !== '' ||
+        (row.category ?? '').trim() !== '' ||
         row.equipment.trim() !== '' ||
         row.sample.trim() !== '' ||
-        row.lot.trim() !== '',
+        row.lot.trim() !== '' ||
+        row.notes.trim() !== '' ||
+        (row.manufacturer ?? '').trim() !== '' ||
+        Boolean(
+          row.condition &&
+            (row.condition.temperature !== null ||
+              row.condition.humidity !== null ||
+              row.condition.testSpeed !== null ||
+              row.condition.other.trim() !== ''),
+        ),
     )
     .map((row) => ({ ...row, validationId: bundle.validation.id }));
   const an05IntegrityWarnings = dimensional
