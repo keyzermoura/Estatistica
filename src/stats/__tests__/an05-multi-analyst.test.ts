@@ -144,3 +144,92 @@ describe('AN-05 — validação do modelo Dia > Peça com múltiplos analistas',
     expect(repeatability!.standardDeviation).toBeCloseTo(Math.sqrt(0.0002), 6);
   });
 });
+
+type StructuralCase = 'C02' | 'C03' | 'C04' | 'C07';
+
+function generateStructuralCase(caseId: StructuralCase): Measurement[] {
+  const rows: Measurement[] = [];
+  let sequence = 0;
+
+  for (let dayIndex = 1; dayIndex <= 4; dayIndex++) {
+    const day = `Dia-${dayIndex}`;
+    for (let partIndex = 1; partIndex <= 4; partIndex++) {
+      const partId = `D${dayIndex}-P${partIndex}`;
+      for (let analystIndex = 1; analystIndex <= 4; analystIndex++) {
+        const analyst = `A${analystIndex}`;
+
+        if (caseId === 'C03' && dayIndex === 4 && analystIndex === 4) continue;
+        if (
+          caseId === 'C07' &&
+          ((partIndex <= 2 && analystIndex > 2) ||
+            (partIndex >= 3 && analystIndex <= 2))
+        ) continue;
+
+        for (let replicate = 1; replicate <= 3; replicate++) {
+          if (
+            caseId === 'C02' &&
+            dayIndex === 1 && partIndex === 1 &&
+            analystIndex === 1 && replicate === 1
+          ) continue;
+          if (
+            caseId === 'C04' &&
+            ((dayIndex === 1 && partIndex === 1 && analystIndex === 1 && replicate >= 2) ||
+              (dayIndex === 2 && partIndex === 2 && analystIndex === 3 && replicate === 3))
+          ) continue;
+
+          sequence++;
+          const value =
+            10 + dayIndex * 0.03 + partIndex * 0.01 +
+            analystIndex * 0.02 + replicate * 0.001;
+          rows.push(
+            measurement(
+              `S${caseId}-${String(sequence).padStart(3, '0')}`,
+              day,
+              partId,
+              analyst,
+              replicate,
+              value,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  return rows;
+}
+
+describe('AN-05 — caracterização dos cenários estruturais C02–C04 e C07', () => {
+  it('C02: uma observação ausente deve ser reconhecida como cruzado desbalanceado, não como aninhado simples', () => {
+    const diagnosis = diagnoseDesignStructure(generateStructuralCase('C02'));
+    expect(diagnosis.classification).toBe('crossed_unbalanced');
+    expect(diagnosis.canRunNestedAnova).toBe(false);
+    expect(diagnosis.partAnalystIncidence.emptyCells).toBe(0);
+    expect(diagnosis.partAnalystIncidence.minReplicates).toBe(2);
+    expect(diagnosis.partAnalystIncidence.maxReplicates).toBe(3);
+  });
+
+  it('C03: ausência de um analista em um dia deve preservar o diagnóstico de cruzamento incompleto', () => {
+    const diagnosis = diagnoseDesignStructure(generateStructuralCase('C03'));
+    expect(diagnosis.classification).toBe('crossed_unbalanced');
+    expect(diagnosis.canRunNestedAnova).toBe(false);
+    expect(diagnosis.partAnalystIncidence.emptyCells).toBeGreaterThan(0);
+    expect(diagnosis.partAnalystIncidence.isConnected).toBe(true);
+  });
+
+  it('C04: repetições desiguais não devem ser classificadas como ANOVA aninhada simples', () => {
+    const diagnosis = diagnoseDesignStructure(generateStructuralCase('C04'));
+    expect(diagnosis.classification).toBe('crossed_unbalanced');
+    expect(diagnosis.canRunNestedAnova).toBe(false);
+    expect(diagnosis.partAnalystIncidence.minReplicates).toBe(1);
+    expect(diagnosis.partAnalystIncidence.maxReplicates).toBe(3);
+  });
+
+  it('C07: desenho peça–analista desconectado deve ser bloqueado antes da regra Dia > Peça', () => {
+    const diagnosis = diagnoseDesignStructure(generateStructuralCase('C07'));
+    expect(diagnosis.classification).toBe('disconnected');
+    expect(diagnosis.canRunNestedAnova).toBe(false);
+    expect(diagnosis.partAnalystIncidence.isConnected).toBe(false);
+    expect(diagnosis.partAnalystIncidence.connectedComponents).toHaveLength(2);
+  });
+});
