@@ -91,3 +91,46 @@ Diferença absoluta máxima: **0,00007313 mm²**.
 **Resultado:** verificação independente balanceada aprovada, com ressalva de fronteira no CROSS-01. A decomposição por momentos e o ajuste REML independente produziram estimativas numericamente concordantes nos dois desenhos completos e balanceados.
 
 **Estado do defeito AN-05:** permanece **aberto**. Antes de qualquer implementação corretiva, ainda são necessários casos de interação e componentes nulos, desenhos incompletos/desbalanceados e desconectados, validação das regras de inferência e testes automatizados no repositório. Nenhum código de produção foi modificado nesta etapa.
+
+
+## 6. Casos adicionais de interação — C05 e C06
+
+Foram executadas duas simulações adicionais com o mesmo modelo REML independente e a mesma decomposição por momentos. Ambas usaram 6 dias × 6 peças/dia × 4 analistas × 3 repetições (N = 432), Python 3.13.5, NumPy 2.3.5, pandas 2.2.3, SciPy 1.17.0 e statsmodels 0.14.6.
+
+### C05 — interação Peça(Dia)×Analista dominante
+
+- Semente: `20261205`
+- Variâncias geradoras (mm²): Dia 0,20; Peça(Dia) 0,30; Analista 0,15; Dia×Analista 0,40; Peça(Dia)×Analista 0,80; repetibilidade 0,10.
+- REML convergiu sem avisos.
+- Estimativas por momentos / REML (mm²):
+
+| Componente | Momentos | REML |
+|---|---:|---:|
+| Dia | 0,295344 | 0,295389 |
+| Peça(Dia) | 0,228796 | 0,228807 |
+| Analista | 0,211352 | 0,211397 |
+| Dia×Analista | 0,237261 | 0,237342 |
+| Peça(Dia)×Analista | 0,896062 | 0,895976 |
+| Repetibilidade | 0,123691 | 0,123693 |
+
+Diferença absoluta máxima: **0,00008556 mm²**. A interação Peça(Dia)×Analista foi recuperada como componente separado e dominante, sem ser absorvida pela repetibilidade.
+
+### C06 — interação Peça(Dia)×Analista gerada como zero
+
+- Semente: `20261206`
+- Variâncias geradoras (mm²): Dia 0,20; Peça(Dia) 0,30; Analista 0,15; Dia×Analista 0,40; Peça(Dia)×Analista 0,00; repetibilidade 0,10.
+- REML convergiu, mas emitiu aviso de possível estimativa na fronteira.
+- Estimativas por momentos / REML (mm²):
+
+| Componente | Momentos | REML |
+|---|---:|---:|
+| Dia | 0,765054 | 0,765121 |
+| Peça(Dia) | 0,219539 | 0,219563 |
+| Analista | 0,025447 | 0,025465 |
+| Dia×Analista | 0,465090 | 0,465041 |
+| Peça(Dia)×Analista | 0,004433 | 0,004433 |
+| Repetibilidade | 0,095092 | 0,095091 |
+
+Diferença absoluta máxima: **0,00006700 mm²**. A componente estimada para a interação gerada como zero ficou pequena e positiva (≈0,00443 mm²), ilustrando que uma realização finita não precisa produzir exatamente zero. O aviso de fronteira foi mantido no registro.
+
+**Limite de evidência dos casos C05/C06:** os dados foram gerados deterministicamente em memória pelas sementes e pelos parâmetros acima; nesta rodada não foram versionados arquivos CSV individuais nem um script executável específico para regenerá-los. Portanto, estes resultados são uma comparação exploratória registrada, menos reprodutível que os artefatos C01. Não os tratar como fixtures formais aprovadas. A etapa seguinte deverá materializar os geradores e os dados antes de usá-los como critérios de aceitação.
