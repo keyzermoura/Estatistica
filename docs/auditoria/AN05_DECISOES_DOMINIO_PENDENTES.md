@@ -37,7 +37,17 @@ O contrato declara `partId?: string`, mas a interface não declara que o identif
 
 `Measurement` também possui `runOrder` e `sample`; `RunRow` declara `replicate`. O adaptador atual não usa `analyst`, `runOrder` ou `replicate` para construir o vetor de repetições; ele simplesmente coleta os valores encontrados para Dia×Peça.
 
-**Proposta detalhada (AN05-D04, ainda pendente de aprovação):**\n- Cada linha representa uma observação e mantém seu identificador próprio.\n- `replicate` é o número explícito da repetição dentro da célula experimental; para AN-05, a célula é definida por validação × peça × analista × dia (e por outros fatores se o modelo os incluir).\n- `replicate` deve ser inteiro positivo. A mesma peça pode ter repetição 1 para cada combinação analista × dia; isso não constitui duplicidade.\n- Duplicidade de `replicate` dentro da mesma célula deve ser bloqueada ou encaminhada para correção, pois duas linhas não podem ocupar a mesma posição de repetição sem explicação explícita. Lacunas (por exemplo, repetições 1 e 3 sem 2) devem ser sinalizadas como desbalanceamento, não corrigidas automaticamente.\n- `runOrder` representa a sequência de execução/registro no estudo e não substitui `replicate`. A ordem da linha no arquivo importado não deve ser apresentada como ordem real de execução sem essa informação ter sido fornecida.\n- A importação atual atribui `replicate = 1` quando a coluna está ausente; essa inferência silenciosa precisa ser removida ou explicitamente identificada como valor imputado antes de uma análise AN-05.\n\n**Evidência:** `MeasurementRow.tsx` permite editar `runOrder` e `replicate` separadamente; `spreadsheet.ts` usa o índice da linha como fallback de `runOrder` e 1 como fallback de `replicate`; `StepCollection.tsx` salva a sequência e importa as linhas antes da persistência. A chave de célula proposta é específica para AN-05, não uma regra universal para todos os métodos.
+**Decisão ratificada (AN05-D04):**
+- Cada linha representa uma observação e mantém seu identificador próprio.
+- `replicate` é o número explícito da repetição dentro da célula experimental; para AN-05, a célula é definida por validação × peça × analista × dia (e por outros fatores se o modelo os incluir).
+- `replicate` deve ser inteiro positivo. A mesma peça pode ter repetição 1 para cada combinação analista × dia; isso não constitui duplicidade.
+- Duplicidade de `replicate` dentro da mesma célula deve ser bloqueada ou encaminhada para correção. Lacunas (por exemplo, repetições 1 e 3 sem 2) devem ser sinalizadas como desbalanceamento, não corrigidas automaticamente.
+- `runOrder` representa a sequência de execução/registro no estudo e não substitui `replicate`. A ordem da linha no arquivo importado não deve ser apresentada como ordem real de execução sem essa informação ter sido fornecida.
+- A ausência da coluna `replicate` na importação não pode ser convertida silenciosamente em repetição 1 para AN-05; deve gerar pendência de preenchimento ou ser explicitamente marcada como imputação antes de análise.
+
+**Fundamento:** regra aprovada pelo usuário em 2026-12-01.
+
+**Evidência:** `MeasurementRow.tsx` permite editar `runOrder` e `replicate` separadamente; `spreadsheet.ts` usa o índice da linha como fallback de `runOrder` e 1 como fallback de `replicate`; `StepCollection.tsx` salva a sequência e importa as linhas antes da persistência. A chave de célula proposta é específica para AN-05, não uma regra universal para todos os métodos.
 
 ## 4. Decisões propostas para AN-05
 
@@ -46,7 +56,7 @@ O contrato declara `partId?: string`, mas a interface não declara que o identif
 | AN05-D01 | Analista é fator próprio e não pode ser substituído por equipamento | `Measurement` e `RunRow` declaram ambos separadamente | Pendente |
 | AN05-D02 | Equipamento deve permanecer como fator distinto, quando aplicável | Contrato de domínio possui campo próprio | Pendente |
 | AN05-D03 | Cada peça física terá `partId` único dentro da validação; dia é atributo separado | `partId` é opcional no tipo atual; usuário aprovou o padrão em 2026-12-01 | **Aprovada** |
-| AN05-D04 | Cada medição deve preservar identificador de repetição ou ordem de execução | Campos `runOrder` e `sample`; adaptador atual concatena valores | Pendente |
+| AN05-D04 | Cada medição deve preservar repetição explícita, distinta da ordem de execução | Campos `runOrder` e `replicate`; importador usa default 1 | **Aprovada** |
 | AN05-D05 | Modelo AN-05 deve representar Analista e suas interações com Dia e Peça(Dia) | Modelo teórico aprovado para o achado | Pendente de contrato de integração |
 
 ## 5. Gate antes de implementar
