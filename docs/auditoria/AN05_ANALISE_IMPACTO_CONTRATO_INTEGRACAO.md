@@ -86,20 +86,22 @@ Não foi demonstrado nesta auditoria que o modelo multifatorial existente seja m
 | Testes | `nested-dimensional.test.ts` e arquivo AN-05 | Controle nested-dia de um analista; novos testes de caracterização | Preservar controle positivo e adicionar testes de integração e comparação numérica |
 | Relatórios/UI | Consumidores dos resultados do módulo dimensional | Não mapeados exaustivamente nesta etapa | Localizar todos os consumidores de `results.study`, `results.nested`, `diagnosis.classification` e `suggestedModel` antes de alterar contratos |
 
-## 7. Risco adicional: identidade global de peça
+## 7. Identidade da peça e relação com Dia — decisão D03 aplicada
 
-`designStructure.ts` agrega `partCoverage` por `partId` sem incluir `day` na chave. Se o identificador da peça puder ser reutilizado em dias diferentes, a mesma chave será interpretada como peça observada em múltiplos dias, alterando a classificação da hierarquia.
+A decisão AN05-D03 foi ratificada: `partId` identifica a peça física de forma única dentro da validação e não inclui o dia. A mesma peça conserva o mesmo `partId` quando medida em dias diferentes.
 
-Antes de codificar, confirmar o contrato de identidade:
-- se `partId` é globalmente único no estudo, documentar e validar essa invariável;
-- se não é, usar identidade composta Dia×Peça para os dados aninhados, sem confundir duas peças físicas diferentes.
+Consequências para o diagnóstico:
+- `partId` observado em exatamente um dia caracteriza, estruturalmente, uma peça alocada a um único dia (candidato a Peça(Dia));
+- o mesmo `partId` observado em mais de um dia caracteriza peça acompanhada ao longo do tempo (Peça×Dia/medidas repetidas), não devendo ser duplicado artificialmente por dia;
+- incidência parcial entre Peça e Dia caracteriza cruzamento incompleto/desbalanceado;
+- `partId` ausente ou ambíguo impede classificar automaticamente o cenário.
 
-O adaptador atual já usa Dia e Peça conjuntamente ao construir as matrizes, mas o diagnóstico não usa a mesma chave composta.
+A matriz Peça×Dia deve ser construída com os IDs persistentes e usada em conjunto com as matrizes Peça×Analista, Analista×Dia e células Peça×Analista×Dia. A classificação estrutural não garante, por si só, identificabilidade dos efeitos. A especificação teórica anterior e seus EMS para Peça(Dia) aplicam-se somente ao cenário de peças distintas por dia; o cenário de peças acompanhadas exige modelo, covariância e validação próprios.
 
 ## 8. Plano técnico recomendado
 
 **Fase A — fechar contrato, sem código**
-1. Definir a identidade de peça e o papel de `equipment` versus `analyst`.
+1. Aplicar D01–D04 ao contrato e distinguir os cenários Peça(Dia) e Peça×Dia a partir da matriz de incidência.
 2. Definir a taxonomia de diagnóstico e campos estruturais sem quebrar consumidores existentes.
 3. Definir o contrato de observação do modelo AN-05.
 4. Demonstrar a equivalência (ou não) com o motor misto existente.
