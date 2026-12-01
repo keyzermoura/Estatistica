@@ -201,7 +201,7 @@ A conectividade foi verificada no grafo bipartido Peça–Analista: C02, C03 e C
 - **Componente geradora:** Dia×Peça×Analista = 0 mm²; demais componentes mantidas iguais a C08.
 - **Método dos momentos:** estimativa bruta D×P×A = −0,004503372619 mm²; repetibilidade = 0,087237699636 mm².
 - **REML independente:** statsmodels 0.14.6 MixedLM, Powell, convergiu com aviso “The MLE may be on the boundary of the parameter space”; D×P×A estimado em aproximadamente 6,57×10⁻¹¹ mm² (fronteira zero); repetibilidade = 0,084428581382 mm².
-- **Diferença absoluta máxima:** 0,004503372685 mm², correspondente à componente D×P×A negativa por momentos versus solução na fronteira por REML. Excluída essa componente, a maior diferença foi 0,000893035550 mm².
+- **Diferença absoluta máxima:** 0,004503372685 mm², correspondente à componente D×P×A negativa por momentos versus solução na fronteira por REML. Excluída essa componente, a maior diferença foi 0,002809118253 mm².
 - **Saída:** [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json); gerador/calculadora [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
 
 **Interpretação:** manter o estimador bruto negativo e a advertência de fronteira é essencial. Não converter o resultado em “variância exatamente zero” sem ressalva. C09 é um caso sintético isolado, não valida propriedades gerais, intervalos, testes ou produção.
