@@ -516,3 +516,101 @@ describe('repositório e persistência SQLite', () => {
     expect(verification.tamperedLogId).toBeNull();
   });
 });
+
+
+describe('integridade AN-05 na camada de persistência', () => {
+  const createDimensionalValidation = () => {
+    const method = saveMethod({ ...makeMethod('m-an05-integrity'), family: 'dimensional' });
+    return createValidation(method.id, 'AN-05 integridade', 'Ana');
+  };
+
+  const an05Row = (validationId: string, id: string, overrides: Partial<Measurement> = {}): Measurement => ({
+    ...makeMeasurement(validationId, id, 1),
+    analyst: 'A1',
+    equipment: 'EQ-1',
+    day: 'D1',
+    partId: 'P-01',
+    replicate: 1,
+    ...overrides,
+  });
+
+  it('bloqueia gravação sem Analista mesmo quando Equipamento está preenchido', () => {
+    const validation = createDimensionalValidation();
+    expect(() =>
+      replaceMeasurements(
+        validation.id,
+        [an05Row(validation.id, 'm-an05-1', { analyst: '' })],
+        'Ana',
+        'teste AN-05',
+      ),
+    ).toThrow(/Analista obrigatório.*Equipamento.*não substitui Analista/);
+  });
+
+  it('bloqueia réplica ausente/inválida e duplicidade na mesma célula', () => {
+    const validation = createDimensionalValidation();
+    expect(() =>
+      replaceMeasurements(
+        validation.id,
+        [an05Row(validation.id, 'm-an05-2', { replicate: 0 })],
+        'Ana',
+        'teste AN-05',
+      ),
+    ).toThrow(/inteiro positivo explicitamente informado/);
+
+    expect(() =>
+      replaceMeasurements(
+        validation.id,
+        [
+          an05Row(validation.id, 'm-an05-3'),
+          an05Row(validation.id, 'm-an05-4', { runOrder: 2 }),
+        ],
+        'Ana',
+        'teste AN-05',
+      ),
+    ).toThrow(/Réplica 1 duplicada/);
+  });
+
+  it('aceita a mesma réplica em células de analistas diferentes', () => {
+    const validation = createDimensionalValidation();
+    const saved = replaceMeasurements(
+      validation.id,
+      [
+        an05Row(validation.id, 'm-an05-5'),
+        an05Row(validation.id, 'm-an05-6', { analyst: 'A2', runOrder: 2 }),
+      ],
+      'Ana',
+      'teste AN-05',
+    );
+    expect(saved).toHaveLength(2);
+  });
+
+  it('não altera nem bloqueia a preservação de registro histórico incompleto e inalterado', () => {
+    const validation = createDimensionalValidation();
+    const legacy = an05Row(validation.id, 'm-an05-legacy', {
+      analyst: '',
+      partId: '',
+      replicate: 1,
+    });
+    // Simula registro histórico já existente antes da aplicação da regra AN-05.
+    db.run(
+      `INSERT INTO measurements
+       (id, validation_id, run_order, level, analyst, day, equipment, lot, sample,
+        part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty,
+        category, replicate, value, reference_value, text_value, notes, manufacturer)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        legacy.id, validation.id, legacy.runOrder, legacy.level, legacy.analyst,
+        legacy.day, legacy.equipment, legacy.lot, legacy.sample, '', '', 0, null,
+        null, null, '', legacy.replicate, legacy.value, legacy.referenceValue ?? null,
+        legacy.textValue, legacy.notes, '',
+      ],
+    );
+    const current = getBundle(validation.id)!.measurements;
+    expect(() => replaceMeasurements(validation.id, current, 'Ana', 'preservar legado')).not.toThrow();
+    expect(getBundle(validation.id)!.measurements[0]).toMatchObject({
+      id: legacy.id,
+      analyst: '',
+      partId: '',
+    });
+  });
+});
