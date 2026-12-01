@@ -398,3 +398,17 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Grupos:** Analista sem fallback; Réplica ausente; domínio/unicidade da Réplica; bloqueio do nested multi-analista; identidade persistente da Peça; classificação estrutural separada de elegibilidade.
 - **Resultado:** especificação proposta; testes não executados.
 - **Limites:** sem alterações de produção, migrações ou alterações de dados históricos. Aprovação de E-017 e E-019 pendente; D05/C13 permanecem gates separados.
+
+
+### Registro E-020 — implementação e reauditoria de integração do Lote 1 AN-05
+
+- **Data:** 2026-12-01.
+- **Tipo:** implementação de validadores de integridade, integração na coleta/importação/persistência e testes automatizados em branch isolada.
+- **Aprovação:** execução do Lote 1 autorizada pelo usuário após aprovação do plano e da especificação P0; escopo restrito à integridade dos dados, sem alteração do motor estatístico.
+- **Branch/PR:** `fix/an05-lote-1-integridade-dados`; [PR #4](https://github.com/keyzermoura/Estatistica/pull/4), aberto em rascunho, não mesclado.
+- **Commit avaliado:** `4516b72becf7461db19b7c17387b6d0366e21254`.
+- **CI:** execução `46773695047` concluída com sucesso: Typecheck aprovado; 34 arquivos de teste aprovados; build de produção aprovado.
+- **Cobertura nova:** validação de Analista independente de Equipamento; presença de Peça e Dia; Réplica inteira positiva e explicitamente informada; duplicidade por célula; lacunas de sequência sem renumeração; distinção Réplica/runOrder; importação estrita dimensional; bloqueio no limite de persistência; preservação de registros históricos incompletos inalterados e bloqueio de alteração substantiva enquanto não resolvidos.
+- **Compatibilidade:** importador não estrito permanece disponível para outras famílias. As regras AN-05 são aplicadas à família dimensional por ausência de subtipo específico no domínio.
+- **Limitações:** não cobre integralmente todos os L1-T01…L1-T15 nem substitui auditoria final de PR; importação histórica incompleta ainda não possui marcador/proveniência explícita; fallback no diagnóstico estatístico e adaptador multi-analista permanecem sem correção.
+- **Estado:** Lote 1 implementado e CI aprovado em branch; aguarda revisão final e decisão de mesclagem. Não mesclado. Lote 2, D05 e C13 permanecem pendentes; AN-05 multi-analista não liberado.
