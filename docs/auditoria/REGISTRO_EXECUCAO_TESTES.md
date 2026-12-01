@@ -177,3 +177,14 @@ A derivação documenta somas de quadrados, graus de liberdade, EMS, estimadores
 Não se deve usar \((MS_D-MS_{DA})/(apr)\), nem tratar \(MS_D/MS_{DA}\) como teste F exato de Dia. A inferência desse componente requer método específico validado.
 
 **Estado:** avanço teórico/documental. Nenhum código de produção foi alterado; AN-05 continua aberto até derivação revisada, referência reproduzível, comparação independente, testes automatizados e CI de implementação aprovados.
+
+
+### CI E-005 — verificação de repositório após atualização documental
+
+- **Branch:** \`main\`
+- **Commit:** \`91ede26dd01cc7f61ddd4bb3cdae10e0ad12d5ab\`
+- **Workflow run:** [GitHub Actions #46689296628](https://github.com/keyzermoura/Estatistica/actions/runs/46689296628)
+- **Resultado:** \`success\`
+- **Etapas:** instalação de dependências, TypeScript, testes Vitest e build de produção — todas concluídas com sucesso.
+
+**Escopo da evidência:** esta CI confirma que a atualização documental não introduziu regressões no estado atual do repositório. Ela não executa a derivação matemática, não valida as fórmulas EMS por si só e não corrige o defeito AN-05. A checagem Monte Carlo mencionada no Apêndice A foi uma verificação numérica preliminar separada, fora desta CI.
