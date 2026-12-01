@@ -449,7 +449,13 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         return;
       }
       assertMeasurementIdentities(rows, bundle.method.family);
-      const balanceWarnings = validateImportBalance(rows, bundle.method.family);\n      const an05Warnings = dimensional\n        ? validateAn05MeasurementData(\n            rows.map((row) => ({ ...row, validationId: bundle.validation.id })),\n          )\n        : [];\n      const importWarnings = [...balanceWarnings, ...an05Warnings];
+      const balanceWarnings = validateImportBalance(rows, bundle.method.family);
+      const an05Warnings = dimensional
+        ? validateAn05MeasurementData(
+            rows.map((row) => ({ ...row, validationId: bundle.validation.id })),
+          )
+        : [];
+      const importWarnings = [...balanceWarnings, ...an05Warnings];
       setImportAudit({
         fileName: file.name,
         sha256: fileSha256,
