@@ -1032,3 +1032,12 @@ A concordância é compatível com a derivação dos EMS para o cenário balance
 
 
 A simulação Monte Carlo é reproduzível por [an05_crossed_ems_monte_carlo.py](./EVIDENCIAS/an05_crossed_ems_monte_carlo.py), que requer NumPy e preserva a semente, as variâncias geradoras, as médias simuladas e os EMS teóricos.
+
+
+### 16.14 Cenário B — componente de interação tripla gerada como zero (C09)
+
+O caso C09 usa o mesmo desenho balanceado de C08 (5 dias × 8 peças × 4 analistas × 3 repetições; 480 observações), com variância geradora de Dia×Peça×Analista igual a zero e as demais componentes iguais às de C08. A referência está em [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json), gerada por [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
+
+A estimativa bruta por momentos de Dia×Peça×Analista foi −0,0045033726 mm². O ajuste independente statsmodels MixedLM REML com Powell convergiu na fronteira (estimativa aproximada (6,57\times10^{-11}\;mm^2)) e emitiu aviso explícito de possível solução na fronteira. As demais componentes apresentaram diferença absoluta máxima de aproximadamente 0,00089304 mm² entre momentos e REML; a maior diferença global foi a própria componente na fronteira, 0,00450337 mm². A repetibilidade estimada foi 0,08723770 mm² por momentos e 0,08442858 mm² por REML.
+
+**Interpretação:** o caso demonstra por que estimativas brutas negativas devem ser preservadas e por que a solução REML na fronteira deve ser reportada com aviso. Uma única realização não demonstra propriedades gerais do estimador, nem valida IC, testes ou implementação de produção.
