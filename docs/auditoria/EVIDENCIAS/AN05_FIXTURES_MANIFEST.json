@@ -86,6 +86,25 @@
         "repeatability": 0.08
       },
       "expected": "Same part IDs recur on all five days; balanced crossed Day × Part × Analyst model. Repeatability is residual within Day × Part × Analyst."
+    },
+    {
+      "id": "C09",
+      "file": "AN05_C09_INTERACAO_TRIPLA_ZERO.csv",
+      "generator": "an05_crossed_boundary_reference.py",
+      "seed": 20261209,
+      "n": 480,
+      "design": "5 days × 8 same physical parts × 4 analysts × 3 replicates; fully crossed and balanced",
+      "generating_variances_mm2": {
+        "day": 0.3,
+        "part": 0.4,
+        "analyst": 0.2,
+        "day_part": 0.15,
+        "day_analyst": 0.1,
+        "part_analyst": 0.25,
+        "day_part_analyst": 0,
+        "repeatability": 0.08
+      },
+      "expected": "D×P×A raw moment estimate may be negative; REML may converge at the zero boundary."
     }
   ],
   "independent_reml": {
@@ -118,6 +137,19 @@
       "repeatability_moments_mm2": 0.08321473429185039,
       "repeatability_reml_mm2": 0.08321429847706822,
       "note": "Balanced scenario B; independent MixedLM REML comparison for one synthetic realization."
+    },
+    "C09": {
+      "optimizer": "Powell",
+      "converged": true,
+      "warnings": [
+        "The MLE may be on the boundary of the parameter space."
+      ],
+      "raw_moment_day_part_analyst_mm2": -0.004503372619150028,
+      "reml_day_part_analyst_mm2": 6.568447181063461e-11,
+      "max_abs_moment_vs_reml_mm2": 0.0045033726848345,
+      "max_abs_difference_excluding_boundary_component_mm2": 0.00089303555,
+      "repeatability_moments_mm2": 0.08723769963577274,
+      "repeatability_reml_mm2": 0.08442858138244361
     }
   },
   "limitations": [
