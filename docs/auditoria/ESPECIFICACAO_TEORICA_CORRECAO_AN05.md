@@ -805,3 +805,39 @@ A comparação entre a esperança teórica e a média empírica dos quadrados m�
 Aplicando os estimadores por momentos às médias simuladas, foram recuperados aproximadamente: \(\widehat{\sigma_D^2}=0,6997\), \(\widehat{\sigma_{P(D)}^2}=0,5014\), \(\widehat{\sigma_A^2}=0,3995\), \(\widehat{\sigma_{DA}^2}=0,3009\), \(\widehat{\sigma_{PA(D)}^2}=0,1996\) e \(\widehat{\sigma_e^2}=0,1000\).
 
 Esta checagem dá suporte preliminar à consistência dos EMS e dos estimadores balanceados, inclusive à correção do contraste de dia. Ela **não** substitui um script de referência versionado, testes automatizados reproduzíveis, comparação com software estatístico independente nem validação da implementação TypeScript. Esses itens permanecem pendentes para a etapa de validação formal.
+
+
+### 16.12 Conjunto de referência C01 — fixture balanceada multi-analista
+
+Foi versionado o arquivo [AN05_C01_BALANCED_MULTI_ANALYST.csv](./EVIDENCIAS/AN05_C01_BALANCED_MULTI_ANALYST.csv), com 48 observações sintéticas em mm:
+
+- 2 dias;
+- 4 peças exclusivas por dia;
+- 3 analistas medindo todas as peças;
+- 2 repetições por combinação peça × analista;
+- deslocamentos aditivos de dia, peça e analista;
+- repetições em \(-0,01\) e \(+0,01\) mm dentro de cada célula.
+
+A decomposição balanceada de referência produz:
+
+| Fonte | GL | SQ (mm²) | QM (mm²) | Componente bruta por momentos (mm²) |
+|---|---:|---:|---:|---:|
+| Dia | 1 | 0,1200 | 0,1200 | 0,0048333 |
+| Peça(Dia) | 6 | 0,0240 | 0,0040 | 0,0006667 |
+| Analista | 2 | 0,0512 | 0,0256 | 0,0016000 |
+| Dia × Analista | 2 | 0,0000 | 0,0000 | 0,0000000 |
+| Peça(Dia) × Analista | 12 | 0,0000 | 0,0000 | -0,0001000 |
+| Erro | 24 | 0,0048 | 0,0002 | 0,0002000 |
+| Total | 47 | 0,2000 | — | — |
+
+O resultado central para AN-05 é:
+
+\[
+MS_E=0,0002\;mm^2,\qquad
+\sigma_{rep}=\sqrt{0,0002}=0,0141421\;mm
+\]
+
+A componente bruta negativa de Peça(Dia) × Analista é esperada neste conjunto de controle sem interação adicionada. O teste deve preservar o valor bruto \(-0,0001\;mm^2\), sinalizar a estimativa na fronteira e não convertê-la silenciosamente em evidência de variância exatamente nula.
+
+Este conjunto é um **controle sintético de estrutura e repetibilidade**, não uma validação completa de todos os estimadores de componentes aleatórias. O desenho contém somente dois dias e não deve ser usado isoladamente para concluir desempenho geral do estimador de dia ou para validar REML. Seu uso principal é confirmar a decomposição das células, os graus de liberdade, a identidade das somas de quadrados e a recuperação da repetibilidade intra-célula.
+
