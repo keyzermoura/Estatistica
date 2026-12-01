@@ -100,3 +100,12 @@ Estas decisões não alteram o código nem os dados. D05 está em especificaçã
 ## 7. Auditoria do contrato de coleta e importação
 
 A análise da interface, planilha, validação e persistência foi registrada em [AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md](./AN05_ANALISE_CONTRATO_COLETA_IMPORTACAO.md). O documento confirma que D03 está aprovada no domínio, mas ainda não está integralmente aplicada no produto. Nenhuma alteração de produção foi realizada.
+
+
+## 8. Encaminhamento para validação inferencial C13
+
+Foi criado o [protocolo C13 de validação inferencial](./AN05_C13_PROTOCOLO_VALIDACAO_INFERENCIAL.md). O protocolo não fecha D05: ele explicita que a simulação inferencial só pode ser tratada como conclusiva depois de definidos cenário, natureza fixa/aleatória dos fatores, estimandos, população-alvo, método de inferência e elegibilidade do desenho.
+
+A próxima deliberação de D05 deve manter as duas estruturas físicas (peças distintas por dia e mesmas peças acompanhadas) como ramos diferentes. A matriz Peça×Dia baseada no identificador partId identifica o ramo observacional; não determina, sozinha, se Dia/Analista/Peça são efeitos fixos ou aleatórios, nem define quais componentes integram precisão intermediária. Essas escolhas dependem do objetivo metrológico e do universo de generalização.
+
+**Estado:** D05 permanece parcialmente especificada e pendente de ratificação. O protocolo C13 é documento de planejamento, não autorização de implementação nem aprovação de método.
