@@ -1,0 +1,101 @@
+{
+  "title": "AN-05 synthetic fixture manifest",
+  "generated_by": "gerar_fixtures_an05.py",
+  "generator": "xorshift32 + Box-Muller; Python standard library; output values rounded to 12 decimal places",
+  "data_unit": "mm",
+  "scenarios": [
+    {
+      "id": "C02",
+      "file": "AN05_C02_UMA_OBSERVACAO_AUSENTE.csv",
+      "seed": 20261202,
+      "n": 191,
+      "design": "4 days × 4 parts/day × 4 analysts × 3 planned replicates; one observation removed",
+      "expected": "One cell has 2 observations; remaining 63 cells have 3."
+    },
+    {
+      "id": "C03",
+      "file": "AN05_C03_AUSENCIA_ANALISTA_DIA.csv",
+      "seed": 20261202,
+      "n": 180,
+      "design": "C02 base design; all A04 observations on D04 removed",
+      "expected": "One analyst-day slice is absent; incomplete crossing, with remaining incidence graph connected."
+    },
+    {
+      "id": "C04",
+      "file": "AN05_C04_REPETICOES_DESIGUAIS.csv",
+      "seed": 20261202,
+      "n": 189,
+      "design": "C02 base design; two replicates removed from one cell and one from another",
+      "expected": "Cell replicate counts: 62 cells with 3, one with 2, one with 1."
+    },
+    {
+      "id": "C05",
+      "file": "AN05_C05_INTERACAO_FORTE.csv",
+      "seed": 20261205,
+      "n": 432,
+      "design": "6 days × 6 parts/day × 4 analysts × 3 replicates",
+      "generating_variances_mm2": {
+        "day": 0.2,
+        "part_within_day": 0.3,
+        "analyst": 0.15,
+        "day_by_analyst": 0.4,
+        "part_within_day_by_analyst": 0.8,
+        "repeatability": 0.1
+      },
+      "expected": "Strong Part(Day)×Analyst component."
+    },
+    {
+      "id": "C06",
+      "file": "AN05_C06_INTERACAO_ZERO.csv",
+      "seed": 20261206,
+      "n": 432,
+      "design": "6 days × 6 parts/day × 4 analysts × 3 replicates",
+      "generating_variances_mm2": {
+        "day": 0.2,
+        "part_within_day": 0.3,
+        "analyst": 0.15,
+        "day_by_analyst": 0.4,
+        "part_within_day_by_analyst": 0,
+        "repeatability": 0.1
+      },
+      "expected": "Part(Day)×Analyst generated at zero; raw moment estimate may be negative and REML may land on boundary."
+    },
+    {
+      "id": "C07",
+      "file": "AN05_C07_DESENHO_DESCONECTADO.csv",
+      "seed": 20261207,
+      "n": 96,
+      "design": "4 days × 4 parts/day × 4 analysts planned × 3 replicates; analysts A01/A02 measure P01/P02 only, A03/A04 measure P03/P04 only",
+      "expected": "Two disconnected components in the part-analyst incidence graph; cross-block comparisons are not identifiable."
+    }
+  ],
+  "independent_reml": {
+    "software": "statsmodels 0.14.6 MixedLM REML",
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3",
+    "scipy": "1.17.0",
+    "C05": {
+      "optimizer": "lbfgs",
+      "converged": true,
+      "warnings": [],
+      "max_abs_moment_vs_reml_mm2": 0.000360649919
+    },
+    "C06": {
+      "optimizer": "powell",
+      "converged": true,
+      "warnings": [
+        "The MLE may be on the boundary of the parameter space."
+      ],
+      "max_abs_moment_vs_reml_mm2": 0.001584988044,
+      "raw_moment_part_day_analyst_mm2": -0.001584988034,
+      "reml_part_day_analyst_mm2": 0
+    }
+  },
+  "limitations": [
+    "These are synthetic audit fixtures, not laboratory observations.",
+    "C02, C03, C04 and C07 are structural fixtures; no production estimator is validated by their creation.",
+    "C05/C06 REML comparisons are external exploratory reference calculations, not CI tests.",
+    "No confidence intervals, hypothesis tests, or production TypeScript implementation are validated by this manifest."
+  ]
+}
