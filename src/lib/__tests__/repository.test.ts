@@ -570,6 +570,31 @@ describe('integridade AN-05 na camada de persistência', () => {
     ).toThrow(/Réplica 1 duplicada/);
   });
 
+  it('impede duplicidade também nas operações de inclusão e edição unitária', () => {
+    const validation = createDimensionalValidation();
+    const first = an05Row(validation.id, 'm-an05-unit-1');
+    replaceMeasurements(validation.id, [first], 'Ana', 'linha base');
+
+    expect(() =>
+      addMeasurement(
+        an05Row(validation.id, 'm-an05-unit-2', { runOrder: 2 }),
+        'Ana',
+      ),
+    ).toThrow(/Réplica 1 duplicada/);
+
+    const second = an05Row(validation.id, 'm-an05-unit-3', {
+      analyst: 'A2',
+      runOrder: 3,
+    });
+    addMeasurement(second, 'Ana');
+    expect(() =>
+      updateMeasurement(
+        { ...second, analyst: 'A1' },
+        'Ana',
+      ),
+    ).toThrow(/Réplica 1 duplicada/);
+  });
+
   it('aceita a mesma réplica em células de analistas diferentes', () => {
     const validation = createDimensionalValidation();
     const saved = replaceMeasurements(
