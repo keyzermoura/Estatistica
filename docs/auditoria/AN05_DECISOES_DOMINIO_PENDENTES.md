@@ -150,3 +150,14 @@ Foi criado o [plano de correção AN-05 — Lotes 1 e 2](./AN05_PLANO_CORRECAO_L
 - **Conteúdo:** requisitos L1-RF/L2-RF, critérios de aceitação L1-CA/L2-CA, 30 casos de teste mínimos e gates de aprovação.
 - **Dependências:** D05 e C13 permanecem pendentes para liberação do modelo estatístico; o plano não os substitui.
 - **Estado:** plano proposto, aguardando aprovação. Não foram feitas alterações de produção nem executados os testes propostos.
+
+
+## 12. Inventário de cobertura dos testes Lotes 1 e 2
+
+Foi criado o [inventário de cobertura de testes dos Lotes 1 e 2](./AN05_INVENTARIO_COBERTURA_TESTES_LOTES_01_02.md), após inspeção da árvore de testes e dos arquivos `design-structure.test.ts`, `nested-dimensional.test.ts`, `nested.test.ts` e `spreadsheet.test.ts`.
+
+**Conclusão:** a suíte cobre casos clássicos de cruzamento, aninhamento, conectividade e ANOVA aninhada de um analista, mas não demonstra cobertura dos casos críticos D01/D03/D04. Em especial, o teste legado de planilha contém explicitamente `Réplica: 1`, portanto não testa a ausência da coluna/célula. O teste nested dimensional usa analista único e não protege contra mistura de analistas no adaptador.
+
+**Prioridade:** criar testes P0 para Analista ausente com Equipamento preenchido, Réplica ausente/duplicada e bloqueio do caminho nested multi-analista; em seguida P1 para identidade persistente da peça e estruturas A/B/parciais.
+
+**Estado:** inventário documental; nenhuma suíte executada nesta atividade. E-017 segue como plano proposto e não aprovado. Nenhum código de produção foi alterado.
