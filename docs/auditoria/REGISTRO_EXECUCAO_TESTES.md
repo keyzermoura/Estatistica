@@ -289,3 +289,15 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Saída:** [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json); gerador [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
 - **Limite:** uma realização sintética; não valida inferência, cobertura de IC, testes ou implementação TypeScript.
 - **Estado:** evidência complementar de fronteira; A-AN05-01 permanece aberto.
+
+### Execução E-011 — Cenário B incompleto/desbalanceado (C10)
+
+- **Data:** 2026-12-01.
+- **Tipo:** geração de fixtures sintéticas e comparação externa REML; não integrada à CI.
+- **Script:** [an05_c10_unbalanced_reml.py](./EVIDENCIAS/an05_c10_unbalanced_reml.py); [saída](./EVIDENCIAS/AN05_C10_REML_OUTPUT.json); [relatório](./AN05_C10_DESENHOS_INCOMPLETOS.md).
+- **Ambiente:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6.
+- **C10A:** 468 observações; quatro células ausentes; 156 células com 3 réplicas; grafo Peça–Analista conectado; REML convergiu sem avisos.
+- **C10B:** 409 observações; 160 células; 22 células com 1 réplica, 27 com 2 e 111 com 3; REML convergiu sem avisos.
+- **C10C:** 240 observações; 80 células; duas componentes conexas Peça–Analista; REML convergiu com aviso de fronteira; componente de Analista ≈ 5,75×10⁻⁸ mm².
+- **Conclusão limitada:** C10A/B demonstram apenas que os padrões sintéticos específicos foram ajustados por REML nesta realização. C10C evidencia que convergência não basta para liberar análise; contrastes entre componentes desconectadas não são sustentados pelo cruzamento observado. Não se conclui que todos os componentes sejam não estimáveis sem exame da matriz completa.
+- **Limitações:** uma realização por caso; sem avaliação de viés/cobertura, IC, testes, Satterthwaite/Kenward–Roger, bootstrap ou validação TypeScript. Fórmulas balanceadas por momentos não foram aplicadas. Nenhum código de produção foi alterado. A-AN05-01 permanece aberto.
