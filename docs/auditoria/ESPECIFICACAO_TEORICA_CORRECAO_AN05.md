@@ -1011,3 +1011,21 @@ A derivação vale somente para o desenho completamente cruzado e balanceado des
 O script [an05_crossed_reference.py](./EVIDENCIAS/an05_crossed_reference.py) gera o caso sintético C08 e calcula a ANOVA fatorial por momentos usando somente a biblioteca padrão do Python. O desenho é 5 dias × 8 mesmas peças × 4 analistas × 3 repetições (480 observações), semente 20261208. O resultado está em [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
 
 Na execução registrada, a identidade da soma de quadrados teve erro absoluto de aproximadamente \(2,27\times10^{-13}\). O estimador de repetibilidade foi \(0,0832147343\;mm^2\). A comparação independente com statsmodels MixedLM REML 0.14.6 convergiu por lbfgs, sem avisos; a maior diferença absoluta entre os oito componentes por momentos e REML foi \(0,0003805520\;mm^2\). Isso é uma verificação numérica da parametrização para esta realização, não validação de cobertura inferencial, IC, testes, dados desbalanceados ou motor de produção.
+
+
+#### 16.13.8 Verificação Monte Carlo preliminar dos EMS
+
+Foi realizada simulação independente com 20.000 realizações, semente 20261201, desenho 3 dias × 4 peças × 3 analistas × 2 repetições e componentes geradoras D=0,30; P=0,40; A=0,20; D×P=0,15; D×A=0,10; P×A=0,25; D×P×A=0,30; erro=0,08 mm². As médias simuladas dos quadrados médios ficaram próximas das esperanças teóricas:
+
+| Fonte | MS médio simulado (mm²) | EMS teórico (mm²) |
+|---|---:|---:|
+| Dia | 9,556850 | 9,580000 |
+| Peça | 10,281782 | 10,280000 |
+| Analista | 7,766744 | 7,780000 |
+| Dia × Peça | 1,585468 | 1,580000 |
+| Dia × Analista | 1,476660 | 1,480000 |
+| Peça × Analista | 2,171881 | 2,180000 |
+| Dia × Peça × Analista | 0,675407 | 0,680000 |
+| Erro | 0,079913 | 0,080000 |
+
+A concordância é compatível com a derivação dos EMS para o cenário balanceado. Trata-se de checagem algébrica/numérica preliminar; não substitui validação inferencial, comparação em múltiplas configurações, análise de cobertura de intervalos ou validação do motor de produção. Os valores e condições estão preservados no JSON C08.
