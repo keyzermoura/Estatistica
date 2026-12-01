@@ -412,3 +412,14 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Compatibilidade:** importador não estrito permanece disponível para outras famílias. As regras AN-05 são aplicadas à família dimensional por ausência de subtipo específico no domínio.
 - **Limitações:** não cobre integralmente todos os L1-T01…L1-T15 nem substitui auditoria final de PR; importação histórica incompleta ainda não possui marcador/proveniência explícita; fallback no diagnóstico estatístico e adaptador multi-analista permanecem sem correção.
 - **Estado:** Lote 1 implementado e CI aprovado em branch; aguarda revisão final e decisão de mesclagem. Não mesclado. Lote 2, D05 e C13 permanecem pendentes; AN-05 multi-analista não liberado.
+
+
+### Registro E-021 — auditoria item a item dos critérios de aceite do Lote 1
+
+- **Data:** 2026-12-01.
+- **Tipo:** auditoria de cobertura dos casos L1-T01…L1-T15 e ampliação de testes de domínio.
+- **Documento:** [AN05_AUDITORIA_ACEITE_LOTE_1.md](./AN05_AUDITORIA_ACEITE_LOTE_1.md).
+- **CI de código:** execução `46774009078`, commit `85e6c7fb293050a870088340b031322f97f45a8b`, sucesso — Typecheck, 34 arquivos de teste e build.
+- **Resultado:** T01–T04, T06–T14 atendidos por validação/teste ou comportamento documentado; T05 permanece pendente porque o modelo atual não possui registro independente de identidade física que permita detectar colisão de `partId` entre objetos diferentes; T15 permanece parcial porque registros incompletos já existentes são preservados sem alteração substantiva, mas não há fluxo de importação histórica incompleta com proveniência e classificação persistentes.
+- **Conclusão:** o Gate L1 não está formalmente fechado. A CI aprovada comprova os testes existentes, não elimina as pendências T05/T15 nem valida o motor estatístico.
+- **Próxima ação:** especificar mecanismo controlado de identidade de peça e fluxo de importação histórica incompleta; qualquer migração/alteração persistente deve ter escopo e aprovação próprios. O PR #4 permanece em rascunho e não mesclado.
