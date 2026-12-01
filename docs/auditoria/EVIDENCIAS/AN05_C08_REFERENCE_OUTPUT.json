@@ -1,0 +1,65 @@
+{
+  "fixture": "C08",
+  "seed": 20261208,
+  "design": {
+    "days": 5,
+    "parts": 8,
+    "analysts": 4,
+    "replicates": 3,
+    "n": 480
+  },
+  "generating_variances_mm2": {
+    "day": 0.3,
+    "part": 0.4,
+    "analyst": 0.2,
+    "day_part": 0.15,
+    "day_analyst": 0.1,
+    "part_analyst": 0.25,
+    "day_part_analyst": 0.3,
+    "repeatability": 0.08
+  },
+  "degrees_of_freedom": {
+    "day": 4,
+    "part": 7,
+    "analyst": 3,
+    "day_part": 28,
+    "day_analyst": 12,
+    "part_analyst": 21,
+    "day_part_analyst": 84,
+    "error": 320,
+    "total": 479
+  },
+  "raw_moment_variance_components_mm2": {
+    "day": 0.3926587430580792,
+    "part": 0.39599466534715133,
+    "analyst": 0.025686965321255074,
+    "day_part": 0.059468470513190465,
+    "day_analyst": 0.0812946811092953,
+    "part_analyst": 0.1341336759296104,
+    "day_part_analyst": 0.2997287416768733,
+    "repeatability": 0.08321473429185039
+  },
+  "independent_reml": {
+    "software": "statsmodels MixedLM 0.14.6",
+    "python": "3.13.5",
+    "numpy": "2.3.5",
+    "pandas": "2.2.3",
+    "scipy": "1.17.0",
+    "method": "REML, optimizer lbfgs, maxiter 2000",
+    "converged": true,
+    "warnings": [],
+    "variance_components_mm2": {
+      "day": 0.3924216088525432,
+      "part": 0.3963752173276487,
+      "analyst": 0.02577377562214442,
+      "day_part": 0.05949506108258811,
+      "day_analyst": 0.08125847600980299,
+      "part_analyst": 0.13409947917666742,
+      "day_part_analyst": 0.2997191724675803,
+      "repeatability": 0.08321429847706822
+    },
+    "max_absolute_difference_moments_vs_reml_mm2": 0.0003805519804973567
+  },
+  "ss_identity_absolute_error": 2.2737367544323206e-13,
+  "scope": "Synthetic balanced scenario B control. Confirms the balanced ANOVA decomposition and numerical agreement with an independent REML fit for this generated realization only. Does not validate production TypeScript, confidence intervals, tests, or unbalanced designs."
+}
