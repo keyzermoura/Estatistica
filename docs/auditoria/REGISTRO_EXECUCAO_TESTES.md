@@ -285,7 +285,7 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Variância geradora D×P×A:** zero; demais componentes conforme manifesto C09.
 - **Método dos momentos:** estimativa bruta D×P×A = −0,004503372619 mm²; repetibilidade = 0,087237699636 mm².
 - **REML:** statsmodels 0.14.6 MixedLM, Powell, convergiu com aviso de fronteira; D×P×A ≈ 6,57×10⁻¹¹ mm²; repetibilidade = 0,084428581382 mm².
-- **Diferença absoluta máxima:** 0,004503372685 mm², correspondente à componente negativa por momentos versus fronteira REML. Sem essa componente, máximo = 0,000893035550 mm².
+- **Diferença absoluta máxima:** 0,004503372685 mm², correspondente à componente negativa por momentos versus fronteira REML. Excluindo a componente na fronteira, a maior diferença remanescente foi 0,002809118253 mm² (repetibilidade).
 - **Saída:** [AN05_C09_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C09_REFERENCE_OUTPUT.json); gerador [an05_crossed_boundary_reference.py](./EVIDENCIAS/an05_crossed_boundary_reference.py).
 - **Limite:** uma realização sintética; não valida inferência, cobertura de IC, testes ou implementação TypeScript.
 - **Estado:** evidência complementar de fronteira; A-AN05-01 permanece aberto.
