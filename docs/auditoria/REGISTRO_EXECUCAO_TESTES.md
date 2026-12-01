@@ -301,3 +301,16 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **C10C:** 240 observações; 80 células; duas componentes conexas Peça–Analista; REML convergiu com aviso de fronteira; componente de Analista ≈ 5,75×10⁻⁸ mm².
 - **Conclusão limitada:** C10A/B demonstram apenas que os padrões sintéticos específicos foram ajustados por REML nesta realização. C10C evidencia que convergência não basta para liberar análise; contrastes entre componentes desconectadas não são sustentados pelo cruzamento observado. Não se conclui que todos os componentes sejam não estimáveis sem exame da matriz completa.
 - **Limitações:** uma realização por caso; sem avaliação de viés/cobertura, IC, testes, Satterthwaite/Kenward–Roger, bootstrap ou validação TypeScript. Fórmulas balanceadas por momentos não foram aplicadas. Nenhum código de produção foi alterado. A-AN05-01 permanece aberto.
+
+### Execução E-012 — simulação repetida C11 dos padrões incompletos
+
+- **Data:** 2026-12-01.
+- **Tipo:** estudo Monte Carlo externo, fora da CI e sem execução do motor TypeScript de produção.
+- **Cenários:** C10A, C10B e C10C; 50 realizações por cenário; 150 ajustes REML.
+- **Ambiente:** Python 3.13.5; NumPy 2.3.5; pandas 2.2.3; SciPy 1.17.0; statsmodels 0.14.6; MixedLM REML; lbfgs; máximo 1.000 iterações.
+- **Resultado:** C10A 50/50 convergentes, 20 avisos de fronteira/singularidade e 4 avisos de Hessiana não definida positiva; C10B 50/50, 10 e 2; C10C 47/50, 22 e 10.
+- **Falhas C10C:** réplicas 25, 39 e 43; falha de convergência/gradiente, com avisos adicionais de fronteira e Hessiana em parte dos ajustes.
+- **Conclusão:** convergência isolada não valida componentes nem inferências. A configuração C10C mostrou instabilidade importante. Evidência exploratória, limitada a 50 réplicas por padrão e uma configuração geradora.
+- **Artefatos:** [relatório](./AN05_C11_SIMULACAO_REPETIDA.md), [script](./EVIDENCIAS/an05_c11_monte_carlo.py), [resumo](./EVIDENCIAS/AN05_C11_MONTE_CARLO_SUMMARY.json). O script também gera CSV com as 150 realizações.
+- **Limitações:** sem IC, testes, cobertura, bootstrap, Satterthwaite/Kenward–Roger, grade de variâncias ou validação TypeScript.
+- **Estado:** Executado como estudo externo; não é aprovação de software. Nenhum código de produção foi alterado.
