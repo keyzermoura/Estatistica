@@ -1,9 +1,9 @@
 # Registro de Execução dos Testes — ValidaMétodo
 
-- **Versão:** 0.2
+- **Versão:** 0.3
 - **Data de abertura:** 2026-12-01
 - **Plano relacionado:** [PLANO_VALIDACAO_MOTOR_ESTATISTICO.md](./PLANO_VALIDACAO_MOTOR_ESTATISTICO.md)
-- **Estado geral:** suíte existente executada pela CI com sucesso; casos específicos AN05-T01 e AN05-T03 ainda não executados.
+- **Estado geral:** AN05-T01 e AN05-T03 executados em branch de auditoria; ambos reprovados nos critérios definidos. A suíte preexistente permanece aprovada, mas a CI da branch falha nos dois novos casos.
 
 ## 1. Regras de registro
 
@@ -23,9 +23,9 @@ Um caso somente poderá ser marcado como aprovado ou reprovado após execução 
 
 | ID | Achado | Caso | Estado | Resultado observado |
 |---|---|---|---|---|
-| AN05-T01 | AN-05 | Diagnóstico da estrutura experimental | Aguardando execução | Não executado isoladamente; revisão estática preliminar registrada em E-002 |
+| AN05-T01 | AN-05 | Diagnóstico da estrutura experimental | Executado — reprovado | `canRunNestedAnova` retornou `true` apesar de três analistas por peça (E-004) |
 | AN05-T02 | AN-05 | Inspeção do adaptador dimensional | Aguardando execução | Revisão estática preliminar registrada em E-002; sem teste dinâmico |
-| AN05-T03 | AN-05 | Dados sintéticos com efeitos conhecidos | Aguardando execução | Não executado |
+| AN05-T03 | AN-05 | Dados sintéticos com efeitos conhecidos | Executado — reprovado | σ_rep observado 0,0374166 mm; referência intra-analista 0,0141421 mm (E-004) |
 | AN05-T04 | AN-05 | Controle positivo de compatibilidade | Especificado | Ainda não executado |
 | AN01-T01 | AN-01 | Variância residual zero e médias diferentes | Especificado | Ainda não executado |
 | AN01-T02 | AN-01 | Variância residual zero e médias iguais | Especificado | Ainda não executado |
@@ -80,6 +80,41 @@ Um caso somente poderá ser marcado como aprovado ou reprovado após execução 
 - **Estado dos casos:** AN05-T01 e AN05-T03 continuam não executados. Não declarar aprovação/reprovação dinâmica com base nesta inspeção.
 - **Evidência:** blobs e linhas consultados no commit acima; plano de validação AN-05.
 
+
+### Execução E-003 — Primeira execução dos testes AN-05 (exploratória)
+
+- **Data/hora:** 2026-12-01, início às 12:30:18 UTC
+- **Tipo:** CI automatizada em pull request
+- **Branch:** `audit/an05-multi-analyst-tests`
+- **Commit SHA:** `0770e590b9b5c754bfa98c2f0ead4ac9dc9e97db`
+- **Pull request:** [#3 — Testes AN-05 multi-analista](https://github.com/keyzermoura/Estatistica/pull/3)
+- **Workflow:** run ID `46646791652`
+- **Comandos:** `npm ci`; `npx tsc -b`; `npx vitest run`
+- **Resultado:** TypeScript aprovado; 34 arquivos e 314 testes preexistentes aprovados; os dois novos casos falharam; total de 35 arquivos e 316 testes.
+- **AN05-T01:** reprovado — `diagnosis.canRunNestedAnova` retornou `true`, contrariando o critério de bloqueio/encaminhamento quando cada peça tem múltiplos analistas.
+- **AN05-T03:** esta primeira asserção foi inadequada para quantificar o componente: a função de alto nível retornou `not_evaluated` e o teste tentou exigir veredito avaliável antes de extrair o componente. Não usar esta tentativa como resultado numérico de T03; o teste foi ajustado para chamar diretamente o adaptador.
+- **Build:** ignorado pela CI após falha da etapa Vitest.
+- **Estado:** execução exploratória; T01 com falha observada; T03 requer reteste corrigido.
+- **Evidência:** [GitHub Actions — execução 46646791652](https://github.com/keyzermoura/Estatistica/actions/runs/46646791652).
+
+### Execução E-004 — Reteste direto do adaptador dimensional AN-05
+
+- **Data/hora:** 2026-12-01, início às 12:32:14 UTC
+- **Tipo:** CI automatizada em pull request
+- **Branch:** `audit/an05-multi-analyst-tests`
+- **Commit SHA:** `a56fe6e913870497467492d232f7f68002cb88d6`
+- **Pull request:** [#3 — Testes AN-05 multi-analista](https://github.com/keyzermoura/Estatistica/pull/3)
+- **Workflow:** run ID `46647050155`; job ID `142640954321`
+- **Ambiente:** Ubuntu; Node.js `20.20.2`; npm `10.8.2`
+- **Comandos:** `npm ci`; `npx tsc -b`; `npx vitest run`; build não executado porque Vitest falhou.
+- **Resultado geral:** TypeScript aprovado; 34 arquivos preexistentes aprovados; os dois casos AN-05 falharam. Total: 35 arquivos, 314 testes aprovados e 2 reprovados.
+- **AN05-T01 — Executado/reprovado:** o conjunto sintético tem 8 peças, 2 dias, 3 analistas por peça, 2 repetições por analista e 48 observações. O diagnóstico identificou os fatores, mas retornou `canRunNestedAnova = true`. O critério exige que o modelo simples Dia > Peça > Réplica não seja autorizado sem separar o efeito de analista ou bloquear/encaminhar o desenho.
+- **AN05-T03 — Executado/reprovado:** o adaptador `dimensionalNestedDayStudy` retornou componente de repetibilidade com desvio-padrão `0.03741657386773862 mm`. A referência intra-analista é `sqrt(0.0002) = 0.01414213562373095 mm`, pois dentro de cada analista as duas repetições são -0,01 e +0,01 mm, com MSE = 0,0002 mm². O resultado observado equivale a `sqrt(0.0014)` e incorpora a dispersão entre os três analistas no resíduo.
+- **Diferença:** razão entre desvio-padrões observado e referência ≈ 2,6458; variância observada é 7 vezes a referência intra-analista.
+- **Conclusão técnica:** os dois critérios falham no comportamento atual. T01 confirma a lacuna de diagnóstico/seleção do modelo; T03 demonstra numericamente a contaminação da repetibilidade pela variação sistemática entre analistas no adaptador Dia > Peça.
+- **Evidência:** [GitHub Actions — execução 46647050155](https://github.com/keyzermoura/Estatistica/actions/runs/46647050155); [commit testado](https://github.com/keyzermoura/Estatistica/commit/a56fe6e913870497467492d232f7f68002cb88d6); [arquivo de teste](https://github.com/keyzermoura/Estatistica/blob/audit/an05-multi-analyst-tests/src/stats/__tests__/an05-multi-analyst.test.ts).
+- **Limites:** resultado baseado no conjunto sintético determinístico especificado; não substitui validação com desenhos experimentais reais e independentes. Nenhum código de produção foi modificado.
+
 ## 4. Modelo obrigatório para novas execuções
 
 Copiar este bloco para cada rodada:
@@ -110,7 +145,7 @@ Copiar este bloco para cada rodada:
 
 | ID | Caso relacionado | Descrição | Severidade | Evidência | Situação |
 |---|---|---|---|---|---|
-| A preencher | A preencher | A preencher | A definir | A anexar | Não aberto |
+| A-AN05-01 | AN05-T01 / AN05-T03 | O modelo Dia > Peça autoriza o uso de ANOVA aninhada sem separar múltiplos analistas por peça; o adaptador incorpora os offsets dos analistas ao componente residual/repetibilidade. | Alta | E-004; run 46647050155; PR #3 | Aberto — aguardando decisão/correção |
 
 ## 6. Integridade e rastreabilidade
 
