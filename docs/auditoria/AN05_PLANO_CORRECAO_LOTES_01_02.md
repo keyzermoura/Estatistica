@@ -182,3 +182,14 @@ Falha em qualquer caso crítico mantém o lote bloqueado; não compensar falhas 
 **Próximo gate:** revisão/aprovação deste plano. Após aprovação, executar Lote 1 em branch isolada, sem alterações estatísticas, preservando dados históricos. O Lote 2 deve depender dos validadores e contratos aprovados no Lote 1.
 
 **Não realizado:** nenhuma alteração de código de produção; nenhum teste novo executado; nenhuma migração; nenhuma mudança em registros históricos; nenhuma liberação do AN-05 multi-analista.
+
+
+## 10. Atualização de execução — Lote 1 (E-020)
+
+O plano e a especificação P0 foram aprovados para execução do Lote 1. A primeira implementação foi realizada na branch `fix/an05-lote-1-integridade-dados`, PR #4 em rascunho e não mesclado.
+
+**Evidência de CI no commit avaliado `4516b72becf7461db19b7c17387b6d0366e21254`:** execução `46773695047` concluída com sucesso (Typecheck, 34 arquivos de teste, build).
+
+Foram integrados validadores de Analista/Peça/Dia/Réplica, importação dimensional estrita, alerta de lacunas, bloqueio no limite de persistência e preservação de registros históricos incompletos inalterados. Os critérios L1-T01…L1-T15 ainda precisam de revisão item a item; portanto, o Lote 1 não é declarado formalmente encerrado.
+
+**Não incluído:** alteração do diagnóstico estatístico, adaptador Gage R&R, motor estatístico, migração ou reclassificação automática de dados. Lote 2 permanece a próxima atividade após fechamento do Lote 1. D05/C13 continuam gates independentes.
