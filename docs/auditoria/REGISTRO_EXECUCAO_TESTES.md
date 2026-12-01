@@ -154,3 +154,8 @@ Copiar este bloco para cada rodada:
 - Se o commit testado mudar, iniciar nova execução.
 - Evidências devem ser identificadas por caso e execução, por exemplo: `E-003/AN05-T01`.
 - Não armazenar dados laboratoriais identificáveis ou confidenciais neste repositório sem autorização e avaliação de segurança.
+
+
+## Referência teórica AN-05
+
+A fundamentação metrológica, o modelo misto hierárquico-cruzado, as componentes de variância, os métodos de estimação, graus de liberdade, intervalos de confiança, regras de diagnóstico e critérios de validação da correção AN-05 estão consolidados em [ESPECIFICACAO_TEORICA_CORRECAO_AN05.md](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md). Este documento é uma especificação teórica; não registra correção implementada nem altera o estado dos testes.
