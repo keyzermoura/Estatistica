@@ -260,3 +260,16 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Saída:** [AN05_C08_REFERENCE_OUTPUT.json](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json); método e comparação detalhados em [AN05_COMPARACAO_INDEPENDENTE_REML.md](./AN05_COMPARACAO_INDEPENDENTE_REML.md), seção 8.
 - **Limites:** uma realização sintética balanceada; não valida IC, testes, cobertura, dados desbalanceados, covariâncias adicionais, nem implementação TypeScript. REML externo não integra a CI. C08 não executa o motor de produção.
 - **Estado AN-05:** derivação balanceada do cenário B e comparação numérica inicial registradas; A-AN05-01 permanece aberto. Nenhum código de produção foi modificado.
+
+
+### Execução E-009 — verificação Monte Carlo preliminar dos EMS do cenário B
+
+- **Data:** 2026-12-01.
+- **Tipo:** simulação estatística independente da implementação de produção.
+- **Simulações:** 20.000; semente 20261201.
+- **Desenho:** 3 dias × 4 peças × 3 analistas × 2 repetições.
+- **Componentes geradoras (mm²):** D=0,30; P=0,40; A=0,20; D×P=0,15; D×A=0,10; P×A=0,25; D×P×A=0,30; erro=0,08.
+- **MS médio observado versus EMS teórico (mm²):** D 9,556850/9,580000; P 10,281782/10,280000; A 7,766744/7,780000; D×P 1,585468/1,580000; D×A 1,476660/1,480000; P×A 2,171881/2,180000; D×P×A 0,675407/0,680000; erro 0,079913/0,080000.
+- **Conclusão limitada:** a proximidade apoia a derivação dos EMS para o modelo aleatório completamente balanceado. Não valida IC, testes, cobertura, dados desbalanceados ou código de produção.
+- **Referências:** [Especificação teórica AN-05, Apêndice 16.13](./ESPECIFICACAO_TEORICA_CORRECAO_AN05.md); [comparação REML, seção 9](./AN05_COMPARACAO_INDEPENDENTE_REML.md); [saída C08](./EVIDENCIAS/AN05_C08_REFERENCE_OUTPUT.json).
+- **Estado:** evidência preliminar complementar; A-AN05-01 permanece aberto e nenhuma alteração de produção foi realizada.
