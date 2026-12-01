@@ -64,3 +64,8 @@ As categorias de avisos podem se sobrepor. “Convergiu” significa que o otimi
 - Script reproduzível: [an05_c12_sensitivity.py](./EVIDENCIAS/an05_c12_sensitivity.py)
 - Resumo: [AN05_C12_SENSITIVITY_SUMMARY.json](./EVIDENCIAS/AN05_C12_SENSITIVITY_SUMMARY.json)
 - O script gera CSV com as 100 tentativas, incluindo semente, tamanho amostral, convergência, avisos e estimativas, no diretório informado por `--output-dir`.
+
+
+## Adendo de integridade da reprodução — 2026-12-01
+
+Uma auditoria posterior identificou erro de sintaxe no script inicialmente versionado, na contagem de estimativas abaixo de `1e-6`. O script foi corrigido em commit posterior. A execução integral de 100 ajustes ainda não foi concluída após a correção: a tentativa de reprodução no ambiente disponível foi interrompida pelo limite de tempo durante o terceiro padrão. Portanto, os resultados numéricos e as taxas de convergência desta versão devem ser considerados **provisórios/não reproduzidos**, não evidência confirmada pelo script. A tabela e os achados ficam preservados para rastreabilidade, mas não devem sustentar decisões de aceitação ou especificação até a execução integral gerar novo JSON e CSV, com comparação dos resultados. Nenhum código de produção foi alterado.
