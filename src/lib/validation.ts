@@ -170,12 +170,20 @@ export function validateAn05ReplicateSequence(
   }
   const warnings: string[] = [];
   for (const cell of cells.values()) {
-    const max = Math.max(...cell.replicates);
-    const missing = Array.from({ length: max }, (_, index) => index + 1)
-      .filter((replicate) => !cell.replicates.has(replicate));
+    const ordered = [...cell.replicates].sort((a, b) => a - b);
+    const missing: number[] = [];
+    let expected = 1;
+    for (const replicate of ordered) {
+      while (expected < replicate && missing.length < 20) {
+        missing.push(expected);
+        expected += 1;
+      }
+      expected = replicate + 1;
+    }
     if (missing.length) {
+      const suffix = expected < ordered[ordered.length - 1] ? ', …' : '';
       warnings.push(
-        `${cell.label}: sequência de réplicas com lacuna(s) (${missing.join(', ')} ausente(s)); confira o desbalanceamento. Nenhuma réplica foi renumerada.`,
+        `${cell.label}: sequência de réplicas com lacuna(s) (${missing.join(', ')}${suffix} ausente(s)); confira o desbalanceamento. Nenhuma réplica foi renumerada.`,
       );
     }
   }
