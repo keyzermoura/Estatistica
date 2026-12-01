@@ -776,3 +776,32 @@ Antes de incorporar as equações ao motor, executar as verificações:
 - teste de sensibilidade quando o efeito de dia e a distribuição de peças por dia não forem intercambiáveis.
 
 A implementação só poderá ser validada quando o código, a referência independente, o modelo e as opções de efeitos fixos/aleatórios forem equivalentes e as diferenças estiverem dentro de tolerâncias pré-registradas.
+
+
+### 16.11 Checagem numérica preliminar dos EMS
+
+Como controle independente da álgebra, foi executada uma simulação Monte Carlo fora da CI do repositório, com 20.000 conjuntos gerados sob o modelo aleatório balanceado desta seção. Foram usados \(d=3\), \(p=4\), \(a=3\), \(r=2\), semente pseudoaleatória 20261201 e componentes geradoras:
+
+| Componente | Variância geradora |
+|---|---:|
+| Dia, \(\sigma_D^2\) | 0,70 |
+| Peça(Dia), \(\sigma_{P(D)}^2\) | 0,50 |
+| Analista, \(\sigma_A^2\) | 0,40 |
+| Dia × Analista, \(\sigma_{DA}^2\) | 0,30 |
+| Peça(Dia) × Analista, \(\sigma_{PA(D)}^2\) | 0,20 |
+| Erro, \(\sigma_e^2\) | 0,10 |
+
+A comparação entre a esperança teórica e a média empírica dos quadrados médios foi:
+
+| Fonte | EMS teórico | Média simulada |
+|---|---:|---:|
+| D | 22,7000 | 22,7078 |
+| P(D) | 3,5000 | 3,5077 |
+| A | 12,5000 | 12,4944 |
+| DA | 2,9000 | 2,9064 |
+| PA(D) | 0,5000 | 0,4992 |
+| E | 0,1000 | 0,1000 |
+
+Aplicando os estimadores por momentos às médias simuladas, foram recuperados aproximadamente: \(\widehat{\sigma_D^2}=0,6997\), \(\widehat{\sigma_{P(D)}^2}=0,5014\), \(\widehat{\sigma_A^2}=0,3995\), \(\widehat{\sigma_{DA}^2}=0,3009\), \(\widehat{\sigma_{PA(D)}^2}=0,1996\) e \(\widehat{\sigma_e^2}=0,1000\).
+
+Esta checagem dá suporte preliminar à consistência dos EMS e dos estimadores balanceados, inclusive à correção do contraste de dia. Ela **não** substitui um script de referência versionado, testes automatizados reproduzíveis, comparação com software estatístico independente nem validação da implementação TypeScript. Esses itens permanecem pendentes para a etapa de validação formal.
