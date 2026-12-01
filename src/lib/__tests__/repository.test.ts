@@ -648,7 +648,7 @@ describe('integridade AN-05 na camada de persistência', () => {
     });
     const changedLegacy = {
       ...getBundle(validation.id)!.measurements[0],
-      value: legacy.value + 0.25,
+      value: (legacy.value ?? 0) + 0.25,
     };
     expect(() =>
       replaceMeasurements(validation.id, [changedLegacy], 'Ana', 'alterar resultado legado'),
