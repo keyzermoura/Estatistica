@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
 import { replaceMeasurements, updateValidation } from '../../lib/repository';
-import { assertMeasurementIdentities, validateAn05MeasurementData } from '../../lib/validation';
+import {\n  assertMeasurementIdentities,\n  validateAn05MeasurementData,\n  validateAn05ReplicateSequence,\n} from '../../lib/validation';
 import {
   computeBufferSha256,
   downloadDesignTemplate,
@@ -448,7 +448,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         toast.push('Nenhuma linha com valor ou texto foi encontrada na planilha.', 'danger');
         return;
       }
-      assertMeasurementIdentities(rows, bundle.method.family);
+      if (!dimensional) assertMeasurementIdentities(rows, bundle.method.family);
       const balanceWarnings = validateImportBalance(rows, bundle.method.family);
       const an05Warnings = dimensional
         ? validateAn05MeasurementData(
@@ -503,22 +503,24 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     }
   };
 
+  const an05RowsForReview = measurements
+    .filter(
+      (row) =>
+        row.value !== null ||
+        row.textValue.trim() !== '' ||
+        row.analyst.trim() !== '' ||
+        row.day.trim() !== '' ||
+        (row.partId ?? '').trim() !== '' ||
+        row.equipment.trim() !== '' ||
+        row.sample.trim() !== '' ||
+        row.lot.trim() !== '',
+    )
+    .map((row) => ({ ...row, validationId: bundle.validation.id }));
   const an05IntegrityWarnings = dimensional
-    ? validateAn05MeasurementData(
-        measurements
-          .filter(
-            (row) =>
-              row.value !== null ||
-              row.textValue.trim() !== '' ||
-              row.analyst.trim() !== '' ||
-              row.day.trim() !== '' ||
-              (row.partId ?? '').trim() !== '' ||
-              row.equipment.trim() !== '' ||
-              row.sample.trim() !== '' ||
-              row.lot.trim() !== '',
-          )
-          .map((row) => ({ ...row, validationId: bundle.validation.id })),
-      )
+    ? [
+        ...validateAn05MeasurementData(an05RowsForReview),
+        ...validateAn05ReplicateSequence(an05RowsForReview),
+      ]
     : [];
 
   const bundleForExport = { ...bundle, measurements };
