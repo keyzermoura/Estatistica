@@ -1284,8 +1284,8 @@ export function replaceMeasurements(
         ...normalizeMeasurement({
           ...measurement,
           partRecordId: measurement.partRecordId ?? previous?.partRecordId ?? null,
-          integrityStatus: measurement.integrityStatus ?? previous?.integrityStatus ?? 'complete',
-          legacyImportBatchId: measurement.legacyImportBatchId ?? previous?.legacyImportBatchId ?? null,
+          integrityStatus: previous?.integrityStatus ?? 'complete',
+          legacyImportBatchId: previous?.legacyImportBatchId ?? null,
         }),
         validationId,
       };
@@ -1355,7 +1355,7 @@ export function replaceMeasurements(
 export function addMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
-  const next = normalizeMeasurement(measurement);
+  const next = normalizeMeasurement({ ...measurement, integrityStatus: 'complete', legacyImportBatchId: null });
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
     if (isEmptyAn05Placeholder(next)) {
@@ -1416,7 +1416,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
 export function updateMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
-  const next = normalizeMeasurement(measurement);
+  const beforeMeasurement = before ? mapMeasurement(before) : null;
+  const next = normalizeMeasurement({
+    ...measurement,
+    integrityStatus: beforeMeasurement?.integrityStatus ?? 'complete',
+    legacyImportBatchId: beforeMeasurement?.legacyImportBatchId ?? null,
+  });
   const family = methodFamilyForValidation(measurement.validationId);
   if (family === 'dimensional') {
     if (isEmptyAn05Placeholder(next)) {
