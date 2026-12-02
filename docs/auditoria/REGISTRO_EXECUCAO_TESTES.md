@@ -431,3 +431,17 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **CI:** execução `46774516530`, sucesso — Typecheck, 34 arquivos de teste e build.
 - **Ajustes:** linhas dimensionais totalmente vazias não são persistidas como observações; inclusão/edição unitária vazia é rejeitada; qualquer campo de conteúdo preenchido aciona a revisão de integridade.
 - **Limite:** T05 e T15 continuam pendentes conforme a auditoria de aceite; a proposta de solução está documentada e aguarda aprovação.
+
+
+### Registro E-022 — migração v5, cadastro controlado de peças e importação histórica AN-05
+
+- **Data:** 2026-12-02.
+- **Aprovação:** proposta T05/T15 aprovada pelo usuário, incluindo migração aditiva.
+- **Branch/PR:** `fix/an05-lote-1-integridade-dados`; PR #4 em rascunho, não mesclado.
+- **Commit de código/testes avaliado:** `5f2227de06feb55908ece6bf34f711e445fcf9e4`.
+- **CI:** run `46776948571`, sucesso — Typecheck, 34 arquivos de teste, 351 testes e build de produção.
+- **Schema v5:** `dimensional_parts`, `historical_import_batches`, `part_record_id`, `integrity_status`, `legacy_import_batch_id`; Réplica nullable sem default 1.
+- **T05:** código de peça gerado e único por validação; vínculo obrigatório em medições dimensionais novas; legado não verificado até reconciliação.
+- **T15:** importação histórica com origem, hash, justificativa e responsável; campos ausentes preservados; Réplica NULL; `incomplete_legacy`; regularização auditada; bloqueio da análise enquanto houver pendências.
+- **Preservação:** migração mantém valores e IDs antigos; não imputa Analista/Réplica nem renumera códigos legados.
+- **Limites:** nenhuma alteração nas fórmulas Gage R&R, diagnóstico estrutural ou adaptador dimensional. Lote 2, D05 e C13 continuam pendentes.
