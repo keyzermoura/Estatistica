@@ -146,7 +146,7 @@ export function analyzeValidation(
   const iso5725 =
     labs.length >= 2 && unique(numericUsed.map((m) => m.level)).length >= 1
       ? iso5725Analysis(
-          numericUsed.map((m) => ({
+          numericUsed.filter((m) => m.replicate !== null).map((m) => ({
             lab: labKey(m) || 'Lab 1',
             level: m.level || 'nível',
             replicate: m.replicate,
