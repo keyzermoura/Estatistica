@@ -127,3 +127,100 @@ Portanto, os campos acima não podem ser preenchidos por inferência. A seleçã
 ## 10. Limites desta proposta
 
 Este documento não escolhe a característica física do AN-05, não atribui tolerância, não estabelece Δ_A, não aprova a equivalência, não executa C13, não ratifica D05 e não altera código ou dados de produção. A aprovação do requisito geral não substitui a identificação concreta do mensurando do estudo atual.
+
+
+## 11. Ficha de coleta de evidências técnicas do mensurando — preenchimento pendente
+
+**Finalidade:** transformar os gates G-M01 a G-M05 em uma coleta verificável, sem presumir a característica física do AN-05. Esta ficha é um instrumento documental; sua inclusão não significa que os dados técnicos já tenham sido fornecidos ou aprovados.
+
+### 11.1 Identificação e definição física
+
+| Campo | Informação a preencher | Evidência mínima / verificação |
+|---|---|---|
+| Identificador do estudo | AN-05 | Referência ao protocolo/estudo vigente |
+| Identificador do mensurando | Pendente | Código único, estável e vinculado à validação |
+| Nome da característica física | **Pendente — não inferir** | Termo dimensional específico, sem usar apenas “Y”, “dimensão” ou “medida” |
+| Produto e modelo/família | Pendente | Identificação inequívoca do produto avaliado |
+| Componente/parte | Pendente | Descrição da parte efetivamente medida |
+| Região, seção, ponto e orientação | Pendente | Desenho, fotografia técnica anotada ou instrução que permita localizar e orientar a medição |
+| Definição do mensurando | Pendente | Enunciado da grandeza, do objeto, das condições relevantes e do estado do objeto |
+
+### 11.2 Método e sistema de medição
+
+| Campo | Informação a preencher | Evidência mínima / verificação |
+|---|---|---|
+| Método/procedimento | Pendente | Código, título, revisão e vigência do procedimento |
+| Preparação/condicionamento | Pendente | Condições de preparação, estabilização e ambiente, quando relevantes |
+| Posicionamento e força de contato | Pendente | Instrução operacional, quando aplicável ao método |
+| Instrumento | Pendente | Tipo, fabricante, modelo e identificação patrimonial/serial, conforme aplicável |
+| Faixa de medição | Pendente | Especificação do fabricante ou documento metrológico aplicável |
+| Resolução | Pendente | Valor e unidade documentados para a configuração efetivamente usada |
+| Calibração/verificação | Pendente | Certificado/registro, validade e rastreabilidade aplicáveis |
+| Operadores e condições | Pendente | Critérios de seleção/qualificação e condições que possam influenciar o resultado |
+
+Não aceitar “Paquimetro” como identificação suficiente do sistema de medição. A designação presente em AN05-T03 é apenas texto do cenário sintético e não comprova qual instrumento foi ou será utilizado.
+
+### 11.3 Especificação e uso do resultado
+
+| Campo | Informação a preencher | Evidência mínima / verificação |
+|---|---|---|
+| Valor nominal | Pendente ou não aplicável, com justificativa | Fonte técnica e revisão, se houver |
+| Limite inferior/superior | Pendente ou não estabelecido, com justificativa | Fonte controlada, unidade e regra de interpretação |
+| Faixa de trabalho | Pendente | Justificativa técnica e cobertura dos valores esperados |
+| Fonte técnica | Pendente | Norma, desenho, especificação, contrato ou documento controlado; identificação, revisão, data e trecho aplicável |
+| Uso pretendido | Pendente | Decisão que será sustentada pelo resultado e população à qual se aplica |
+| Regra de decisão | Pendente | Critério de conformidade, tratamento da incerteza e risco de decisão, quando houver declaração de conformidade |
+| Consequência de decisão incorreta | Pendente | Descrição qualitativa e, se disponível, classificação de risco aprovada |
+
+Se nominal ou limites não existirem para o uso pretendido, o responsável técnico deverá registrar “não estabelecido” ou “não aplicável”, justificar e obter aprovação. Não reutilizar LSL=9 e USL=11 do T03 como especificação real.
+
+### 11.4 Controle documental e aprovação
+
+| Campo | Registro |
+|---|---|
+| Responsável pelo preenchimento | Pendente |
+| Responsável pela revisão técnica | Pendente |
+| Autoridade aprovadora | Pendente |
+| Documentos anexos / identificadores | Pendente |
+| Versão da definição do mensurando | Pendente |
+| Data de vigência | Pendente |
+| Data da aprovação | Pendente |
+| Situação | **Não preenchida / não aprovada** |
+| Avaliação de impacto sobre observações existentes | Pendente; obrigatória se houver dados anteriores ou alteração de definição |
+
+### 11.5 Matriz de fechamento dos gates
+
+| Gate | Critério objetivo de fechamento | Evidência que deve ser anexada | Situação atual |
+|---|---|---|---|
+| G-M01 | Característica física, produto/componente e localização da medição definidos sem ambiguidade | Ficha preenchida e referência técnica/visual | Pendente |
+| G-M02 | Método, procedimento, instrumento e resolução identificados e adequados ao uso | Procedimento vigente e registros do instrumento/sistema | Pendente |
+| G-M03 | Nominal/faixa/limites rastreados à fonte controlada, ou ausência justificada e aprovada | Documento técnico com revisão e trecho aplicável, ou justificativa formal | Pendente |
+| G-M04 | Uso pretendido, risco e regra de decisão definidos | Registro técnico/qualidade aprovado | Pendente |
+| G-M05 | Ficha completa, revisada, aprovada e versionada antes da análise confirmatória | Aprovação registrada, versão congelada e anexos identificados | Pendente |
+| G-M06 | Margem Δ_A derivada e aprovada a partir do mensurando, uso, risco e evidência metrológica | Memória de cálculo/justificativa e aprovação específica | Bloqueado até conclusão de G-M01 a G-M05 |
+
+**Regra de gate:** marcar um gate como concluído somente quando a evidência indicada estiver disponível, identificada e revisada. Declaração sem documento-fonte, campo preenchido sem rastreabilidade ou aprovação implícita não fecha gate. A ficha preenchida pelo responsável técnico não substitui a revisão/aprovação exigida.
+
+### 11.6 Avaliação da margem Δ_A — não preencher nesta etapa
+
+Após G-M01 a G-M05, elaborar documento separado que:
+1. identifique o contraste entre analistas e a população de inferência;
+2. justifique a diferença máxima aceitável em função do uso pretendido e do risco;
+3. considere tolerância/faixa aplicável, resolução, incerteza e capacidade do sistema de medição, sem confundir esses conceitos;
+4. explicite unidade, escala, simetria ou assimetria da margem e fundamento técnico;
+5. registre método, dados de suporte, responsável, revisão e aprovação;
+6. avalie se a margem é compatível com a regra de decisão e com a finalidade do estudo.
+
+Não derivar Δ_A dos efeitos artificiais de T03, dos limites sintéticos 9/11, do desvio-padrão gerado pelo teste ou de um valor escolhido para obter aprovação no TOST. Até aprovação específica, Δ_A permanece **não definido** e a trilha confirmatória de equivalência permanece bloqueada.
+
+### 11.7 Relação com as decisões aprovadas
+
+| Decisão | Aplicação prática nesta ficha |
+|---|---|
+| DEC-M01 | A seção 11.1 exige identificação física antes da análise |
+| DEC-M02 | A ficha registra um único mensurando para a validação AN-05 |
+| DEC-M03 | A seção 11.4 exige versão identificável e vínculo com as observações |
+| DEC-M04 | Mudanças posteriores exigem revisão/versionamento e avaliação de comparabilidade, sem reescrever o histórico |
+| DEC-M05 | A ficha não habilita múltiplos mensurandos no AN-05; registra apenas o princípio para evolução futura |
+
+**Estado ao publicar esta revisão:** ficha estruturada para coleta; nenhum campo técnico do mensurando concreto foi preenchido; G-M01 a G-M05 continuam pendentes; G-M06 continua bloqueado. Nenhuma conclusão metrológica, execução C13 ou autorização de implementação decorre desta seção.
