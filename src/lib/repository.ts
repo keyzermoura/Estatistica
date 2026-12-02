@@ -818,8 +818,10 @@ export function deleteValidation(id: string, actor = 'sistema') {
   const before = getValidation(id);
   if (!before) return;
   transaction(() => {
+    // A trilha de auditoria é evidência imutável: não deve ser apagada
+    // junto com os dados operacionais da validação. O evento de exclusão será
+    // anexado à cadeia existente após a remoção dos registros dependentes.
     for (const table of [
-      'audit_logs',
       'validation_versions',
       'reports',
       'uncertainty_items',
