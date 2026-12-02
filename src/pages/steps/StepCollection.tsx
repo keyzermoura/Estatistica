@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { DimensionalPart, Measurement } from '../../lib/types';
-import { createDimensionalPart, listDimensionalParts, replaceMeasurements, updateValidation } from '../../lib/repository';
+import { createDimensionalPart, importHistoricalMeasurements, listDimensionalParts, replaceMeasurements, updateValidation } from '../../lib/repository';
 import {
   assertMeasurementIdentities,
   validateAn05MeasurementData,
@@ -99,6 +99,9 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   );
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [historicalImportOpen, setHistoricalImportOpen] = useState(false);
+  const [historicalJustification, setHistoricalJustification] = useState('');
+  const historicalModeRef = useRef(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [referenceDrafts, setReferenceDrafts] = useState<Record<string, string>>({});
@@ -479,12 +482,40 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setImporting(true);
     try {
       const buffer = await file.arrayBuffer();
+      const historicalMode = historicalModeRef.current;
       const [fileSha256, rows] = await Promise.all([
         computeBufferSha256(buffer),
-        Promise.resolve(parseSpreadsheetBuffer(buffer, { requireExplicitReplicate: dimensional })),
+        Promise.resolve(
+          parseSpreadsheetBuffer(
+            buffer,
+            historicalMode
+              ? { preserveMissingReplicate: true }
+              : { requireExplicitReplicate: dimensional },
+          ),
+        ),
       ]);
       if (!rows.length) {
         toast.push('Nenhuma linha com valor ou texto foi encontrada na planilha.', 'danger');
+        return;
+      }
+      if (historicalMode) {
+        if (!dimensional) throw new Error('Importação histórica controlada disponível somente para validações dimensionais.');
+        const historicalRows = importedToMeasurements(rows, bundle.validation.id);
+        const batch = importHistoricalMeasurements(
+          bundle.validation.id,
+          {
+            sourceName: file.name,
+            sourceSha256: fileSha256,
+            justification: historicalJustification,
+            declaredBy: bundle.validation.responsible,
+          },
+          historicalRows,
+          bundle.validation.responsible.trim() || 'sistema',
+        );
+        setHistoricalImportOpen(false);
+        setHistoricalJustification('');
+        toast.push(`Lote histórico ${batch.id} importado: ${batch.rowCount} linha(s). Todos os registros foram marcados incomplete_legacy e não estão liberados para análise.`);
+        reload();
         return;
       }
       if (!dimensional) assertMeasurementIdentities(rows, bundle.method.family);
@@ -524,6 +555,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push(error instanceof Error ? error.message : 'Falha ao importar planilha.', 'danger');
     } finally {
       setImporting(false);
+      historicalModeRef.current = false;
       if (fileInput.current) fileInput.current.value = '';
     }
   };
@@ -1055,9 +1087,14 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
                 className="hidden"
                 onChange={(e) => void importFile(e.target.files?.[0] ?? null)}
               />
-              <Button variant="outline" size="sm" loading={importing} onClick={() => fileInput.current?.click()} disabled={locked}>
+              <Button variant="outline" size="sm" loading={importing} onClick={() => { historicalModeRef.current = false; fileInput.current?.click(); }} disabled={locked}>
                 <Upload className="h-3.5 w-3.5" /> Importar
               </Button>
+              {dimensional ? (
+                <Button variant="outline" size="sm" onClick={() => setHistoricalImportOpen(true)} disabled={locked}>
+                  <Upload className="h-3.5 w-3.5" /> Importar histórico
+                </Button>
+              ) : null}
               <Button variant="ghost" size="sm" onClick={() => void downloadMeasurementsCsv(bundleForExport)}>
                 <Download className="h-3.5 w-3.5" /> CSV
               </Button>
@@ -1275,6 +1312,47 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         <Alert tone="warning">
           Os valores já digitados serão perdidos. Exporte o CSV antes se precisar preservá-los.
         </Alert>
+      </Modal>
+
+      <Modal
+        open={historicalImportOpen}
+        onClose={() => setHistoricalImportOpen(false)}
+        title="Importar dados históricos"
+        description="O arquivo será preservado como lote histórico. Nenhum Analista ou número de Réplica ausente será inferido."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setHistoricalImportOpen(false)}>Cancelar</Button>
+            <Button
+              disabled={!historicalJustification.trim() || !bundle.validation.responsible.trim() || importing}
+              onClick={() => {
+                historicalModeRef.current = true;
+                setHistoricalImportOpen(false);
+                fileInput.current?.click();
+              }}
+            >
+              Selecionar arquivo histórico
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Alert tone="warning">
+            Todas as linhas importadas receberão o estado incomplete_legacy. Elas permanecerão fora da análise até a reconciliação documentada.
+          </Alert>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Justificativa da importação
+            <textarea
+              className={`${inputClass} mt-1 min-h-24`}
+              value={historicalJustification}
+              onChange={(e) => setHistoricalJustification(e.target.value)}
+              placeholder="Informe a origem do registro, período, motivo da importação e referência documental."
+            />
+          </label>
+          <p className="text-xs text-ink-500">
+            Responsável declarado: {bundle.validation.responsible || 'não configurado'}. O sistema calculará o SHA-256 do arquivo selecionado.
+          </p>
+        </div>
       </Modal>
 
       <Modal
