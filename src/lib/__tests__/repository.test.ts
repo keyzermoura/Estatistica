@@ -411,6 +411,39 @@ describe('repositório e persistência SQLite', () => {
     expect(verifyValidationAuditTrail(validation.id).isValid).toBe(true);
   });
 
+  it('exclui dependências AN-05 antes da validação e preserva o evento de auditoria', () => {
+    const method = saveMethod({ ...makeMethod('m-del-an05'), family: 'dimensional' });
+    const validation = createValidation(method.id, 'Dimensional para excluir', 'Ana');
+    createDimensionalPart(validation.id, 'Ana');
+
+    const source = { ...makeMeasurement(validation.id, 'hist-del-an05', 1), partId: 'P-LEG-DEL' };
+    importHistoricalMeasurements(
+      validation.id,
+      {
+        sourceName: 'historico-exclusao.csv',
+        sourceSha256: 'c'.repeat(64),
+        justification: 'Fixture para testar exclusão referencial.',
+        declaredBy: 'Ana',
+      },
+      [{ ...source, analyst: '', replicate: null }],
+      'Ana',
+    );
+
+    expect(() => deleteValidation(validation.id, 'Auditora Paula')).not.toThrow();
+    expect(getValidation(validation.id)).toBeNull();
+
+    for (const table of ['measurements', 'dimensional_parts', 'historical_import_batches']) {
+      const result = db.exec(`SELECT COUNT(*) FROM ${table} WHERE validation_id = '${validation.id}'`);
+      expect(Number(result[0]?.values[0]?.[0] ?? 0)).toBe(0);
+    }
+
+    const deleteEntry = listAudit(validation.id).find(
+      (entry) => entry.entity === 'validation' && entry.action === 'delete',
+    );
+    expect(deleteEntry?.actor).toBe('Auditora Paula');
+    expect(deleteEntry?.after).toBeNull();
+  });
+
   it('preserva registro de auditoria ao excluir validação', () => {
     const method = saveMethod(makeMethod('m-del'));
     const validation = createValidation(method.id, 'Para excluir', 'Ana');
