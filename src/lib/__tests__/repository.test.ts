@@ -5,6 +5,10 @@ import {
   addMeasurement,
   approveValidation,
   createValidation,
+  createDimensionalPart,
+  importHistoricalMeasurements,
+  listDimensionalParts,
+  listHistoricalImportBatches,
   deleteMeasurement,
   deleteValidation,
   getBundle,
@@ -161,6 +165,66 @@ describe('repositório e persistência SQLite', () => {
   afterEach(() => {
     setDatabaseForTests(null);
     db.close();
+  });
+
+  it('gera códigos únicos de peça vinculados à validação dimensional', () => {
+    const method = saveMethod({ ...makeMethod('m-dim-parts'), family: 'dimensional' });
+    const validation = createValidation(method.id, 'Dimensional', 'Ana');
+    const first = createDimensionalPart(validation.id, 'Ana');
+    const second = createDimensionalPart(validation.id, 'Ana');
+    expect(first.code).toBe('P-001');
+    expect(second.code).toBe('P-002');
+    expect(first.id).not.toBe(second.id);
+    expect(listDimensionalParts(validation.id)).toHaveLength(2);
+  });
+
+  it('importa histórico com metadados e preserva réplica ausente como NULL/incomplete_legacy', () => {
+    const method = saveMethod({ ...makeMethod('m-dim-hist'), family: 'dimensional' });
+    const validation = createValidation(method.id, 'Histórico dimensional', 'Ana');
+    const source = makeMeasurement(validation.id, 'hist-row-1', 1);
+    const batch = importHistoricalMeasurements(
+      validation.id,
+      {
+        sourceName: 'planilha-legada.xlsx',
+        sourceSha256: 'a'.repeat(64),
+        justification: 'Transcrição de registro histórico físico.',
+        declaredBy: 'Ana',
+      },
+      [{ ...source, analyst: '', replicate: null }],
+      'Ana',
+    );
+    expect(batch.rowCount).toBe(1);
+    expect(listHistoricalImportBatches(validation.id)).toHaveLength(1);
+    const imported = getBundle(validation.id)!.measurements[0];
+    expect(imported.replicate).toBeNull();
+    expect(imported.analyst).toBe('');
+    expect(imported.integrityStatus).toBe('incomplete_legacy');
+    expect(imported.legacyImportBatchId).toBe(batch.id);
+    expect(imported.partRecordId).toBeTruthy();
+
+    replaceMeasurements(validation.id, [imported], 'Ana', 'preservar histórico');
+    const preserved = getBundle(validation.id)!.measurements[0];
+    expect(preserved.replicate).toBeNull();
+    expect(preserved.integrityStatus).toBe('incomplete_legacy');
+    expect(preserved.legacyImportBatchId).toBe(batch.id);
+  });
+
+  it('exige metadados e hash válido para importação histórica', () => {
+    const method = saveMethod({ ...makeMethod('m-dim-hist-invalid'), family: 'dimensional' });
+    const validation = createValidation(method.id, 'Histórico dimensional', 'Ana');
+    expect(() =>
+      importHistoricalMeasurements(
+        validation.id,
+        {
+          sourceName: 'origem.xlsx',
+          sourceSha256: 'hash-invalido',
+          justification: 'Justificativa',
+          declaredBy: 'Ana',
+        },
+        [makeMeasurement(validation.id, 'hist-row-invalid', 1)],
+        'Ana',
+      ),
+    ).toThrow(/SHA-256/);
   });
 
   it('suporta transações aninhadas com SAVEPOINT em rollback parcial e total', () => {
