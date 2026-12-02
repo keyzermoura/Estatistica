@@ -230,6 +230,12 @@ describe('importação estrita de réplicas AN-05', () => {
       .toThrow(/inteiro positivo/);
   });
 
+  it('preserva réplica ausente como NULL somente no modo histórico explícito', () => {
+    const bytes = workbookBytes({ Analista: '', Dia: 'D1', Parte: 'P-OLD', Valor: 10 });
+    expect(parseSpreadsheetBuffer(bytes, { preserveMissingReplicate: true })[0].replicate).toBeNull();
+    expect(parseSpreadsheetBuffer(bytes)[0].replicate).toBe(1);
+  });
+
   it('mantém Réplica independente da ordem técnica de importação', () => {
     const bytes = workbookBytes({
       Analista: 'A1',
