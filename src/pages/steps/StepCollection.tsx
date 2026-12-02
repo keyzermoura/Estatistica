@@ -13,8 +13,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { Measurement } from '../../lib/types';
-import { replaceMeasurements, updateValidation } from '../../lib/repository';
+import type { DimensionalPart, Measurement } from '../../lib/types';
+import { createDimensionalPart, listDimensionalParts, replaceMeasurements, updateValidation } from '../../lib/repository';
 import {
   assertMeasurementIdentities,
   validateAn05MeasurementData,
@@ -64,6 +64,7 @@ function blankMeasurement(bundle: StepProps['bundle'], index: number): Measureme
     lot: run?.lot ?? '',
     sample: run?.sample ?? '',
     partId: run?.partId ?? '',
+    partRecordId: null,
     specimen: run?.specimen ?? '',
     destructive: run?.destructive ?? destructiveFamily,
     condition: null,
@@ -93,6 +94,9 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const showPartColumn = !attribute && !physicalDestructive;
   const showSpecimenColumn = physicalDestructive;
   const [measurements, setMeasurements] = useState<Measurement[]>(bundle.measurements);
+  const [dimensionalParts, setDimensionalParts] = useState<DimensionalPart[]>(() =>
+    dimensional ? listDimensionalParts(bundle.validation.id) : [],
+  );
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
@@ -119,12 +123,27 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setReferenceDrafts({});
   }, [bundle.measurements]);
 
+  useEffect(() => {
+    setDimensionalParts(dimensional ? listDimensionalParts(bundle.validation.id) : []);
+  }, [bundle.validation.id, dimensional]);
+
   const patch = useCallback((id: string, value: Partial<Measurement>) => {
     setMeasurements((prev) => prev.map((row) => (row.id === id ? { ...row, ...value } : row)));
   }, []);
 
   const addRow = () => {
     setMeasurements((prev) => [...prev, blankMeasurement(bundle, prev.length)]);
+  };
+
+  const registerDimensionalPart = () => {
+    try {
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      const part = createDimensionalPart(bundle.validation.id, actor);
+      setDimensionalParts((prev) => [...prev, part]);
+      toast.push(`Peça ${part.code} cadastrada e disponível para seleção.`);
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Falha ao cadastrar peça.', 'danger');
+    }
   };
 
   const removeRow = useCallback((id: string) => {
@@ -410,29 +429,45 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push('Gere e salve um delineamento antes de preencher pelo plano.', 'danger');
       return;
     }
-    const rows = bundle.design.plan.runs.map((run) => ({
-      id: uid('m'),
-      validationId: bundle.validation.id,
-      runOrder: run.runOrder,
-      level: run.level,
-      analyst: run.analyst,
-      day: run.day,
-      equipment: run.equipment,
-      lot: run.lot,
-      sample: run.sample,
-      partId: run.partId ?? '',
-      specimen: run.specimen ?? '',
-      destructive: run.destructive ?? physicalDestructive,
-      condition: null,
-      refValue: null,
-      refUncertainty: null,
-      category: '',
-      replicate: run.replicate,
-      value: null,
-      referenceValue: null,
-      textValue: '',
-      notes: '',
-    }));
+    const planPartMap = new Map<string, DimensionalPart>();
+    if (dimensional) {
+      const plannedCodes = [...new Set(bundle.design.plan.runs.map((run) => (run.partId ?? '').trim()).filter(Boolean))];
+      for (const plannedCode of plannedCodes) {
+        const part = createDimensionalPart(
+          bundle.validation.id,
+          bundle.validation.responsible.trim() || 'sistema',
+        );
+        planPartMap.set(plannedCode, part);
+      }
+      setDimensionalParts(listDimensionalParts(bundle.validation.id));
+    }
+    const rows = bundle.design.plan.runs.map((run) => {
+      const plannedPart = planPartMap.get((run.partId ?? '').trim());
+      return {
+        id: uid('m'),
+        validationId: bundle.validation.id,
+        runOrder: run.runOrder,
+        level: run.level,
+        analyst: run.analyst,
+        day: run.day,
+        equipment: run.equipment,
+        lot: run.lot,
+        sample: run.sample,
+        partId: dimensional ? (plannedPart?.code ?? '') : (run.partId ?? ''),
+        partRecordId: plannedPart?.id ?? null,
+        specimen: run.specimen ?? '',
+        destructive: run.destructive ?? physicalDestructive,
+        condition: null,
+        refValue: null,
+        refUncertainty: null,
+        category: '',
+        replicate: run.replicate,
+        value: null,
+        referenceValue: null,
+        textValue: '',
+        notes: '',
+      };
+    });
     setMeasurements(rows);
     setReferenceDrafts({});
     setPlanOpen(false);
@@ -454,7 +489,20 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       }
       if (!dimensional) assertMeasurementIdentities(rows, bundle.method.family);
       const balanceWarnings = validateImportBalance(rows, bundle.method.family);
-      const an05Rows = rows.map((row) => ({ ...row, validationId: bundle.validation.id }));
+      const registeredParts = dimensional ? listDimensionalParts(bundle.validation.id) : [];
+      const importedRows = dimensional
+        ? rows.map((row) => {
+            const part = registeredParts.find(
+              (candidate) => candidate.code === (row.partId ?? '').trim() &&
+                candidate.identityStatus === 'verified',
+            );
+            if ((row.partId ?? '').trim() && !part) {
+              throw new Error(`A peça "${row.partId}" não está cadastrada/verificada nesta validação. Cadastre-a antes de importar a coleta corrente.`);
+            }
+            return { ...row, partRecordId: part?.id ?? null };
+          })
+        : rows;
+      const an05Rows = importedRows.map((row) => ({ ...row, validationId: bundle.validation.id }));
       const an05Warnings = dimensional
         ? [
             ...validateAn05MeasurementData(an05Rows),
@@ -467,7 +515,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         sha256: fileSha256,
         warnings: importWarnings,
       });
-      setMeasurements(importedToMeasurements(rows, bundle.validation.id));
+      setMeasurements(importedToMeasurements(importedRows, bundle.validation.id));
       setReferenceDrafts({});
       toast.push(
         `${rows.length} linha(s) importadas (SHA-256 ${fileSha256.slice(0, 12)}…). Revise e clique em salvar.`,
@@ -1193,6 +1241,11 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         </div>
         <CardBody className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 dark:border-ink-800">
           <div className="flex flex-wrap gap-2">
+            {dimensional ? (
+              <Button variant="outline" size="sm" onClick={registerDimensionalPart} disabled={locked}>
+                <Plus className="h-3.5 w-3.5" /> Cadastrar peça
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" onClick={addRow} disabled={locked}>
               <Plus className="h-3.5 w-3.5" /> Adicionar linha
             </Button>
