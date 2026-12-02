@@ -9,6 +9,8 @@ import {
   importHistoricalMeasurements,
   listDimensionalParts,
   listHistoricalImportBatches,
+  resolveLegacyMeasurement,
+  verifyLegacyDimensionalPart,
   deleteMeasurement,
   deleteValidation,
   getBundle,
@@ -207,6 +209,46 @@ describe('repositório e persistência SQLite', () => {
     expect(preserved.replicate).toBeNull();
     expect(preserved.integrityStatus).toBe('incomplete_legacy');
     expect(preserved.legacyImportBatchId).toBe(batch.id);
+  });
+
+  it('reconcilia legado somente com peça verificada, dados explícitos e justificativa auditada', () => {
+    const method = saveMethod({ ...makeMethod('m-dim-hist-reconcile'), family: 'dimensional' });
+    const validation = createValidation(method.id, 'Histórico dimensional', 'Ana');
+    const source = { ...makeMeasurement(validation.id, 'hist-row-reconcile', 1), partId: 'P-LEG' };
+    const batch = importHistoricalMeasurements(
+      validation.id,
+      {
+        sourceName: 'registro-antigo.csv',
+        sourceSha256: 'b'.repeat(64),
+        justification: 'Importação de registro físico antigo.',
+        declaredBy: 'Ana',
+      },
+      [{ ...source, analyst: '', replicate: null }],
+      'Ana',
+    );
+    const imported = getBundle(validation.id)!.measurements[0];
+    expect(() =>
+      resolveLegacyMeasurement(
+        validation.id,
+        imported.id,
+        { analyst: 'Ana', day: 'D1', replicate: 1, partId: 'P-LEG', partRecordId: imported.partRecordId },
+        'Ana',
+        'Fonte primária consultada',
+      ),
+    ).toThrow(/não possui identidade verificada/);
+
+    verifyLegacyDimensionalPart(validation.id, 'P-LEG', 'Ana', 'Conferido no caderno de bancada original.');
+    const resolved = resolveLegacyMeasurement(
+      validation.id,
+      imported.id,
+      { analyst: 'Ana', day: 'D1', replicate: 1, partId: 'P-LEG', partRecordId: imported.partRecordId },
+      'Ana',
+      'Caderno de bancada 2024, folha 18; conferência por Ana.',
+    );
+    expect(resolved.integrityStatus).toBe('complete');
+    expect(resolved.legacyImportBatchId).toBe(batch.id);
+    expect(listHistoricalImportBatches(validation.id)[0].status).toBe('reconciled');
+    expect(listAudit(validation.id).some((entry) => entry.action === 'reconcile_legacy')).toBe(true);
   });
 
   it('exige metadados e hash válido para importação histórica', () => {
