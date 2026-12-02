@@ -398,3 +398,50 @@ Foram adicionados à pasta \`docs/auditoria/EVIDENCIAS\`:
 - **Grupos:** Analista sem fallback; Réplica ausente; domínio/unicidade da Réplica; bloqueio do nested multi-analista; identidade persistente da Peça; classificação estrutural separada de elegibilidade.
 - **Resultado:** especificação proposta; testes não executados.
 - **Limites:** sem alterações de produção, migrações ou alterações de dados históricos. Aprovação de E-017 e E-019 pendente; D05/C13 permanecem gates separados.
+
+
+### Registro E-020 — implementação e reauditoria de integração do Lote 1 AN-05
+
+- **Data:** 2026-12-01.
+- **Tipo:** implementação de validadores de integridade, integração na coleta/importação/persistência e testes automatizados em branch isolada.
+- **Aprovação:** execução do Lote 1 autorizada pelo usuário após aprovação do plano e da especificação P0; escopo restrito à integridade dos dados, sem alteração do motor estatístico.
+- **Branch/PR:** `fix/an05-lote-1-integridade-dados`; [PR #4](https://github.com/keyzermoura/Estatistica/pull/4), aberto em rascunho, não mesclado.
+- **Commit avaliado:** `4516b72becf7461db19b7c17387b6d0366e21254`.
+- **CI:** execução `46773695047` concluída com sucesso: Typecheck aprovado; 34 arquivos de teste aprovados; build de produção aprovado.
+- **Cobertura nova:** validação de Analista independente de Equipamento; presença de Peça e Dia; Réplica inteira positiva e explicitamente informada; duplicidade por célula; lacunas de sequência sem renumeração; distinção Réplica/runOrder; importação estrita dimensional; bloqueio no limite de persistência; preservação de registros históricos incompletos inalterados e bloqueio de alteração substantiva enquanto não resolvidos.
+- **Compatibilidade:** importador não estrito permanece disponível para outras famílias. As regras AN-05 são aplicadas à família dimensional por ausência de subtipo específico no domínio.
+- **Limitações:** não cobre integralmente todos os L1-T01…L1-T15 nem substitui auditoria final de PR; importação histórica incompleta ainda não possui marcador/proveniência explícita; fallback no diagnóstico estatístico e adaptador multi-analista permanecem sem correção.
+- **Estado:** Lote 1 implementado e CI aprovado em branch; aguarda revisão final e decisão de mesclagem. Não mesclado. Lote 2, D05 e C13 permanecem pendentes; AN-05 multi-analista não liberado.
+
+
+### Registro E-021 — auditoria item a item dos critérios de aceite do Lote 1
+
+- **Data:** 2026-12-01.
+- **Tipo:** auditoria de cobertura dos casos L1-T01…L1-T15 e ampliação de testes de domínio.
+- **Documento:** [AN05_AUDITORIA_ACEITE_LOTE_1.md](./AN05_AUDITORIA_ACEITE_LOTE_1.md).
+- **CI de código:** execução `46774009078`, commit `85e6c7fb293050a870088340b031322f97f45a8b`, sucesso — Typecheck, 34 arquivos de teste e build.
+- **Resultado:** T01–T04, T06–T14 atendidos por validação/teste ou comportamento documentado; T05 permanece pendente porque o modelo atual não possui registro independente de identidade física que permita detectar colisão de `partId` entre objetos diferentes; T15 permanece parcial porque registros incompletos já existentes são preservados sem alteração substantiva, mas não há fluxo de importação histórica incompleta com proveniência e classificação persistentes.
+- **Conclusão:** o Gate L1 não está formalmente fechado. A CI aprovada comprova os testes existentes, não elimina as pendências T05/T15 nem valida o motor estatístico.
+- **Próxima ação:** especificar mecanismo controlado de identidade de peça e fluxo de importação histórica incompleta; qualquer migração/alteração persistente deve ter escopo e aprovação próprios. O PR #4 permanece em rascunho e não mesclado.
+
+
+### Complemento E-021 — revalidação final da proteção de placeholders
+
+- **Commit:** `f23752d2833f99c5db5437f27e04b218be7c65ea`.
+- **CI:** execução `46774516530`, sucesso — Typecheck, 34 arquivos de teste e build.
+- **Ajustes:** linhas dimensionais totalmente vazias não são persistidas como observações; inclusão/edição unitária vazia é rejeitada; qualquer campo de conteúdo preenchido aciona a revisão de integridade.
+- **Limite:** T05 e T15 continuam pendentes conforme a auditoria de aceite; a proposta de solução está documentada e aguarda aprovação.
+
+
+### Registro E-022 — migração v5, cadastro controlado de peças e importação histórica AN-05
+
+- **Data:** 2026-12-02.
+- **Aprovação:** proposta T05/T15 aprovada pelo usuário, incluindo migração aditiva.
+- **Branch/PR:** `fix/an05-lote-1-integridade-dados`; PR #4 em rascunho, não mesclado.
+- **Commit de código/testes avaliado:** `5f2227de06feb55908ece6bf34f711e445fcf9e4`.
+- **CI:** run `46776948571`, sucesso — Typecheck, 34 arquivos de teste, 351 testes e build de produção.
+- **Schema v5:** `dimensional_parts`, `historical_import_batches`, `part_record_id`, `integrity_status`, `legacy_import_batch_id`; Réplica nullable sem default 1.
+- **T05:** código de peça gerado e único por validação; vínculo obrigatório em medições dimensionais novas; legado não verificado até reconciliação.
+- **T15:** importação histórica com origem, hash, justificativa e responsável; campos ausentes preservados; Réplica NULL; `incomplete_legacy`; regularização auditada; bloqueio da análise enquanto houver pendências.
+- **Preservação:** migração mantém valores e IDs antigos; não imputa Analista/Réplica nem renumera códigos legados.
+- **Limites:** nenhuma alteração nas fórmulas Gage R&R, diagnóstico estrutural ou adaptador dimensional. Lote 2, D05 e C13 continuam pendentes.

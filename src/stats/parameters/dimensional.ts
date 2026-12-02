@@ -87,6 +87,19 @@ function hasReference(m: Measurement): boolean {
   );
 }
 
+function missingAn05Analyst(measurements: ReadonlyArray<Measurement>): string | null {
+  const row = measurements.find(
+    (measurement) =>
+      !hasReference(measurement) &&
+      measurement.value !== null &&
+      Number.isFinite(measurement.value) &&
+      (typeof measurement.analyst !== 'string' || !measurement.analyst.trim()),
+  );
+  return row
+    ? `Analista obrigatório para análise dimensional AN-05 (medição ${row.id || 'sem identificador'}). Equipamento não substitui Analista.`
+    : null;
+}
+
 function unitOf(options: AnalysisOptions): string {
   return options.unit ?? '';
 }
@@ -251,7 +264,7 @@ function gageRRStudy(
     ...new Set(measurements.map((m) => (m.partId ?? '').trim()).filter(Boolean)),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   const operators = [
-    ...new Set(measurements.map((m) => m.analyst || m.equipment || 'Operador')),
+    ...new Set(measurements.map((m) => m.analyst.trim())),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   if (partIds.length < 2) {
     return { error: 'O Gage R&R requer pelo menos 2 peças com medições válidas.', diagnosis };
@@ -266,7 +279,7 @@ function gageRRStudy(
 
   const cells = new Map<string, number[]>();
   for (const measurement of measurements) {
-    const key = `${(measurement.partId ?? '').trim()}\u0000${measurement.analyst || measurement.equipment || 'Operador'}`;
+    const key = `${(measurement.partId ?? '').trim()}\u0000${measurement.analyst.trim()}`;
     const values = cells.get(key) ?? [];
     values.push(measurement.value!);
     cells.set(key, values);
@@ -347,6 +360,8 @@ export function needleMixedAnovaStudy(
       Number.isFinite(m.value),
   );
   if (!measurements.length) return null;
+  const analystIssue = missingAn05Analyst(measurements);
+  if (analystIssue) return { error: analystIssue };
 
   const manufacturers = new Set<string>();
   const days = new Set<string>();
@@ -356,7 +371,7 @@ export function needleMixedAnovaStudy(
   for (const m of measurements) {
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst ?? m.equipment ?? '').trim();
+    const analyst = (m.analyst).trim();
     const needle = (m.partId ?? '').trim();
 
     if (mfg) manufacturers.add(mfg);
@@ -378,7 +393,7 @@ export function needleMixedAnovaStudy(
     const m = measurements[idx];
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst ?? m.equipment ?? '').trim();
+    const analyst = (m.analyst).trim();
     const needle = (m.partId ?? '').trim();
 
     const cellKey = `${mfg}\u0000${needle}\u0000${analyst}\u0000${day}`;
@@ -534,7 +549,7 @@ interface NestedDayStudySuccess {
 
 interface NestedDayStudyError {
   error: string;
-  diagnosis: DesignDiagnosis;
+  diagnosis?: DesignDiagnosis;
 }
 
 type NestedDayStudyOutcome = NestedDayStudySuccess | NestedDayStudyError;
@@ -573,6 +588,8 @@ export function dimensionalNestedDayStudy(
       Number.isFinite(m.value),
   );
   if (!measurements.length) return null;
+  const analystIssue = missingAn05Analyst(measurements);
+  if (analystIssue) return { error: analystIssue };
 
   const diagnosis = diagnoseDesignStructure(measurements);
   if (
@@ -701,6 +718,8 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
   criteria,
   context,
 }) => {
+  const analystIssue = missingAn05Analyst(context.used);
+  if (analystIssue) return emptyParameter(parameter, context.used.length, analystIssue);
   const mixedStudy = needleMixedAnovaStudy(context);
   if (mixedStudy) {
     if ('error' in mixedStudy) {
@@ -762,14 +781,16 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
   const nestedStudy = dimensionalNestedDayStudy(context, criteria);
   if (nestedStudy) {
     if ('error' in nestedStudy) {
-      const notes = [
-        nestedStudy.diagnosis.recommendation,
-        ...nestedStudy.diagnosis.warnings,
-      ];
+      const diagnosis = nestedStudy.diagnosis;
+      const notes = diagnosis
+        ? [diagnosis.recommendation, ...diagnosis.warnings]
+        : [];
       const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
-      param.warnings = nestedStudy.diagnosis.warnings;
-      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
-      param.results = { diagnosis: nestedStudy.diagnosis };
+      if (diagnosis) {
+        param.warnings = diagnosis.warnings;
+        param.tables = [designDiagnosisTable(diagnosis)];
+        param.results = { diagnosis };
+      }
       return param;
     }
 
@@ -974,6 +995,8 @@ export const dimensionalReproducibilityAnalysis: AnalysisModule = ({
   criteria,
   context,
 }) => {
+  const analystIssue = missingAn05Analyst(context.used);
+  if (analystIssue) return emptyParameter(parameter, context.used.length, analystIssue);
   const mixedStudy = needleMixedAnovaStudy(context);
   if (mixedStudy) {
     if ('error' in mixedStudy) {
@@ -1044,14 +1067,16 @@ export const dimensionalReproducibilityAnalysis: AnalysisModule = ({
   const nestedStudy = dimensionalNestedDayStudy(context, criteria);
   if (nestedStudy) {
     if ('error' in nestedStudy) {
-      const notes = [
-        nestedStudy.diagnosis.recommendation,
-        ...nestedStudy.diagnosis.warnings,
-      ];
+      const diagnosis = nestedStudy.diagnosis;
+      const notes = diagnosis
+        ? [diagnosis.recommendation, ...diagnosis.warnings]
+        : [];
       const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
-      param.warnings = nestedStudy.diagnosis.warnings;
-      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
-      param.results = { diagnosis: nestedStudy.diagnosis };
+      if (diagnosis) {
+        param.warnings = diagnosis.warnings;
+        param.tables = [designDiagnosisTable(diagnosis)];
+        param.results = { diagnosis };
+      }
       return param;
     }
 

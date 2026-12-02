@@ -201,3 +201,58 @@ describe('exportação e importação de planilhas', () => {
     });
   });
 });
+
+
+describe('importação estrita de réplicas AN-05', () => {
+  const workbookBytes = (row: Record<string, unknown>) => {
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet([row]), 'Coleta');
+    return new Uint8Array(
+      XLSX.write(workbook, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer,
+    );
+  };
+
+  it('interrompe importação AN-05 quando a coluna Réplica está ausente', () => {
+    const bytes = workbookBytes({ Analista: 'A1', Dia: 'D1', Parte: 'P1', Valor: 10 });
+    expect(() => parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true }))
+      .toThrow(/não atribuirá réplica 1 automaticamente/);
+  });
+
+  it('interrompe importação AN-05 quando a célula Réplica está vazia', () => {
+    const bytes = workbookBytes({ Analista: 'A1', Dia: 'D1', Parte: 'P1', 'Réplica': '', Valor: 10 });
+    expect(() => parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true }))
+      .toThrow(/Réplica ausente ou inválida/);
+  });
+
+  it.each([0, -1, 1.5, 'abc'])('rejeita réplica inválida %s na importação AN-05', (replicate) => {
+    const bytes = workbookBytes({ Analista: 'A1', Dia: 'D1', Parte: 'P1', 'Réplica': replicate, Valor: 10 });
+    expect(() => parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true }))
+      .toThrow(/inteiro positivo/);
+  });
+
+  it('preserva réplica ausente como NULL somente no modo histórico explícito', () => {
+    const bytes = workbookBytes({ Analista: '', Dia: 'D1', Parte: 'P-OLD', Valor: 10 });
+    expect(parseSpreadsheetBuffer(bytes, { preserveMissingReplicate: true })[0].replicate).toBeNull();
+    expect(parseSpreadsheetBuffer(bytes)[0].replicate).toBe(1);
+  });
+
+  it('mantém Réplica independente da ordem técnica de importação', () => {
+    const bytes = workbookBytes({
+      Analista: 'A1',
+      Dia: 'D1',
+      Parte: 'P1',
+      'Réplica': 3,
+      Valor: 10,
+    });
+    const imported = parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true });
+    expect(imported[0].runOrder).toBe(1);
+    expect(imported[0].replicate).toBe(3);
+  });
+
+  it('aceita réplica explicitamente informada e preserva compatibilidade não estrita', () => {
+    const bytes = workbookBytes({ Analista: 'A1', Dia: 'D1', Parte: 'P1', 'Réplica': 1, Valor: 10 });
+    expect(parseSpreadsheetBuffer(bytes, { requireExplicitReplicate: true })[0].replicate).toBe(1);
+    const legacy = workbookBytes({ Analista: 'A1', Valor: 10 });
+    expect(parseSpreadsheetBuffer(legacy)[0].replicate).toBe(1);
+  });
+});

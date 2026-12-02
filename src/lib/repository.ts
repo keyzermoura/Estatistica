@@ -12,6 +12,9 @@ import {
   type AppSettings,
   type AuditLog,
   type DesignRecord,
+  type DimensionalPart,
+  type HistoricalImportBatch,
+  type HistoricalImportMetadata,
   type Measurement,
   type MeasurementCondition,
   type Method,
@@ -39,6 +42,8 @@ import {
 } from './auditChain';
 import {
   assertMeasurementIdentities,
+  assertAn05MeasurementData,
+  validateAn05MeasurementData,
   assertMethodTolerance,
   normalizeMethodFamily,
 } from './validation';
@@ -208,7 +213,10 @@ function mapMeasurement(r: Row): Measurement {
     refValue: maybeNum(r.ref_value),
     refUncertainty: maybeNum(r.ref_uncertainty),
     category: str(r.category),
-    replicate: num(r.replicate, 1),
+    replicate: maybeNum(r.replicate),
+    partRecordId: str(r.part_record_id) || null,
+    integrityStatus: str(r.integrity_status, 'complete') as Measurement['integrityStatus'],
+    legacyImportBatchId: str(r.legacy_import_batch_id) || null,
     value: maybeNum(r.value),
     referenceValue: maybeNum(r.reference_value),
     textValue: str(r.text_value),
@@ -226,6 +234,9 @@ type NormalizedMeasurement = Measurement & {
   refUncertainty: number | null;
   category: string;
   manufacturer: string;
+  partRecordId: string | null;
+  integrityStatus: 'complete' | 'incomplete_legacy';
+  legacyImportBatchId: string | null;
 };
 
 /** Garante que campos opcionais vindos de chamadas antigas tenham defaults. */
@@ -240,6 +251,9 @@ function normalizeMeasurement(measurement: Measurement): NormalizedMeasurement {
     refUncertainty: measurement.refUncertainty ?? null,
     category: measurement.category ?? '',
     manufacturer: (measurement.manufacturer ?? '').trim(),
+    partRecordId: measurement.partRecordId ?? null,
+    integrityStatus: measurement.integrityStatus ?? 'complete',
+    legacyImportBatchId: measurement.legacyImportBatchId ?? null,
   };
 }
 
@@ -585,6 +599,92 @@ function methodFamilyForValidation(validationId: string): MethodFamily {
   return method?.family ?? 'analytical';
 }
 
+/**
+ * AN-05: valida o conjunto no limite da persistência.
+ * Registros históricos incompletos são preservados somente se os campos de
+ * identidade e resultado permanecerem inalterados; novos/alterados precisam
+ * cumprir D01, D03 e D04. Linhas totalmente vazias são placeholders da UI.
+ */
+function isEmptyAn05Placeholder(measurement: Measurement): boolean {
+  const textFields = [
+    measurement.level,
+    measurement.analyst,
+    measurement.day,
+    measurement.equipment,
+    measurement.lot,
+    measurement.sample,
+    measurement.partId ?? '',
+    measurement.specimen ?? '',
+    measurement.category ?? '',
+    measurement.textValue,
+    measurement.notes,
+    measurement.manufacturer ?? '',
+  ];
+  const hasText = textFields.some((value) => String(value ?? '').trim() !== '');
+  const hasNumeric =
+    measurement.value !== null ||
+    measurement.referenceValue != null ||
+    measurement.refValue != null ||
+    measurement.refUncertainty != null;
+  const condition = measurement.condition;
+  const hasCondition = Boolean(
+    condition &&
+    (condition.temperature !== null ||
+      condition.humidity !== null ||
+      condition.testSpeed !== null ||
+      condition.other.trim() !== ''),
+  );
+  return !hasText && !hasNumeric && !hasCondition && measurement.destructive !== true;
+}
+
+function assertVerifiedPartReferences(validationId: string, measurements: Measurement[]): void {
+  for (const measurement of measurements) {
+    if (measurement.integrityStatus === 'incomplete_legacy') continue;
+    const partRecordId = measurement.partRecordId?.trim() ?? '';
+    if (!partRecordId) {
+      throw new Error(
+        `Peça "${measurement.partId ?? ''}" sem vínculo ao cadastro controlado. Selecione uma peça cadastrada antes de salvar.`,
+      );
+    }
+    const part = row(
+      `SELECT id, code, identity_status FROM dimensional_parts
+        WHERE id = ? AND validation_id = ?`,
+      [partRecordId, validationId],
+    );
+    if (!part || str(part.identity_status) !== 'verified' || str(part.code) !== str(measurement.partId).trim()) {
+      throw new Error('A peça selecionada não pertence à validação ou não possui identidade verificada.');
+    }
+  }
+}
+
+function assertAn05IntegrityForWrite(
+  validationId: string,
+  nextRows: Measurement[],
+  previousRows: Measurement[],
+): void {
+  if (methodFamilyForValidation(validationId) !== 'dimensional') return;
+  const previousById = new Map(previousRows.map((measurement) => [measurement.id, measurement]));
+  const activeRows = nextRows.filter((measurement) => !isEmptyAn05Placeholder(measurement));
+  const candidates = activeRows.filter((measurement) => {
+    const hasRowIssues = validateAn05MeasurementData([measurement]).length > 0;
+    if (!hasRowIssues) return true;
+    const previous = previousById.get(measurement.id);
+    if (!previous) return true;
+    const preservedFields: Array<keyof Measurement> = [
+      'level', 'analyst', 'day', 'equipment', 'lot', 'sample', 'partId',
+      'partRecordId', 'specimen', 'destructive', 'manufacturer', 'condition',
+      'refValue', 'refUncertainty', 'category', 'replicate', 'runOrder',
+      'value', 'referenceValue', 'textValue', 'notes', 'integrityStatus',
+      'legacyImportBatchId',
+    ];
+    const unchanged = preservedFields.every(
+      (field) => JSON.stringify(measurement[field] ?? null) === JSON.stringify(previous[field] ?? null),
+    );
+    return !unchanged;
+  });
+  assertAn05MeasurementData(candidates);
+}
+
 export function createValidation(
   methodId: string,
   title?: string,
@@ -875,6 +975,276 @@ export function saveDesign(design: DesignRecord, actor = 'sistema', reason = '')
   return design;
 }
 
+// ── Cadastro controlado de peças dimensionais ───────────────────────────────
+
+function mapDimensionalPart(r: Row): DimensionalPart {
+  return {
+    id: str(r.id),
+    validationId: str(r.validation_id),
+    code: str(r.code),
+    identityStatus: str(r.identity_status, 'verified') as DimensionalPart['identityStatus'],
+    createdAt: str(r.created_at),
+    createdBy: str(r.created_by),
+  };
+}
+
+function mapHistoricalImportBatch(r: Row): HistoricalImportBatch {
+  return {
+    id: str(r.id),
+    validationId: str(r.validation_id),
+    sourceName: str(r.source_name),
+    sourceSha256: str(r.source_sha256),
+    justification: str(r.justification),
+    declaredBy: str(r.declared_by),
+    importedAt: str(r.imported_at),
+    rowCount: num(r.row_count),
+    status: str(r.status, 'incomplete_legacy') as HistoricalImportBatch['status'],
+  };
+}
+
+export function listDimensionalParts(validationId: string): DimensionalPart[] {
+  return rows(
+    'SELECT * FROM dimensional_parts WHERE validation_id = ? ORDER BY code',
+    [validationId],
+  ).map(mapDimensionalPart);
+}
+
+export function createDimensionalPart(
+  validationId: string,
+  actor: string,
+): DimensionalPart {
+  assertUnlocked(validationId);
+  if (methodFamilyForValidation(validationId) !== 'dimensional') {
+    throw new Error('Cadastro de peças disponível somente para validações dimensionais.');
+  }
+  const existing = listDimensionalParts(validationId);
+  const used = new Set(existing.map((part) => part.code));
+  let sequence = 1;
+  let code = '';
+  do {
+    code = `P-${String(sequence).padStart(3, '0')}`;
+    sequence += 1;
+  } while (used.has(code));
+  const part: DimensionalPart = {
+    id: uid('part'),
+    validationId,
+    code,
+    identityStatus: 'verified',
+    createdAt: nowIso(),
+    createdBy: actor.trim(),
+  };
+  transaction(() => {
+    run(
+      `INSERT INTO dimensional_parts
+        (id, validation_id, code, identity_status, created_at, created_by)
+       VALUES (?, ?, ?, 'verified', ?, ?)`,
+      [part.id, part.validationId, part.code, part.createdAt, part.createdBy],
+    );
+    logAudit(validationId, 'dimensional_part', 'create', actor, null, part, 'Cadastro controlado de peça');
+  });
+  return part;
+}
+
+/**
+ * Reconcilia um código legado sem renumerá-lo. A confirmação exige justificativa
+ * e não completa automaticamente Analista, Dia ou Réplica.
+ */
+export function verifyLegacyDimensionalPart(
+  validationId: string,
+  code: string,
+  actor: string,
+  reason: string,
+): DimensionalPart {
+  assertUnlocked(validationId);
+  if (!reason.trim()) throw new Error('Justificativa de reconciliação da peça é obrigatória.');
+  const existing = row(
+    `SELECT * FROM dimensional_parts
+      WHERE validation_id = ? AND code = ? AND identity_status = 'legacy_unverified'`,
+    [validationId, code.trim()],
+  );
+  if (!existing) throw new Error('Peça legada não encontrada ou já reconciliada.');
+  const before = mapDimensionalPart(existing);
+  transaction(() => {
+    run(
+      `UPDATE dimensional_parts SET identity_status = 'verified'
+        WHERE id = ? AND validation_id = ?`,
+      [before.id, validationId],
+    );
+    // A verificação da peça não regulariza automaticamente medições vinculadas.
+    logAudit(
+      validationId,
+      'dimensional_part',
+      'reconcile_legacy',
+      actor,
+      before,
+      { ...before, identityStatus: 'verified' },
+      reason,
+    );
+  });
+  const updated = row('SELECT * FROM dimensional_parts WHERE id = ?', [before.id]);
+  return mapDimensionalPart(updated!);
+}
+
+/**
+ * Regulariza uma linha histórica somente com dados conferidos em fonte confiável.
+ * A trilha original/lote permanece vinculado; nenhum campo é completado por inferência.
+ */
+export function resolveLegacyMeasurement(
+  validationId: string,
+  measurementId: string,
+  resolution: Pick<Measurement, 'analyst' | 'day' | 'replicate' | 'partId' | 'partRecordId'>,
+  actor: string,
+  reason: string,
+): Measurement {
+  assertUnlocked(validationId);
+  if (!reason.trim()) throw new Error('Justificativa e referência da fonte de regularização são obrigatórias.');
+  const existing = row(
+    'SELECT * FROM measurements WHERE id = ? AND validation_id = ?',
+    [measurementId, validationId],
+  );
+  if (!existing) throw new Error('Registro histórico não encontrado nesta validação.');
+  const before = mapMeasurement(existing);
+  if (before.integrityStatus !== 'incomplete_legacy') {
+    throw new Error('O registro não está classificado como incomplete_legacy.');
+  }
+  const next: Measurement = {
+    ...before,
+    analyst: resolution.analyst.trim(),
+    day: resolution.day.trim(),
+    replicate: resolution.replicate,
+    partId: resolution.partId?.trim() ?? '',
+    partRecordId: resolution.partRecordId ?? null,
+    integrityStatus: 'complete',
+  };
+  assertAn05MeasurementData([next]);
+  assertVerifiedPartReferences(validationId, [next]);
+  transaction(() => {
+    run(
+      `UPDATE measurements
+          SET analyst = ?, day = ?, replicate = ?, part_id = ?, part_record_id = ?, integrity_status = 'complete'
+        WHERE id = ? AND validation_id = ?`,
+      [next.analyst, next.day, next.replicate, next.partId ?? '', next.partRecordId ?? null, measurementId, validationId],
+    );
+    if (before.legacyImportBatchId) {
+      run(
+        `UPDATE historical_import_batches
+            SET status = CASE WHEN NOT EXISTS (
+              SELECT 1 FROM measurements
+               WHERE legacy_import_batch_id = ? AND integrity_status = 'incomplete_legacy'
+            ) THEN 'reconciled' ELSE 'incomplete_legacy' END
+          WHERE id = ?`,
+        [before.legacyImportBatchId, before.legacyImportBatchId],
+      );
+    }
+    logAudit(
+      validationId,
+      'measurement',
+      'reconcile_legacy',
+      actor,
+      before,
+      next,
+      reason,
+    );
+  });
+  const updated = row('SELECT * FROM measurements WHERE id = ?', [measurementId]);
+  return mapMeasurement(updated!);
+}
+
+export function listHistoricalImportBatches(validationId: string): HistoricalImportBatch[] {
+  return rows(
+    'SELECT * FROM historical_import_batches WHERE validation_id = ? ORDER BY imported_at DESC',
+    [validationId],
+  ).map(mapHistoricalImportBatch);
+}
+
+/**
+ * Importa explicitamente dados históricos. Valores ausentes permanecem NULL/
+ * vazios; todo registro importado fica bloqueado para análise até reconciliação.
+ */
+export function importHistoricalMeasurements(
+  validationId: string,
+  metadata: HistoricalImportMetadata,
+  measurements: Measurement[],
+  actor: string,
+): HistoricalImportBatch {
+  assertUnlocked(validationId);
+  if (methodFamilyForValidation(validationId) !== 'dimensional') {
+    throw new Error('Importação histórica controlada disponível somente para validações dimensionais.');
+  }
+  if (!metadata.sourceName.trim() || !metadata.justification.trim() || !metadata.declaredBy.trim()) {
+    throw new Error('Origem, justificativa e responsável declarado são obrigatórios.');
+  }
+  if (!/^[a-f0-9]{64}$/i.test(metadata.sourceSha256)) {
+    throw new Error('Hash SHA-256 da fonte histórica inválido.');
+  }
+  if (!measurements.length) throw new Error('O lote histórico não contém medições.');
+  const batch: HistoricalImportBatch = {
+    id: uid('hist'),
+    validationId,
+    sourceName: metadata.sourceName.trim(),
+    sourceSha256: metadata.sourceSha256.toLowerCase(),
+    justification: metadata.justification.trim(),
+    declaredBy: metadata.declaredBy.trim(),
+    importedAt: nowIso(),
+    rowCount: measurements.length,
+    status: 'incomplete_legacy',
+  };
+  transaction(() => {
+    run(
+      `INSERT INTO historical_import_batches
+        (id, validation_id, source_name, source_sha256, justification, declared_by, imported_at, row_count, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'incomplete_legacy')`,
+      [batch.id, batch.validationId, batch.sourceName, batch.sourceSha256,
+       batch.justification, batch.declaredBy, batch.importedAt, batch.rowCount],
+    );
+    const parts = listDimensionalParts(validationId);
+    for (const source of measurements) {
+      const measurement = normalizeMeasurement({ ...source, validationId });
+      let part = parts.find((candidate) => candidate.code === measurement.partId);
+      if (measurement.partId.trim() && !part) {
+        const partId = uid('legacy_part');
+        run(
+          `INSERT INTO dimensional_parts
+            (id, validation_id, code, identity_status, created_at, created_by)
+           VALUES (?, ?, ?, 'legacy_unverified', ?, ?)`,
+          [partId, validationId, measurement.partId.trim(), batch.importedAt, actor],
+        );
+        part = {
+          id: partId, validationId, code: measurement.partId.trim(),
+          identityStatus: 'legacy_unverified', createdAt: batch.importedAt, createdBy: actor,
+        };
+        parts.push(part);
+      }
+      run(
+        `INSERT INTO measurements
+          (id, validation_id, run_order, level, analyst, day, equipment, lot, sample,
+           part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty,
+           category, replicate, value, reference_value, text_value, notes, manufacturer,
+           part_record_id, integrity_status, legacy_import_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'incomplete_legacy', ?)`,
+        [measurement.id, validationId, measurement.runOrder, measurement.level,
+         measurement.analyst, measurement.day, measurement.equipment, measurement.lot,
+         measurement.sample, measurement.partId || null, measurement.specimen,
+         measurement.destructive ? 1 : 0, conditionToJson(measurement.condition),
+         measurement.refValue, measurement.refUncertainty, measurement.category,
+         measurement.replicate, measurement.value, measurement.referenceValue ?? null,
+         measurement.textValue, measurement.notes, measurement.manufacturer,
+         part?.id ?? null, batch.id],
+      );
+    }
+    logAudit(
+      validationId,
+      'historical_import_batch',
+      'import',
+      actor,
+      null,
+      batch,
+      `Importação histórica: ${batch.sourceName}; SHA-256 ${batch.sourceSha256}; ${batch.rowCount} linha(s). ${batch.justification}`,
+    );
+  });
+  return batch;
+}
+
 // ── Medições ───────────────────────────────────────────────────────────────
 
 export function listMeasurements(validationId: string): Measurement[] {
@@ -891,17 +1261,36 @@ export function replaceMeasurements(
 ): Measurement[] {
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
-  const normalized = measurements.map((measurement) => ({
-    ...normalizeMeasurement(measurement),
-    validationId,
-  }));
-  assertMeasurementIdentities(normalized, methodFamilyForValidation(validationId));
+  const family = methodFamilyForValidation(validationId);
+  const previousById = new Map(before.map((measurement) => [measurement.id, measurement]));
+  const normalized = measurements
+    .map((measurement) => {
+      const previous = previousById.get(measurement.id);
+      return {
+        ...normalizeMeasurement({
+          ...measurement,
+          partRecordId: measurement.partRecordId ?? previous?.partRecordId ?? null,
+          integrityStatus: previous?.integrityStatus ?? 'complete',
+          legacyImportBatchId: previous?.legacyImportBatchId ?? null,
+        }),
+        validationId,
+      };
+    })
+    .filter((measurement) =>
+      family !== 'dimensional' || !isEmptyAn05Placeholder(measurement),
+    );
+  if (family === 'dimensional') {
+    assertAn05IntegrityForWrite(validationId, normalized, before);
+    assertVerifiedPartReferences(validationId, normalized);
+  } else {
+    assertMeasurementIdentities(normalized, family);
+  }
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
       run(
-        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, part_record_id, integrity_status, legacy_import_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           m.id,
           validationId,
@@ -925,6 +1314,9 @@ export function replaceMeasurements(
           m.textValue,
           m.notes,
           m.manufacturer,
+          m.partRecordId,
+          m.integrityStatus,
+          m.legacyImportBatchId,
         ],
       );
     }
@@ -949,12 +1341,26 @@ export function replaceMeasurements(
 export function addMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
-  const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  const next = normalizeMeasurement({ ...measurement, integrityStatus: 'complete', legacyImportBatchId: null });
+  const family = methodFamilyForValidation(measurement.validationId);
+  if (family === 'dimensional') {
+    if (isEmptyAn05Placeholder(next)) {
+      throw new Error('Linha dimensional vazia não pode ser persistida como medição.');
+    }
+    const existing = listMeasurements(measurement.validationId);
+    assertAn05IntegrityForWrite(
+      measurement.validationId,
+      [...existing, next],
+      existing,
+    );
+    assertVerifiedPartReferences(measurement.validationId, [next]);
+  } else {
+    assertMeasurementIdentities([next], family);
+  }
   transaction(() => {
     run(
-      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, part_record_id, integrity_status, legacy_import_batch_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         next.id,
         next.validationId,
@@ -978,6 +1384,9 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.partRecordId,
+        next.integrityStatus,
+        next.legacyImportBatchId,
       ],
     );
     invalidateCurrentReportIfSigned(
@@ -993,11 +1402,31 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
 export function updateMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
-  const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  const beforeMeasurement = before ? mapMeasurement(before) : null;
+  const next = normalizeMeasurement({
+    ...measurement,
+    integrityStatus: beforeMeasurement?.integrityStatus ?? 'complete',
+    legacyImportBatchId: beforeMeasurement?.legacyImportBatchId ?? null,
+  });
+  const family = methodFamilyForValidation(measurement.validationId);
+  if (family === 'dimensional') {
+    if (isEmptyAn05Placeholder(next)) {
+      throw new Error('Linha dimensional vazia não pode ser persistida como medição.');
+    }
+    const existing = listMeasurements(measurement.validationId);
+    const proposed = existing.map((current) => current.id === next.id ? next : current);
+    assertAn05IntegrityForWrite(
+      measurement.validationId,
+      proposed,
+      existing,
+    );
+    assertVerifiedPartReferences(measurement.validationId, [next]);
+  } else {
+    assertMeasurementIdentities([next], family);
+  }
   transaction(() => {
     run(
-      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?
+      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, part_record_id=?, integrity_status=?, legacy_import_batch_id=?
        WHERE id=?`,
       [
         next.runOrder,
@@ -1020,6 +1449,9 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.partRecordId,
+        next.integrityStatus,
+        next.legacyImportBatchId,
         next.id,
       ],
     );

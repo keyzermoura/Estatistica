@@ -33,7 +33,7 @@ export interface ImportedRow {
   partId: string;
   specimen: string;
   destructive: boolean;
-  replicate: number;
+  replicate: number | null;
   value: number | null;
   referenceValue: number | null;
   refValue: number | null;
@@ -256,7 +256,7 @@ const HEADER_ALIASES: Record<string, string[]> = {
   notes: ['notas', 'notes', 'observacoes', 'observacao'],
 };
 
-function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow {
+function mapImportRow(raw: Record<string, unknown>, index: number, preserveMissingReplicate = false): ImportedRow {
   const normalized = new Map<string, unknown>();
   for (const [key, value] of Object.entries(raw)) {
     normalized.set(normalizeHeader(key), value);
@@ -301,7 +301,7 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
     partId: text(pick('partId')),
     specimen: text(pick('specimen')),
     destructive: booleanish(pick('destructive')),
-    replicate: numeric(pick('replicate')) ?? 1,
+    replicate: numeric(pick('replicate')) ?? (preserveMissingReplicate ? null : 1),
     value: numeric(pick('value')),
     referenceValue: numeric(pick('referenceValue')),
     refValue: numeric(pick('refValue')),
@@ -314,7 +314,17 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
 }
 
 /** Lê a primeira aba (Medições/Coleta) de um XLSX, XLS ou CSV. */
-export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): ImportedRow[] {
+export interface SpreadsheetParseOptions {
+  /** Em AN-05, réplica ausente/inválida não pode ser convertida silenciosamente em 1. */
+  requireExplicitReplicate?: boolean;
+  /** Preserva réplica ausente como NULL no fluxo de importação histórica. */
+  preserveMissingReplicate?: boolean;
+}
+
+export function parseSpreadsheetBuffer(
+  buffer: ArrayBuffer | Uint8Array,
+  options: SpreadsheetParseOptions = {},
+): ImportedRow[] {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isOle = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
@@ -328,9 +338,34 @@ export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): Import
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], {
     defval: '',
   });
-  return raw
-    .map(mapImportRow)
-    .filter((r) => r.value !== null || r.textValue !== '' || r.category !== '');
+  const mapped = raw.map((row, index) => mapImportRow(row, index, options.preserveMissingReplicate === true));
+  const retainedIndexes = mapped
+    .map((row, index) => ({ row, index }))
+    .filter(({ row }) => row.value !== null || row.textValue !== '' || row.category !== '');
+  if (options.requireExplicitReplicate) {
+    const invalid = retainedIndexes.filter(({ index }) => {
+      const source = raw[index];
+      const normalized = new Map(
+        Object.entries(source).map(([key, value]) => [normalizeHeader(key), value]),
+      );
+      const rawReplicate = HEADER_ALIASES.replicate
+        .map((alias) => normalized.get(alias))
+        .find((value) => value !== undefined);
+      if (rawReplicate === undefined || rawReplicate === null || rawReplicate === '') return true;
+      const parsed = typeof rawReplicate === 'number'
+        ? rawReplicate
+        : Number(String(rawReplicate).trim().replace(',', '.'));
+      return !Number.isInteger(parsed) || parsed < 1;
+    });
+    if (invalid.length) {
+      const lines = invalid.slice(0, 8).map(({ row }) => row.runOrder).join(', ');
+      const suffix = invalid.length > 8 ? ` e mais ${invalid.length - 8}` : '';
+      throw new Error(
+        `Importação AN-05 interrompida: Réplica ausente ou inválida nas linhas ${lines}${suffix}. Informe um inteiro positivo; o sistema não atribuirá réplica 1 automaticamente.`,
+      );
+    }
+  }
+  return retainedIndexes.map(({ row }) => row);
 }
 
 export function importedToMeasurements(

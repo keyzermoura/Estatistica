@@ -9,11 +9,12 @@
  *   1 — schema inicial (métodos analíticos, medições, análises, auditoria).
  *   2 — famílias de método, tolerâncias, resolução, mensurando e campos de
  *       medição para dimensionais/físicos/atributo.
+ *   5 — cadastro controlado de peças, lotes históricos e réplica anulável sem default.
  */
 
 import type { Database } from 'sql.js';
 
-export const LATEST_SCHEMA_VERSION = 4;
+export const LATEST_SCHEMA_VERSION = 5;
 
 export const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -81,6 +82,30 @@ CREATE TABLE IF NOT EXISTS designs (
   FOREIGN KEY(validation_id) REFERENCES validations(id)
 );
 
+CREATE TABLE IF NOT EXISTS dimensional_parts (
+  id TEXT PRIMARY KEY,
+  validation_id TEXT NOT NULL,
+  code TEXT NOT NULL,
+  identity_status TEXT NOT NULL DEFAULT 'verified',
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL DEFAULT '',
+  FOREIGN KEY(validation_id) REFERENCES validations(id),
+  UNIQUE(validation_id, code)
+);
+
+CREATE TABLE IF NOT EXISTS historical_import_batches (
+  id TEXT PRIMARY KEY,
+  validation_id TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  source_sha256 TEXT NOT NULL,
+  justification TEXT NOT NULL,
+  declared_by TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  row_count INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'incomplete_legacy',
+  FOREIGN KEY(validation_id) REFERENCES validations(id)
+);
+
 CREATE TABLE IF NOT EXISTS measurements (
   id TEXT PRIMARY KEY,
   validation_id TEXT NOT NULL,
@@ -98,13 +123,18 @@ CREATE TABLE IF NOT EXISTS measurements (
   ref_value REAL,
   ref_uncertainty REAL,
   category TEXT,
-  replicate INTEGER DEFAULT 1,
+  replicate INTEGER,
   value REAL,
   reference_value REAL,
   text_value TEXT DEFAULT '',
   notes TEXT DEFAULT '',
   manufacturer TEXT DEFAULT '',
-  FOREIGN KEY(validation_id) REFERENCES validations(id)
+  part_record_id TEXT,
+  integrity_status TEXT NOT NULL DEFAULT 'complete',
+  legacy_import_batch_id TEXT,
+  FOREIGN KEY(validation_id) REFERENCES validations(id),
+  FOREIGN KEY(part_record_id) REFERENCES dimensional_parts(id),
+  FOREIGN KEY(legacy_import_batch_id) REFERENCES historical_import_batches(id)
 );
 
 CREATE TABLE IF NOT EXISTS analyses (
@@ -317,6 +347,128 @@ const MIGRATIONS: Migration[] = [
     description: 'Suporte a fabricante em medições (ANOVA mista aninhada-cruzada)',
     up: (db, addedColumns) => {
       addColumnIfMissing(db, 'measurements', 'manufacturer', "TEXT DEFAULT ''", addedColumns);
+    },
+  },
+  {
+    version: 5,
+    description: 'Identidade controlada de peças e importação histórica com incompletude explícita',
+    up: (db, addedColumns) => {
+      db.run(`
+        CREATE TABLE IF NOT EXISTS dimensional_parts (
+          id TEXT PRIMARY KEY,
+          validation_id TEXT NOT NULL,
+          code TEXT NOT NULL,
+          identity_status TEXT NOT NULL DEFAULT 'verified',
+          created_at TEXT NOT NULL,
+          created_by TEXT NOT NULL DEFAULT '',
+          FOREIGN KEY(validation_id) REFERENCES validations(id),
+          UNIQUE(validation_id, code)
+        )
+      `);
+      db.run(`
+        CREATE TABLE IF NOT EXISTS historical_import_batches (
+          id TEXT PRIMARY KEY,
+          validation_id TEXT NOT NULL,
+          source_name TEXT NOT NULL,
+          source_sha256 TEXT NOT NULL,
+          justification TEXT NOT NULL,
+          declared_by TEXT NOT NULL,
+          imported_at TEXT NOT NULL,
+          row_count INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'incomplete_legacy',
+          FOREIGN KEY(validation_id) REFERENCES validations(id)
+        )
+      `);
+      const existingColumns = tableColumns(db, 'measurements');
+      if (!existingColumns.includes('part_record_id')) addedColumns.push('measurements.part_record_id');
+      if (!existingColumns.includes('integrity_status')) addedColumns.push('measurements.integrity_status');
+      if (!existingColumns.includes('legacy_import_batch_id')) addedColumns.push('measurements.legacy_import_batch_id');
+
+      const legacyParts = db.exec(`
+        SELECT DISTINCT m.validation_id, TRIM(m.part_id)
+          FROM measurements m
+          JOIN validations v ON v.id = m.validation_id
+          JOIN methods mt ON mt.id = v.method_id
+         WHERE mt.family = 'dimensional'
+           AND m.part_id IS NOT NULL
+           AND TRIM(m.part_id) <> ''
+         ORDER BY m.validation_id, TRIM(m.part_id)
+      `);
+      const now = new Date().toISOString();
+      let legacyIndex = 0;
+      for (const values of legacyParts[0]?.values ?? []) {
+        legacyIndex += 1;
+        const validationId = String(values[0]);
+        const code = String(values[1]);
+        const id = `legacy_part_${legacyIndex}`;
+        db.run(
+          `INSERT OR IGNORE INTO dimensional_parts
+             (id, validation_id, code, identity_status, created_at, created_by)
+           VALUES (?, ?, ?, 'legacy_unverified', ?, 'migração v5')`,
+          [id, validationId, code, now],
+        );
+      }
+
+      // Recria measurements para remover o DEFAULT 1 de replicate em bancos
+      // antigos, mantendo NULL como representação real de réplica ausente.
+      db.run('DROP INDEX IF EXISTS idx_measurements_validation');
+      db.run('ALTER TABLE measurements RENAME TO measurements_v4');
+      db.run(`
+        CREATE TABLE measurements (
+          id TEXT PRIMARY KEY,
+          validation_id TEXT NOT NULL,
+          run_order INTEGER DEFAULT 0,
+          level TEXT DEFAULT '',
+          analyst TEXT DEFAULT '',
+          day TEXT DEFAULT '',
+          equipment TEXT DEFAULT '',
+          lot TEXT DEFAULT '',
+          sample TEXT DEFAULT '',
+          part_id TEXT,
+          specimen TEXT,
+          destructive INTEGER DEFAULT 0,
+          condition_json TEXT,
+          ref_value REAL,
+          ref_uncertainty REAL,
+          category TEXT,
+          replicate INTEGER,
+          value REAL,
+          reference_value REAL,
+          text_value TEXT DEFAULT '',
+          notes TEXT DEFAULT '',
+          manufacturer TEXT DEFAULT '',
+          part_record_id TEXT,
+          integrity_status TEXT NOT NULL DEFAULT 'complete',
+          legacy_import_batch_id TEXT,
+          FOREIGN KEY(validation_id) REFERENCES validations(id),
+          FOREIGN KEY(part_record_id) REFERENCES dimensional_parts(id),
+          FOREIGN KEY(legacy_import_batch_id) REFERENCES historical_import_batches(id)
+        )
+      `);
+      db.run(`
+        INSERT INTO measurements (
+          id, validation_id, run_order, level, analyst, day, equipment, lot, sample,
+          part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty,
+          category, replicate, value, reference_value, text_value, notes, manufacturer,
+          part_record_id, integrity_status, legacy_import_batch_id
+        )
+        SELECT
+          old.id, old.validation_id, old.run_order, old.level, old.analyst, old.day,
+          old.equipment, old.lot, old.sample, old.part_id, old.specimen, old.destructive,
+          old.condition_json, old.ref_value, old.ref_uncertainty, old.category, old.replicate,
+          old.value, old.reference_value, old.text_value, old.notes, old.manufacturer,
+          (SELECT p.id FROM dimensional_parts p
+            WHERE p.validation_id = old.validation_id AND p.code = TRIM(COALESCE(old.part_id, ''))
+            LIMIT 1),
+          CASE WHEN EXISTS (
+            SELECT 1 FROM validations v JOIN methods mt ON mt.id = v.method_id
+             WHERE v.id = old.validation_id AND mt.family = 'dimensional'
+          ) THEN 'incomplete_legacy' ELSE 'complete' END,
+          NULL
+        FROM measurements_v4 old
+      `);
+      db.run('DROP TABLE measurements_v4');
+      db.run('CREATE INDEX IF NOT EXISTS idx_measurements_validation ON measurements(validation_id)');
     },
   },
 ];
