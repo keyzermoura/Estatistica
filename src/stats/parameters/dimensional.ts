@@ -549,7 +549,7 @@ interface NestedDayStudySuccess {
 
 interface NestedDayStudyError {
   error: string;
-  diagnosis: DesignDiagnosis;
+  diagnosis?: DesignDiagnosis;
 }
 
 type NestedDayStudyOutcome = NestedDayStudySuccess | NestedDayStudyError;
@@ -588,6 +588,8 @@ export function dimensionalNestedDayStudy(
       Number.isFinite(m.value),
   );
   if (!measurements.length) return null;
+  const analystIssue = missingAn05Analyst(measurements);
+  if (analystIssue) return { error: analystIssue };
 
   const diagnosis = diagnoseDesignStructure(measurements);
   if (
@@ -779,14 +781,16 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
   const nestedStudy = dimensionalNestedDayStudy(context, criteria);
   if (nestedStudy) {
     if ('error' in nestedStudy) {
-      const notes = [
-        nestedStudy.diagnosis.recommendation,
-        ...nestedStudy.diagnosis.warnings,
-      ];
+      const diagnosis = nestedStudy.diagnosis;
+      const notes = diagnosis
+        ? [diagnosis.recommendation, ...diagnosis.warnings]
+        : [];
       const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
-      param.warnings = nestedStudy.diagnosis.warnings;
-      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
-      param.results = { diagnosis: nestedStudy.diagnosis };
+      if (diagnosis) {
+        param.warnings = diagnosis.warnings;
+        param.tables = [designDiagnosisTable(diagnosis)];
+        param.results = { diagnosis };
+      }
       return param;
     }
 
@@ -1063,14 +1067,16 @@ export const dimensionalReproducibilityAnalysis: AnalysisModule = ({
   const nestedStudy = dimensionalNestedDayStudy(context, criteria);
   if (nestedStudy) {
     if ('error' in nestedStudy) {
-      const notes = [
-        nestedStudy.diagnosis.recommendation,
-        ...nestedStudy.diagnosis.warnings,
-      ];
+      const diagnosis = nestedStudy.diagnosis;
+      const notes = diagnosis
+        ? [diagnosis.recommendation, ...diagnosis.warnings]
+        : [];
       const param = emptyParameter(parameter, context.used.length, nestedStudy.error, notes);
-      param.warnings = nestedStudy.diagnosis.warnings;
-      param.tables = [designDiagnosisTable(nestedStudy.diagnosis)];
-      param.results = { diagnosis: nestedStudy.diagnosis };
+      if (diagnosis) {
+        param.warnings = diagnosis.warnings;
+        param.tables = [designDiagnosisTable(diagnosis)];
+        param.results = { diagnosis };
+      }
       return param;
     }
 
