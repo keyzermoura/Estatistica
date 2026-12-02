@@ -7,6 +7,7 @@ import type { Measurement, Method, ParamKey, UncertaintyItem, ValidationParamete
 import { DEFAULT_DESIGN_INPUT } from './types';
 import {
   createValidation,
+  createDimensionalPart,
   listMethods,
   listValidations,
   loadSettings,
@@ -804,9 +805,21 @@ export function seedDimensionalDemo(): string {
     }
   }
 
+  const registeredParts = new Map<string, ReturnType<typeof createDimensionalPart>>();
+  for (const code of [...new Set(measurements.map((measurement) => (measurement.partId ?? '').trim()).filter(Boolean))]) {
+    registeredParts.set(code, createDimensionalPart(validation.id, 'seed'));
+  }
+  const linkedMeasurements = measurements.map((measurement) => {
+    const part = registeredParts.get((measurement.partId ?? '').trim());
+    return {
+      ...measurement,
+      partId: part?.code ?? '',
+      partRecordId: part?.id ?? null,
+    };
+  });
   replaceMeasurements(
     validation.id,
-    measurements,
+    linkedMeasurements,
     'seed',
     'Conjunto dimensional de demonstração (Gage R&R + blocos-padrão + estabilidade)',
   );
