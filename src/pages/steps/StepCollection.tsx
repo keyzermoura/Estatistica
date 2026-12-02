@@ -10,6 +10,7 @@ import {
   Plus,
   Save,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
