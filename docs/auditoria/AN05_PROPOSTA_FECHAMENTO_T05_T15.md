@@ -88,3 +88,17 @@ Nenhuma migração deve ser executada antes de backup e evidência de teste em c
 Esta proposta não altera o motor estatístico, não resolve o fallback no diagnóstico estrutural e não fecha D05/C13. O Lote 2 continua necessário antes de liberar qualquer análise AN-05 multi-analista.
 
 **Decisão solicitada:** aprovar ou rejeitar a arquitetura recomendada (cadastro de peças por validação + importação histórica explícita com estado persistente de incompletude e Réplica anulável apenas para legado). Até essa decisão, T05/T15 permanecem pendentes e o PR #4 continua em rascunho.
+
+
+## 7. Deliberação e resultado de implementação
+
+- **Deliberação:** aprovada pelo usuário em 2026-12-02, incluindo cadastro controlado de peças, importação histórica explícita e migração aditiva.
+- **Implementação:** concluída na branch `fix/an05-lote-1-integridade-dados`, PR #4 em rascunho e não mesclado.
+- **Esquema:** migração versionada v5; cadastro `dimensional_parts`, lote `historical_import_batches`, colunas de proveniência/estado em `measurements` e Réplica anulável sem default 1.
+- **T05:** cadastro gera código único por validação; registros antigos permanecem `legacy_unverified` até conferência.
+- **T15:** importação histórica exige origem, SHA-256, justificativa e responsável; Réplica ausente permanece NULL; linhas recebem `incomplete_legacy`; regularização exige fonte e evento de auditoria.
+- **Bloqueio analítico:** a etapa de análise dimensional não prossegue enquanto houver registros `incomplete_legacy`.
+- **CI:** run `46776948571`, commit `5f2227de06feb55908ece6bf34f711e445fcf9e4`, sucesso — Typecheck, 34 arquivos de teste, 351 testes e build.
+- **Documento de evidência:** [AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md](./AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md).
+
+**Estado:** proposta aprovada e implementada em branch. O PR permanece sem mesclagem. D05/C13 e Lote 2 continuam pendentes; esta entrega não libera AN-05 multi-analista.
