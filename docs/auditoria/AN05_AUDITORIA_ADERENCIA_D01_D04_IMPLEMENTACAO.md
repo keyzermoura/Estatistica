@@ -197,3 +197,16 @@ Antes de implementar:
 - **CI:** `46774516530`, sucesso — Typecheck, 34 arquivos de teste e build de produção.
 - **Ajuste adicional:** linhas dimensionais totalmente vazias são descartadas na substituição em lote e rejeitadas nas operações unitárias; campos auxiliares preenchidos também fazem a linha ser tratada como ativa para validação.
 - **Estado:** PR #4 permanece aberto em rascunho e não mesclado; T05/T15 continuam pendentes para fechamento formal do Lote 1.
+
+
+## 7.5 Integração final T05/T15 — schema v5
+
+A aprovação da proposta T05/T15 resultou em migração v5 e fluxo completo de cadastro/reconciliação descritos em [AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md](./AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md).
+
+- Réplica NULL é preservada; default 1 removido.
+- Novas medições dimensionais exigem vínculo a peça verificada.
+- Registros legados permanecem incompletos até regularização explícita.
+- Estado legado e vínculo ao lote não podem ser forjados pelo cliente para contornar validação.
+- A etapa de análise dimensional bloqueia enquanto houver legado incompleto.
+- CI final `46776948571`: Typecheck, 34 arquivos de teste, 351 testes e build aprovados.
+- Nenhuma alteração nas fórmulas Gage R&R, `designStructure.ts` ou `dimensionalNestedDayStudy`.
