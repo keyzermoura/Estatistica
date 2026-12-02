@@ -447,6 +447,9 @@ describe('repositório e persistência SQLite', () => {
   it('preserva registro de auditoria ao excluir validação', () => {
     const method = saveMethod(makeMethod('m-del'));
     const validation = createValidation(method.id, 'Para excluir', 'Ana');
+    const auditBeforeDelete = listAudit(validation.id);
+    expect(auditBeforeDelete.length).toBeGreaterThan(0);
+
     deleteValidation(validation.id, 'Auditora Paula');
 
     expect(getValidation(validation.id)).toBeNull();
@@ -459,6 +462,11 @@ describe('repositório e persistência SQLite', () => {
     expect((deleteEntry?.before as { id?: string } | null)?.id).toBe(validation.id);
     expect(deleteEntry?.after).toBeNull();
     expect(deleteEntry?.reason).toBe('Exclusão da validação');
+
+    // A exclusão remove os dados operacionais, não a evidência histórica.
+    expect(audit).toHaveLength(auditBeforeDelete.length + 1);
+    expect(audit.some((entry) => entry.action === 'create' && entry.entity === 'validation')).toBe(true);
+    expect(verifyValidationAuditTrail(validation.id).isValid).toBe(true);
   });
 
   it('distingue verificação (ISO/IEC 17025 7.2.1.5) e validação (7.2.2) ao compor relatórios', async () => {
