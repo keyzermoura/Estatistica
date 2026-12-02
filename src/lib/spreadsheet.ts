@@ -33,7 +33,7 @@ export interface ImportedRow {
   partId: string;
   specimen: string;
   destructive: boolean;
-  replicate: number;
+  replicate: number | null;
   value: number | null;
   referenceValue: number | null;
   refValue: number | null;
@@ -256,7 +256,7 @@ const HEADER_ALIASES: Record<string, string[]> = {
   notes: ['notas', 'notes', 'observacoes', 'observacao'],
 };
 
-function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow {
+function mapImportRow(raw: Record<string, unknown>, index: number, preserveMissingReplicate = false): ImportedRow {
   const normalized = new Map<string, unknown>();
   for (const [key, value] of Object.entries(raw)) {
     normalized.set(normalizeHeader(key), value);
@@ -301,7 +301,7 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
     partId: text(pick('partId')),
     specimen: text(pick('specimen')),
     destructive: booleanish(pick('destructive')),
-    replicate: numeric(pick('replicate')) ?? 1,
+    replicate: numeric(pick('replicate')) ?? (preserveMissingReplicate ? null : 1),
     value: numeric(pick('value')),
     referenceValue: numeric(pick('referenceValue')),
     refValue: numeric(pick('refValue')),
@@ -317,6 +317,8 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
 export interface SpreadsheetParseOptions {
   /** Em AN-05, réplica ausente/inválida não pode ser convertida silenciosamente em 1. */
   requireExplicitReplicate?: boolean;
+  /** Preserva réplica ausente como NULL no fluxo de importação histórica. */
+  preserveMissingReplicate?: boolean;
 }
 
 export function parseSpreadsheetBuffer(
@@ -336,7 +338,7 @@ export function parseSpreadsheetBuffer(
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], {
     defval: '',
   });
-  const mapped = raw.map(mapImportRow);
+  const mapped = raw.map((row, index) => mapImportRow(row, index, options.preserveMissingReplicate === true));
   const retainedIndexes = mapped
     .map((row, index) => ({ row, index }))
     .filter(({ row }) => row.value !== null || row.textValue !== '' || row.category !== '');
