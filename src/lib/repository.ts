@@ -637,6 +637,26 @@ function isEmptyAn05Placeholder(measurement: Measurement): boolean {
   return !hasText && !hasNumeric && !hasCondition && measurement.destructive !== true;
 }
 
+function assertVerifiedPartReferences(validationId: string, measurements: Measurement[]): void {
+  for (const measurement of measurements) {
+    if (measurement.integrityStatus === 'incomplete_legacy') continue;
+    const partRecordId = measurement.partRecordId?.trim() ?? '';
+    if (!partRecordId) {
+      throw new Error(
+        `Peça "${measurement.partId ?? ''}" sem vínculo ao cadastro controlado. Selecione uma peça cadastrada antes de salvar.`,
+      );
+    }
+    const part = row(
+      `SELECT id, code, identity_status FROM dimensional_parts
+        WHERE id = ? AND validation_id = ?`,
+      [partRecordId, validationId],
+    );
+    if (!part || str(part.identity_status) !== 'verified' || str(part.code) !== str(measurement.partId).trim()) {
+      throw new Error('A peça selecionada não pertence à validação ou não possui identidade verificada.');
+    }
+  }
+}
+
 function assertAn05IntegrityForWrite(
   validationId: string,
   nextRows: Measurement[],
@@ -1186,16 +1206,26 @@ export function replaceMeasurements(
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
   const family = methodFamilyForValidation(validationId);
+  const previousById = new Map(before.map((measurement) => [measurement.id, measurement]));
   const normalized = measurements
-    .map((measurement) => ({
-      ...normalizeMeasurement(measurement),
-      validationId,
-    }))
+    .map((measurement) => {
+      const previous = previousById.get(measurement.id);
+      return {
+        ...normalizeMeasurement({
+          ...measurement,
+          partRecordId: measurement.partRecordId ?? previous?.partRecordId ?? null,
+          integrityStatus: measurement.integrityStatus ?? previous?.integrityStatus ?? 'complete',
+          legacyImportBatchId: measurement.legacyImportBatchId ?? previous?.legacyImportBatchId ?? null,
+        }),
+        validationId,
+      };
+    })
     .filter((measurement) =>
       family !== 'dimensional' || !isEmptyAn05Placeholder(measurement),
     );
   if (family === 'dimensional') {
     assertAn05IntegrityForWrite(validationId, normalized, before);
+    assertVerifiedPartReferences(validationId, normalized);
   } else {
     assertMeasurementIdentities(normalized, family);
   }
@@ -1203,8 +1233,8 @@ export function replaceMeasurements(
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
       run(
-        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, part_record_id, integrity_status, legacy_import_batch_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           m.id,
           validationId,
@@ -1228,6 +1258,9 @@ export function replaceMeasurements(
           m.textValue,
           m.notes,
           m.manufacturer,
+          m.partRecordId,
+          m.integrityStatus,
+          m.legacyImportBatchId,
         ],
       );
     }
@@ -1269,8 +1302,8 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   }
   transaction(() => {
     run(
-      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, part_record_id, integrity_status, legacy_import_batch_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         next.id,
         next.validationId,
@@ -1294,6 +1327,9 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.partRecordId,
+        next.integrityStatus,
+        next.legacyImportBatchId,
       ],
     );
     invalidateCurrentReportIfSigned(
@@ -1327,7 +1363,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
   }
   transaction(() => {
     run(
-      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?
+      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, part_record_id=?, integrity_status=?, legacy_import_batch_id=?
        WHERE id=?`,
       [
         next.runOrder,
@@ -1350,6 +1386,9 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.partRecordId,
+        next.integrityStatus,
+        next.legacyImportBatchId,
         next.id,
       ],
     );
