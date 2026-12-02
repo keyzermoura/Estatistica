@@ -3,7 +3,11 @@ import { diagnoseDesignStructure } from '../designStructure';
 import type { Measurement } from '../../lib/types';
 import type { ParameterDef } from '../../profiles/types';
 import type { AnalysisContext } from '../analysis-types';
-import { dimensionalRepeatabilityAnalysis } from '../parameters/dimensional';
+import {
+  dimensionalRepeatabilityAnalysis,
+  dimensionalReproducibilityAnalysis,
+  needleMixedAnovaStudy,
+} from '../parameters/dimensional';
 
 function createMockMeasurement(
   id: string,
@@ -406,4 +410,52 @@ describe('Bloqueio de Gage R&R Cruzado sob Delineamento Aninhado / Desconexo (Et
   });
 });
 
+
+
+
+describe('Gate analítico AN-05 — Analista obrigatório em todas as rotas dimensionais', () => {
+  const mockParameter: ParameterDef = {
+    key: 'repeatability',
+    label: 'Repetibilidade',
+    shortDescription: 'Repetibilidade dimensional',
+    reference: 'AIAG MSA (2010)',
+    metrics: [
+      { key: 'sigma_rep', label: 'σ_rep', unit: 'mm' },
+      { key: 'ev_pct', label: '%EV', unit: '%' },
+    ],
+  };
+
+  function contextWithMissingAnalyst(): AnalysisContext {
+    const measurements = createFactorFixture();
+    measurements[0] = { ...measurements[0], analyst: '', equipment: 'EQ-01' };
+    return createMockContext(measurements, { unit: 'mm', lsl: 9, usl: 11 });
+  }
+
+  it('bloqueia a entrada pública de repetibilidade antes de qualquer adaptador estatístico', () => {
+    const result = dimensionalRepeatabilityAnalysis({
+      parameter: mockParameter,
+      criteria: [],
+      context: contextWithMissingAnalyst(),
+    });
+    expect(result.verdict).toBe('not_evaluated');
+    expect(result.summary).toMatch(/Analista obrigatório.*Equipamento não substitui Analista/);
+  });
+
+  it('bloqueia a entrada pública de reprodutibilidade com a mesma regra', () => {
+    const result = dimensionalReproducibilityAnalysis({
+      parameter: { ...mockParameter, key: 'reproducibility', label: 'Reprodutibilidade' },
+      criteria: [],
+      context: contextWithMissingAnalyst(),
+    });
+    expect(result.verdict).toBe('not_evaluated');
+    expect(result.summary).toMatch(/Analista obrigatório.*Equipamento não substitui Analista/);
+  });
+
+  it('bloqueia chamada direta ao adaptador de ANOVA mista sem inferir Analista pelo Equipamento', () => {
+    const result = needleMixedAnovaStudy(contextWithMissingAnalyst());
+    expect(result).toEqual({
+      error: expect.stringMatching(/Analista obrigatório.*Equipamento não substitui Analista/),
+    });
+  });
+});
 
