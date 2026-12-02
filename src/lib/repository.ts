@@ -825,6 +825,10 @@ export function deleteValidation(id: string, actor = 'sistema') {
       'uncertainty_items',
       'analyses',
       'measurements',
+      // As tabelas introduzidas pela migração v5 não possuem ON DELETE CASCADE.
+      // Removê-las somente após as medições elimina as referências por FK.
+      'dimensional_parts',
+      'historical_import_batches',
       'designs',
       'validation_parameters',
     ]) {
