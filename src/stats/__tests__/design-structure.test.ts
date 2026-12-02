@@ -205,6 +205,68 @@ describe('Diagnóstico de Estrutura do Delineamento Amostral (Etapa D1)', () => 
   });
 });
 
+
+describe('Regressão AN-05 D01/D02 — independência entre Analista e Equipamento', () => {
+  function createFactorFixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let index = 0;
+    for (const part of ['P-01', 'P-02']) {
+      for (const analyst of ['A-01', 'A-02']) {
+        for (let replicate = 1; replicate <= 2; replicate += 1) {
+          index += 1;
+          rows.push(createMockMeasurement(
+            `factor-${index}`,
+            part,
+            analyst,
+            'D-01',
+            replicate,
+            10 + index / 100,
+          ));
+        }
+      }
+    }
+    return rows;
+  }
+
+  it('D01: rejeita diagnóstico direto quando Analista está ausente, mesmo com Equipamento informado', () => {
+    const malformed = createFactorFixture();
+    malformed[0] = { ...malformed[0], analyst: '' };
+
+    expect(() => diagnoseDesignStructure(malformed)).toThrow(/Analista obrigatório/);
+  });
+
+  it('D01/D02: alterar somente Equipamento não altera o diagnóstico fatorial', () => {
+    const original = createFactorFixture();
+    const changedEquipment = original.map((measurement, index) => ({
+      ...measurement,
+      equipment: index % 2 === 0 ? 'EQ-ALTERNADO-1' : 'EQ-ALTERNADO-2',
+    }));
+
+    expect(diagnoseDesignStructure(changedEquipment)).toEqual(
+      diagnoseDesignStructure(original),
+    );
+  });
+
+  it('D01: mantém Analistas distintos mesmo quando compartilham o mesmo Equipamento', () => {
+    const rows = createFactorFixture().map((measurement) => ({
+      ...measurement,
+      equipment: 'EQ-COMPARTILHADO',
+    }));
+
+    expect(diagnoseDesignStructure(rows).analystsCount).toBe(2);
+  });
+
+  it('D01/D02: não fragmenta um Analista em níveis por usar Equipamentos diferentes', () => {
+    const rows = createFactorFixture().map((measurement, index) => ({
+      ...measurement,
+      analyst: 'A-UNICO',
+      equipment: index % 2 === 0 ? 'EQ-01' : 'EQ-02',
+    }));
+
+    expect(diagnoseDesignStructure(rows).analystsCount).toBe(1);
+  });
+});
+
 function createMockContext(
   measurements: Measurement[],
   options: AnalysisContext['options'] = {},
