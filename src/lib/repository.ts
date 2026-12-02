@@ -1070,21 +1070,7 @@ export function verifyLegacyDimensionalPart(
         WHERE id = ? AND validation_id = ?`,
       [before.id, validationId],
     );
-    const related = listMeasurements(validationId).filter(
-      (measurement) => measurement.partRecordId === before.id,
-    );
-    for (const measurement of related) {
-      const complete =
-        Boolean(measurement.analyst.trim()) &&
-        Boolean(measurement.day.trim()) &&
-        Number.isInteger(measurement.replicate) &&
-        Number(measurement.replicate) > 0;
-      run(
-        `UPDATE measurements SET integrity_status = ?
-          WHERE id = ? AND legacy_import_batch_id IS NULL`,
-        [complete ? 'complete' : 'incomplete_legacy', measurement.id],
-      );
-    }
+    // A verificação da peça não regulariza automaticamente medições vinculadas.
     logAudit(
       validationId,
       'dimensional_part',
