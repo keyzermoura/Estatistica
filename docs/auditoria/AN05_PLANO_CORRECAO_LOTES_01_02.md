@@ -193,3 +193,10 @@ O plano e a especificação P0 foram aprovados para execução do Lote 1. A prim
 Foram integrados validadores de Analista/Peça/Dia/Réplica, importação dimensional estrita, alerta de lacunas, bloqueio no limite de persistência e preservação de registros históricos incompletos inalterados. Os critérios L1-T01…L1-T15 ainda precisam de revisão item a item; portanto, o Lote 1 não é declarado formalmente encerrado.
 
 **Não incluído:** alteração do diagnóstico estatístico, adaptador Gage R&R, motor estatístico, migração ou reclassificação automática de dados. Lote 2 permanece a próxima atividade após fechamento do Lote 1. D05/C13 continuam gates independentes.
+
+
+## 11. Encerramento técnico do Lote 1 — E-022
+
+Com a aprovação e implementação de T05/T15 (schema v5), o Lote 1 encontra-se tecnicamente implementado e testado na branch #4. A evidência final é a CI `46776948571` no commit `5f2227de06feb55908ece6bf34f711e445fcf9e4`: Typecheck, 34 arquivos de teste, 351 testes e build aprovados.
+
+O encerramento é técnico em branch; o PR não foi mesclado. O Lote 2 continua como próxima frente de correção após revisão/decisão de merge. D05 e C13 permanecem gates independentes.
