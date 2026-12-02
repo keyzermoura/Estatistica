@@ -7,6 +7,7 @@ import {
   dimensionalRepeatabilityAnalysis,
   dimensionalReproducibilityAnalysis,
   needleMixedAnovaStudy,
+  dimensionalNestedDayStudy,
 } from '../parameters/dimensional';
 
 function createMockMeasurement(
@@ -464,6 +465,15 @@ describe('Gate analítico AN-05 — Analista obrigatório em todas as rotas dime
 
   it('bloqueia chamada direta ao adaptador de ANOVA mista sem inferir Analista pelo Equipamento', () => {
     const result = needleMixedAnovaStudy(contextWithMissingAnalyst());
+    expect(result).toEqual({
+      error: expect.stringMatching(/Analista obrigatório.*Equipamento não substitui Analista/),
+    });
+  });
+
+  it('bloqueia chamada direta ao adaptador aninhado com retorno explícito, sem diagnóstico fabricado', () => {
+    const context = contextWithMissingAnalyst();
+    context.options.studyModel = 'nested_day';
+    const result = dimensionalNestedDayStudy(context, []);
     expect(result).toEqual({
       error: expect.stringMatching(/Analista obrigatório.*Equipamento não substitui Analista/),
     });
