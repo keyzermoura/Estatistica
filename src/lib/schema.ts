@@ -9,6 +9,7 @@
  *   1 — schema inicial (métodos analíticos, medições, análises, auditoria).
  *   2 — famílias de método, tolerâncias, resolução, mensurando e campos de
  *       medição para dimensionais/físicos/atributo.
+ *   5 — cadastro controlado de peças, lotes históricos e réplica anulável sem default.
  */
 
 import type { Database } from 'sql.js';
@@ -468,7 +469,6 @@ const MIGRATIONS: Migration[] = [
       `);
       db.run('DROP TABLE measurements_v4');
       db.run('CREATE INDEX IF NOT EXISTS idx_measurements_validation ON measurements(validation_id)');
-      addedColumns.push('measurements.replicate_default_removed');
     },
   },
 ];
