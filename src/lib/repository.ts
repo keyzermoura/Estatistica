@@ -1137,7 +1137,7 @@ export function resolveLegacyMeasurement(
       `UPDATE measurements
           SET analyst = ?, day = ?, replicate = ?, part_id = ?, part_record_id = ?, integrity_status = 'complete'
         WHERE id = ? AND validation_id = ?`,
-      [next.analyst, next.day, next.replicate, next.partId, next.partRecordId, measurementId, validationId],
+      [next.analyst, next.day, next.replicate, next.partId ?? '', next.partRecordId ?? null, measurementId, validationId],
     );
     if (before.legacyImportBatchId) {
       run(
