@@ -363,7 +363,7 @@ export interface HistoricalImportBatch {
   declaredBy: string;
   importedAt: string;
   rowCount: number;
-  status: 'incomplete_legacy';
+  status: 'incomplete_legacy' | 'reconciled';
 }
 
 export interface HistoricalImportMetadata {
