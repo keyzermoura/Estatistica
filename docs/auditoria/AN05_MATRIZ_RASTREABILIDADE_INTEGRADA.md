@@ -110,3 +110,107 @@ Não usar como fundamento de conclusão metrológica: unidade mm isolada; texto 
 - PR #11 — ficha de caracterização do mensurando e Δ_A.
 - PR #12 — auditoria de rastreabilidade do mensurando e dados sintéticos T03.
 - PR #13 — RF-MENS-01, DEC-M01 a DEC-M05 e ficha de coleta.
+
+
+## 10. Reauditoria técnica D01–D04 no código da PR #4
+
+- **Data da inspeção:** 2026-12-01 (data de referência do projeto).
+- **Branch inspecionada:** `fix/an05-lote-1-integridade-dados`.
+- **Head da PR #4 na inspeção:** `8387c9dccf1e2756cdc4c493fc0a5679daf584a0`.
+- **PR #4:** aberta, Draft, não mesclada.
+- **Escopo:** leitura estática dos arquivos da branch e dos testes incluídos na PR. Não foi executada nova suíte nesta inspeção; resultados de CI são os registrados nos documentos da própria PR.
+- **Limite:** esta seção não altera código nem equivale a validação estatística/experimental.
+
+### 10.1 D01 — Analista continua contaminado por fallback no diagnóstico
+
+**Evidência:** `src/stats/designStructure.ts`, função `diagnoseDesignStructure`, linhas 207, 234 e 250 (aproximadamente na versão inspecionada).
+
+O diagnóstico define o fator usado como Analista por expressões equivalentes a:
+
+```ts
+const analyst = (m.analyst || m.equipment || 'Operador').trim();
+```
+
+O fallback reaparece na construção da incidência Peça × Analista e na incidência Analista × Dia. Portanto, embora o validador de coleta rejeite Analista vazio com Equipamento preenchido, o diagnóstico estatístico ainda pode atribuir níveis artificiais de Analista se receber registros legados, objetos incompletos ou dados que alcancem esse caminho sem a barreira esperada.
+
+**Classificação:** não conforme para D01 no diagnóstico. O fato de a persistência bloquear novas linhas incompletas reduz o risco no fluxo corrente, mas não corrige a função nem prova que todos os caminhos de entrada estão protegidos.
+
+**Correção requerida, ainda não autorizada:** remover o fallback semântico; definir explicitamente como observações sem Analista são excluídas/bloqueadas e como a inelegibilidade é reportada; nunca convertê-las em níveis de Analista.
+
+### 10.2 D02 — separação na coleta, mas não em todos os caminhos analíticos
+
+**Evidência favorável:** `src/lib/validation.ts` exige Analista separadamente e declara que Equipamento não substitui Analista; a chave de duplicidade não inclui Equipamento, conforme regra D02.
+
+**Evidência contrária adicional:** `src/stats/parameters/dimensional.ts`, função `needleMixedAnovaStudy`, constrói o rótulo de analista com `m.analyst ?? m.equipment`. Assim, quando Analista é string vazia (não null), a expressão não cai para Equipamento; quando é null/undefined, pode cair. O caminho é semanticamente inseguro e não aplica normalização/validação explícita do fator.
+
+**Classificação:** parcialmente conforme. A coleta mantém campos separados, mas os adaptadores devem consumir exclusivamente Analista validado, sem fallback.
+
+### 10.3 D03 — identidade de peça: avanço de persistência, limite inferencial
+
+**Evidência favorável na PR #4:** schema v5 e fluxo T05/T15 introduzem `dimensional_parts`, código único por validação, ID técnico, seleção de peça verificada na coleta e vínculo `partRecordId` na medição. A auditoria L1 atualizada declara T05 e T15 atendidos na branch.
+
+**Limite:** isso demonstra o mecanismo de cadastro/vínculo descrito na branch, não prova por si só que todos os consumidores estatísticos usam a identidade persistida de forma correta. Os adaptadores inspecionados ainda agrupam por `partId` textual e não demonstram vínculo/checagem de `partRecordId` ou versão do mensurando no caminho analítico.
+
+**Classificação:** coleta/persistência implementada na branch, integração na main não realizada e aderência ponta a ponta do consumo analítico não demonstrada.
+
+### 10.4 D04 — Réplica é validada na coleta, mas ignorada/reconstruída no adaptador
+
+**Evidência favorável:** `src/lib/validation.ts` exige Réplica inteira positiva, detecta duplicidade por validação × peça × analista × dia × réplica e sinaliza lacunas sem renumerar. Schema v5 remove o default 1 e preserva NULL no legado.
+
+**Não conformidade crítica 1:** `src/stats/parameters/dimensional.ts`, `dimensionalNestedDayStudy`, constrói `partValues` filtrando apenas Dia e Peça e mapeando `value`. Não agrupa nem ordena explicitamente por Analista e não usa `measurement.replicate`. Em seguida, envia as listas resultantes a `gageRRNested` com `operatorLabels: days`. Assim, os dias são usados como rótulos do fator operador e a dimensão Analista é perdida nesse adaptador; as observações são tratadas por posição da lista, não pela réplica explicitamente registrada.
+
+**Não conformidade crítica 2:** `needleMixedAnovaStudy` incrementa um contador de réplicas por ordem de iteração para cada combinação Fabricante × Peça × Analista × Dia e atribui esse contador à observação. Não consome o valor explícito `m.replicate`. Também constrói Analista com fallback para Equipamento quando o campo é nulo/indefinido.
+
+**Classificação:** D04 não conforme no caminho analítico. Validar e persistir a réplica não basta se o adaptador a descarta ou a recria.
+
+### 10.5 Barreira de análise e histórico
+
+**Evidência favorável:** `StepAnalysis.tsx` bloqueia a análise dimensional quando encontra qualquer medição com `integrityStatus === 'incomplete_legacy'`; `repository.ts` valida novas/alteradas medições dimensionais e permite preservação sem alteração substantiva de registros legados incompletos.
+
+**Limite:** o bloqueio de `incomplete_legacy` não substitui uma validação analítica explícita de todas as identidades/fatores antes de executar o diagnóstico e os adaptadores. Deve haver uma barreira única, testada, que impeça dados incompletos de entrarem nos modelos, inclusive por chamadas diretas aos módulos e por estados legados compatíveis.
+
+### 10.6 Cobertura de testes observada na PR #4
+
+A PR inclui testes de migração, repositório, planilha e validação de integridade. A suíte de validação testa Analista ausente com Equipamento presente, separação dos campos, réplica positiva, duplicidade e lacunas.
+
+Na lista de arquivos de teste alterados da PR #4, não foram identificados testes específicos para:
+- `diagnoseDesignStructure` com Analista vazio e Equipamento preenchido;
+- invariância do diagnóstico quando apenas Equipamento muda;
+- `dimensionalNestedDayStudy` com mais de um Analista na mesma peça/dia;
+- preservação da Réplica explícita na construção do vetor/modelo;
+- `needleMixedAnovaStudy` com réplica explícita fora da ordem de importação;
+- barreira de elegibilidade analítica para dados incompletos por chamada direta.
+
+**Conclusão da cobertura:** os testes Lote 1 não demonstram aderência D01–D04 no diagnóstico/adaptadores. CI aprovada para os testes existentes não fecha essas lacunas.
+
+### 10.7 Matriz atualizada de conformidade
+
+| Decisão | Coleta / persistência na branch PR #4 | Diagnóstico / adaptador | Estado global |
+|---|---|---|---|
+| D01 — Analista independente | Validador e persistência exigem Analista em linhas novas/alteradas | Fallback Analista → Equipamento → “Operador” permanece em `designStructure.ts`; fallback adicional em `needleMixedAnovaStudy` para null/undefined | **Não conforme ponta a ponta** |
+| D02 — Equipamento metadado | Campos separados e chave de duplicidade não inclui Equipamento | Adaptadores não garantem consumo exclusivo de Analista validado | **Parcial** |
+| D03 — Peça persistente | Cadastro, unicidade por validação, ID técnico e vínculo implementados na branch | Consumidores analíticos ainda agrupam por código textual; versão do mensurando não demonstrada | **Parcial ponta a ponta; L1 T05 atendido na branch** |
+| D04 — Réplica explícita | Réplica validada, sem default 1; legado NULL preservado; lacunas alertadas | Adaptador nested ignora Réplica; mixed ANOVA a reconstrói pela ordem de iteração | **Não conforme no caminho analítico** |
+
+### 10.8 Plano de correção proposto — ainda sem autorização de execução
+
+| Ordem | Item | Alteração necessária | Teste de aceitação mínimo |
+|---|---|---|---|
+| 1 | Diagnóstico D01/D02 | Remover todos os fallbacks para Equipamento/“Operador”; produzir erro/inelegibilidade explícita para Analista ausente | Mesmo conjunto com Equipamento alterado deve gerar diagnóstico idêntico; Analista ausente nunca cria nível |
+| 2 | Barreira analítica | Validar elegibilidade antes de qualquer diagnóstico/modelo dimensional, não apenas no formulário ou persistência | Chamada direta com linha incompleta é bloqueada e não retorna estimativa |
+| 3 | Adaptador nested D03/D04 | Definir se o desenho é realmente Dia > Peça ou peça repetida entre dias; mapear a célula usando Analista e Réplica reais; não tratar Dia como Analista/Operador | Dados embaralhados mantêm o mesmo resultado; alterar apenas ordem de linhas não altera réplica nem estimandos |
+| 4 | Adaptador mixed D01/D04 | Consumir `m.analyst` validado e `m.replicate` explícito; rejeitar ausências/duplicidades; não sintetizar réplica por contador | Réplicas 2,1 importadas fora de ordem continuam identificadas 2,1; null/ausente bloqueia |
+| 5 | Testes integrados | Adicionar testes unitários e de integração dos diagnósticos/adaptadores e do bloqueio | Matriz de testes vinculada a D01–D04 e evidência de CI |
+
+**Questão de desenho que precisa ser resolvida antes do item 3:** D03 exige preservar a identidade da mesma peça entre dias, enquanto o adaptador `dimensionalNestedDayStudy` e a classificação `nested` assumem peças diferentes aninhadas em cada dia. O responsável técnico/estatístico deve confirmar se o desenho aplicável é peça repetida entre dias (cruzamento/repetição) ou peça distinta dentro de dia (aninhamento). Não se deve adaptar o código para uma dessas estruturas sem decisão explícita.
+
+### 10.9 Estado final desta reauditoria
+
+- Lote 1 / T05 / T15: documentado como implementado e testado na branch PR #4.
+- D01: não conforme no diagnóstico.
+- D02: parcial nos adaptadores.
+- D03: cadastro/persistência avançou; consumo analítico ponta a ponta não demonstrado.
+- D04: validação/persistência avançou; adaptadores não consomem a réplica explícita corretamente.
+- Lote 2 (diagnóstico) e Lote 3 (adaptadores/modelo): permanecem pendentes.
+- D05 e C13: não tratados por esta reauditoria; permanecem conforme o estado documental anterior.
+- Nenhuma correção de código foi realizada ou autorizada por esta atualização.
