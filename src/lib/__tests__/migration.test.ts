@@ -167,7 +167,7 @@ describe('migração versionada do banco', () => {
     const measurements = query(
       db,
       `SELECT id, value, reference_value, part_id, specimen, destructive,
-              condition_json, ref_value, ref_uncertainty, category
+              condition_json, ref_value, ref_uncertainty, category, replicate, integrity_status
          FROM measurements ORDER BY id`,
     );
     expect(measurements[0]).toMatchObject({
