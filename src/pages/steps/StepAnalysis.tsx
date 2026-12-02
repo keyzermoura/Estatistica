@@ -728,6 +728,30 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
   };
 
+  const unresolvedLegacyMeasurements = profile.id === 'dimensional'
+    ? bundle.measurements.filter((measurement) => measurement.integrityStatus === 'incomplete_legacy')
+    : [];
+  if (unresolvedLegacyMeasurements.length > 0) {
+    return (
+      <StepShell
+        step={4}
+        title="Análise estatística bloqueada"
+        description="Há registros históricos cuja identidade experimental ainda não foi reconciliada."
+        locked={locked}
+      >
+        <Alert tone="warning">
+          A análise dimensional está bloqueada porque existem {unresolvedLegacyMeasurements.length} registro(s) com estado incomplete_legacy.
+          Nenhum Analista, Dia, Peça ou número de Réplica ausente será presumido. Regularize cada registro a partir de fonte confiável e com justificativa auditável antes de prosseguir.
+        </Alert>
+        <div className="mt-4">
+          <Button variant="outline" onClick={() => goTo(3)}>
+            Voltar à coleta para revisar os registros
+          </Button>
+        </div>
+      </StepShell>
+    );
+  }
+
   const descriptive = analysis.qc.descriptive;
   const attributeData = attributeQc?.data ?? null;
 
