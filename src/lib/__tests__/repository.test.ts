@@ -181,7 +181,7 @@ describe('repositório e persistência SQLite', () => {
   it('importa histórico com metadados e preserva réplica ausente como NULL/incomplete_legacy', () => {
     const method = saveMethod({ ...makeMethod('m-dim-hist'), family: 'dimensional' });
     const validation = createValidation(method.id, 'Histórico dimensional', 'Ana');
-    const source = makeMeasurement(validation.id, 'hist-row-1', 1);
+    const source = { ...makeMeasurement(validation.id, 'hist-row-1', 1), partId: 'P-OLD' };
     const batch = importHistoricalMeasurements(
       validation.id,
       {
@@ -592,9 +592,12 @@ describe('integridade AN-05 na camada de persistência', () => {
   afterEach(() => {
     an05Db.close();
   });
+  const registeredPartIds = new Map<string, string>();
   const createDimensionalValidation = () => {
     const method = saveMethod({ ...makeMethod('m-an05-integrity'), family: 'dimensional' });
-    return createValidation(method.id, 'AN-05 integridade', 'Ana');
+    const validation = createValidation(method.id, 'AN-05 integridade', 'Ana');
+    registeredPartIds.set(validation.id, createDimensionalPart(validation.id, 'Ana').id);
+    return validation;
   };
 
   const an05Row = (validationId: string, id: string, overrides: Partial<Measurement> = {}): Measurement => ({
@@ -602,7 +605,8 @@ describe('integridade AN-05 na camada de persistência', () => {
     analyst: 'A1',
     equipment: 'EQ-1',
     day: 'D1',
-    partId: 'P-01',
+    partId: 'P-001',
+    partRecordId: registeredPartIds.get(validationId) ?? null,
     replicate: 1,
     ...overrides,
   });
@@ -718,8 +722,8 @@ describe('integridade AN-05 na camada de persistência', () => {
       `INSERT INTO measurements
        (id, validation_id, run_order, level, analyst, day, equipment, lot, sample,
         part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty,
-        category, replicate, value, reference_value, text_value, notes, manufacturer)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        category, replicate, value, reference_value, text_value, notes, manufacturer, integrity_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'incomplete_legacy')`,
       [
         legacy.id, validation.id, legacy.runOrder, legacy.level, legacy.analyst,
         legacy.day, legacy.equipment, legacy.lot, legacy.sample, '', '', 0, null,
