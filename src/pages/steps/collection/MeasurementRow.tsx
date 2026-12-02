@@ -170,7 +170,7 @@ export const MeasurementRow = React.memo(function MeasurementRow({
           data-row={idx}
           onKeyDown={(e) => onKeyDown(e, 'replicate', idx)}
           className={`${inputClass} w-14 text-center`}
-          value={row.replicate > 0 ? row.replicate : ''}
+          value={row.replicate !== null && row.replicate > 0 ? row.replicate : ''}
           disabled={locked}
           onChange={(e) => onPatch(row.id, { replicate: e.target.value === '' ? 0 : Number(e.target.value) })}
         />
