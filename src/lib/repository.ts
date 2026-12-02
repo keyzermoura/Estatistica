@@ -995,7 +995,7 @@ function mapHistoricalImportBatch(r: Row): HistoricalImportBatch {
     declaredBy: str(r.declared_by),
     importedAt: str(r.imported_at),
     rowCount: num(r.row_count),
-    status: 'incomplete_legacy',
+    status: str(r.status, 'incomplete_legacy') as HistoricalImportBatch['status'],
   };
 }
 
@@ -1092,6 +1092,71 @@ export function verifyLegacyDimensionalPart(
   });
   const updated = row('SELECT * FROM dimensional_parts WHERE id = ?', [before.id]);
   return mapDimensionalPart(updated!);
+}
+
+/**
+ * Regulariza uma linha histórica somente com dados conferidos em fonte confiável.
+ * A trilha original/lote permanece vinculado; nenhum campo é completado por inferência.
+ */
+export function resolveLegacyMeasurement(
+  validationId: string,
+  measurementId: string,
+  resolution: Pick<Measurement, 'analyst' | 'day' | 'replicate' | 'partId' | 'partRecordId'>,
+  actor: string,
+  reason: string,
+): Measurement {
+  assertUnlocked(validationId);
+  if (!reason.trim()) throw new Error('Justificativa e referência da fonte de regularização são obrigatórias.');
+  const existing = row(
+    'SELECT * FROM measurements WHERE id = ? AND validation_id = ?',
+    [measurementId, validationId],
+  );
+  if (!existing) throw new Error('Registro histórico não encontrado nesta validação.');
+  const before = mapMeasurement(existing);
+  if (before.integrityStatus !== 'incomplete_legacy') {
+    throw new Error('O registro não está classificado como incomplete_legacy.');
+  }
+  const next: Measurement = {
+    ...before,
+    analyst: resolution.analyst.trim(),
+    day: resolution.day.trim(),
+    replicate: resolution.replicate,
+    partId: resolution.partId?.trim() ?? '',
+    partRecordId: resolution.partRecordId ?? null,
+    integrityStatus: 'complete',
+  };
+  assertAn05MeasurementData([next]);
+  assertVerifiedPartReferences(validationId, [next]);
+  transaction(() => {
+    run(
+      `UPDATE measurements
+          SET analyst = ?, day = ?, replicate = ?, part_id = ?, part_record_id = ?, integrity_status = 'complete'
+        WHERE id = ? AND validation_id = ?`,
+      [next.analyst, next.day, next.replicate, next.partId, next.partRecordId, measurementId, validationId],
+    );
+    if (before.legacyImportBatchId) {
+      run(
+        `UPDATE historical_import_batches
+            SET status = CASE WHEN NOT EXISTS (
+              SELECT 1 FROM measurements
+               WHERE legacy_import_batch_id = ? AND integrity_status = 'incomplete_legacy'
+            ) THEN 'reconciled' ELSE 'incomplete_legacy' END
+          WHERE id = ?`,
+        [before.legacyImportBatchId, before.legacyImportBatchId],
+      );
+    }
+    logAudit(
+      validationId,
+      'measurement',
+      'reconcile_legacy',
+      actor,
+      before,
+      next,
+      reason,
+    );
+  });
+  const updated = row('SELECT * FROM measurements WHERE id = ?', [measurementId]);
+  return mapMeasurement(updated!);
 }
 
 export function listHistoricalImportBatches(validationId: string): HistoricalImportBatch[] {
