@@ -426,7 +426,18 @@ describe('Gate analítico AN-05 — Analista obrigatório em todas as rotas dime
   };
 
   function contextWithMissingAnalyst(): AnalysisContext {
-    const measurements = createFactorFixture();
+    const measurements: Measurement[] = [];
+    let index = 0;
+    for (const part of ['P-01', 'P-02']) {
+      for (const analyst of ['A-01', 'A-02']) {
+        for (let replicate = 1; replicate <= 2; replicate += 1) {
+          index += 1;
+          measurements.push(
+            createMockMeasurement(`gate-${index}`, part, analyst, 'D-01', replicate),
+          );
+        }
+      }
+    }
     measurements[0] = { ...measurements[0], analyst: '', equipment: 'EQ-01' };
     return createMockContext(measurements, { unit: 'mm', lsl: 9, usl: 11 });
   }
