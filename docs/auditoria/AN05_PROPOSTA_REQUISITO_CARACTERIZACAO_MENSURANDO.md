@@ -1,6 +1,6 @@
-# AN-05 — proposta de requisito para caracterização rastreável do mensurando
+# AN-05 — requisito aprovado para caracterização rastreável do mensurando
 
-- **Natureza:** proposta técnica para deliberação; não aprovada.
+- **Natureza:** requisito e regras de domínio aprovados na deliberação do projeto registrada em 2026-12-01; implementação não autorizada por esta deliberação.
 - **Origem:** auditoria de rastreabilidade registrada no PR #12.
 - **Escopo:** identificar o requisito documental e de sistema necessário para que um estudo dimensional declare inequivocamente o que foi medido.
 - **Limite:** não seleciona a característica física do AN-05, não define tolerância ou Δ_A e não altera o código.
@@ -11,9 +11,9 @@ O teste AN05-T03 contém valores em mm e o texto “Paquimetro”, mas não iden
 
 Logo, o sistema pode assegurar que uma observação possui analista, dia, peça e réplica sem assegurar que seja possível interpretar inequivocamente qual grandeza foi medida e segundo qual especificação.
 
-## 2. Requisito funcional proposto
+## 2. Requisito funcional aprovado
 
-**RF-MENS-01 — Identificação do mensurando:** toda validação dimensional deve possuir ao menos uma definição controlada de característica medida antes de sua coleta ser considerada pronta para análise.
+**RF-MENS-01 — Identificação do mensurando (aprovado):** toda validação dimensional deve possuir ao menos uma definição controlada de característica medida antes de sua coleta ser considerada pronta para análise.
 
 A definição deve permitir responder, sem inferência:
 - O que está sendo medido?
@@ -23,9 +23,9 @@ A definição deve permitir responder, sem inferência:
 - Qual documento técnico estabelece nominal, faixa e limites, quando existentes?
 - Qual versão dessa definição se aplicava às observações?
 
-Para o estudo AN-05 atual, recomenda-se uma única característica por validação, salvo decisão explícita de ampliar o escopo. A arquitetura futura pode permitir múltiplas características por validação, desde que cada resultado esteja inequivocamente vinculado ao mensurando correspondente.
+Para o estudo AN-05 atual, fica aprovado um único mensurando por validação. Múltiplos mensurandos ficam como capacidade futura, desde que cada observação esteja inequivocamente vinculada ao mensurando correspondente e à sua versão.
 
-## 3. Conteúdo mínimo da ficha do mensurando
+## 3. Conteúdo mínimo aprovado para a ficha do mensurando
 
 | Campo | Obrigatoriedade proposta | Regra |
 |---|---|---|
@@ -47,7 +47,7 @@ Campos condicionais não devem ser preenchidos com valores fictícios para satis
 
 ## 4. Vínculo com dados e imutabilidade
 
-Proposta de regra de domínio:
+Regras de domínio aprovadas:
 
 1. A definição do mensurando deve estar vinculada à validação e possuir versão identificável.
 2. Cada observação deve referenciar a definição/versão de mensurando aplicável.
@@ -107,14 +107,23 @@ Portanto, os campos acima não podem ser preenchidos por inferência. A seleçã
 | G-M05 | Ficha aprovada e versão congelada para o estudo | Autoridade técnica/institucional | Pendente |
 | G-M06 | Derivação e aprovação de Δ_A, caso aplicável | Autoridade técnica/institucional | Bloqueado até G-M01–G-M05 |
 
-## 9. Decisões solicitadas para deliberação
+## 9. Registro da deliberação DEC-M01 a DEC-M05
 
-1. Aprovar ou revisar o RF-MENS-01: validação dimensional deve declarar o mensurando antes da análise.
-2. Aprovar ou revisar a ficha mínima da seção 3.
-3. Definir se AN-05 permanece restrito a um mensurando por validação.
-4. Determinar o responsável técnico que fornecerá a característica física e a fonte de especificação do estudo atual.
-5. Autorizar, em etapa futura e separada, a especificação de implementação no sistema.
+| Decisão | Deliberação | Conteúdo ratificado |
+|---|---|---|
+| DEC-M01 | **Aprovada** | Toda validação dimensional deve identificar o mensurando antes da análise. |
+| DEC-M02 | **Aprovada** | AN-05 permanece restrito a um mensurando por validação. |
+| DEC-M03 | **Aprovada** | Cada observação preserva vínculo com a versão aplicável do mensurando. |
+| DEC-M04 | **Aprovada** | Alterações posteriores não podem modificar retroativamente o significado dos dados; mudanças devem ser versionadas e avaliadas quanto à comparabilidade. |
+| DEC-M05 | **Aprovada** | Múltiplos mensurandos ficam como capacidade futura, com vínculo individual e inequívoco por observação. |
+
+- **Data da deliberação:** 2026-12-01.
+- **Forma de registro:** confirmação expressa do usuário no chat, com aprovação individual de DEC-M01 a DEC-M05 e sem ressalvas.
+- **Observações registradas:** nenhuma.
+- **Efeito:** aprova o requisito RF-MENS-01, a ficha mínima da seção 3 e as regras de domínio acima, no âmbito desta especificação documental.
+- **Não abrangido:** a deliberação não identifica o mensurando físico concreto do AN-05, não aprova nominal/tolerância/fonte técnica, não define Δ_A, não executa C13, não ratifica D05 e não autoriza alteração de código ou dados de produção.
+- **Próximo gate:** obter do responsável técnico a característica física, produto/componente, ponto de medição, método, instrumento/resolução e fonte técnica aplicável ao estudo atual; somente então concluir G-M01 a G-M05 e avaliar a derivação de Δ_A.
 
 ## 10. Limites desta proposta
 
-Este documento não escolhe a característica física do AN-05, não atribui tolerância, não estabelece Δ_A, não aprova a equivalência, não executa C13, não ratifica D05 e não altera código ou dados de produção. A aprovação deste requisito geral, se concedida, também não substitui a identificação concreta do mensurando do estudo atual.
+Este documento não escolhe a característica física do AN-05, não atribui tolerância, não estabelece Δ_A, não aprova a equivalência, não executa C13, não ratifica D05 e não altera código ou dados de produção. A aprovação do requisito geral não substitui a identificação concreta do mensurando do estudo atual.
