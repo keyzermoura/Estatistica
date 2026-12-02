@@ -171,3 +171,114 @@ A entrega de testes somente poderá ser proposta para aceite quando:
 - **AN-05 liberado:** não.
 
 Próxima ação após revisão deste documento: detalhar os testes do Lote 2A no nível de fixtures, funções, asserts e localização sugerida no projeto, sem ainda modificar o motor estatístico.
+
+## 14. Detalhamento executável do Lote 2A — fixtures, funções e asserts
+
+### 14.1 Convenções reais do projeto
+
+A branch de referência usa **Vitest**: o script de pacote é `npm test` (`vitest run`). Os testes ficam em diretórios `__tests__`, importam `describe`, `expect` e `it` de `vitest` e usam factories locais. Não é necessária nova infraestrutura.
+
+Arquivos existentes indicados:
+- `src/lib/__tests__/validation.test.ts`: validação AN-05, réplica e duplicidade;
+- `src/stats/__tests__/design-structure.test.ts`: diagnóstico de estrutura e fatores;
+- `src/stats/__tests__/dimensional-profile.test.ts`: integração do perfil dimensional, após confirmar a função pública de entrada aplicável.
+
+### 14.2 Contratos constatados na branch auditada
+
+- `validateAn05MeasurementData(rows)` retorna `string[]`; `assertAn05MeasurementData(rows)` lança `Error`.
+- `validateAn05ReplicateSequence(rows)` retorna avisos de lacuna e não renumera.
+- `diagnoseDesignStructure(measurements, options?)` retorna `DesignDiagnosis`. Atualmente usa `m.analyst || m.equipment || 'Operador'` em vários pontos.
+- `needleMixedAnovaStudy(context)` usa `m.analyst ?? m.equipment` e reconstrói réplica por contador da ordem de iteração. Este adaptador fica fora da correção do Lote 2A.
+- O tipo `Measurement` declara `analyst: string`, `equipment: string` e `replicate: number | null`. Casos com `null`/ `undefined` em Analista devem ser criados como dados de runtime malformados no limite da função, sem enfraquecer o tipo de domínio.
+
+A validação da coleta já tem cobertura, mas não prova proteção contra chamada direta aos módulos estatísticos. A barreira deve ser exercitada na entrada pública da análise, e não somente na tela.
+
+### 14.3 Fixture determinística
+
+Seguir o padrão da factory `createMockMeasurement` já existente em `design-structure.test.ts`. Criar fixture pequena e balanceada com IDs de medição únicos:
+
+| Campo | Níveis |
+|---|---|
+| validationId | VAL-AN05-TST-01 |
+| partId | P-01, P-02 |
+| analyst | A-01, A-02 |
+| day | D-01, D-02 |
+| equipment | EQ-01 |
+| replicate | 1, 2 |
+| value | 10.00 e 10.01 (sintéticos) |
+
+Para casos inválidos, clonar uma linha e alterar somente o campo sob teste. Valores não representam tolerância, mensurando ou critério metrológico.
+
+### 14.4 D01 — casos executáveis
+
+**Arquivo:** `src/stats/__tests__/design-structure.test.ts`, com casos de validação em `src/lib/__tests__/validation.test.ts`.
+
+| ID | Arrange / Act | Assert |
+|---|---|---|
+| D01-01 | `analyst: ''`, `equipment: 'EQ-01'`; chamar `validateAn05MeasurementData` | Problema de Analista obrigatório e mensagem de que Equipamento não o substitui |
+| D01-02 | Mesma linha; chamar `assertAn05MeasurementData` | Lança erro; nenhum nível substituto é produzido |
+| D01-03 | Enviar medição de runtime sem Analista diretamente a `diagnoseDesignStructure` | Inelegibilidade ou erro controlado; nunca conta EQ-01/“Operador” como Analista. O contrato exato de retorno deve ser definido antes do teste final |
+| D01-04 | Diagnosticar fixture e cópia que difere somente em `equipment` | Mesmas contagens, incidências, classificação e elegibilidade |
+| D01-05 | Dois Analistas distintos usando o mesmo Equipamento | Dois níveis de Analista |
+| D01-06 | Mesmo Analista usando dois Equipamentos | Um nível de Analista |
+
+Teste metamórfico central: comparar o diagnóstico original com o diagnóstico após alterar somente Equipamento. Se futuramente houver metadados de Equipamento no objeto de diagnóstico, comparar explicitamente fatores, incidências, classificação e elegibilidade, não esse metadado.
+
+**Ponto crítico:** D01-03 não pode passar apenas porque o diagnóstico retorna zero Analistas e ainda oferece uma classificação utilizável. A implementação deve impedir resultado analítico elegível fabricado. Pode fazê-lo por rejeição explícita no diagnóstico ou por barreira obrigatória anterior, mas o contrato precisa ser único e testado em todas as entradas públicas.
+
+### 14.5 D02 — casos executáveis
+
+**Arquivos:** `src/stats/__tests__/design-structure.test.ts` e `src/lib/__tests__/validation.test.ts`.
+
+| ID | Arrange / Act | Assert |
+|---|---|---|
+| D02-01 | Analista presente; Equipamento vazio/ausente em dado de runtime | Analista permanece identificado; Equipamento não cria fator substituto |
+| D02-02 | Diagnosticar fixture original e cópia com Equipamentos alterados | Contagens de Analistas/Peças/Dias, incidências, classificação e elegibilidade idênticas |
+| D02-03 | Duplicar linha mantendo validação × peça × Analista × Dia × Réplica, mas mudar Equipamento | Duplicidade detectada; Equipamento não integra chave |
+| D02-04 | Mesmo Equipamento em peças distintas | Peças continuam unidades distintas; Equipamento não é identidade de peça |
+
+Os testes existentes já cobrem não substituição de Analista e exclusão de Equipamento da chave de duplicidade. O acréscimo prioritário é a invariância do diagnóstico, além de completar asserts da chave de unicidade.
+
+### 14.6 D04 — integridade da réplica, sem teste de modelo
+
+**Arquivo:** `src/lib/__tests__/validation.test.ts`.
+
+Já há cobertura na branch para réplica zero/negativa/fracionária/nula/indefinida, duplicidade na mesma célula, réplicas iguais em células distintas, lacuna 1–3, ausência de renumeração e sequência separada por Analista. Completar com:
+1. `''`, string numérica e `NaN` rejeitados quando puderem chegar por planilha/API;
+2. mesma réplica em Dia diferente aceita;
+3. mesma réplica em peça diferente aceita;
+4. mesma réplica em Analista diferente aceita;
+5. alterar Equipamento não remove nem cria duplicidade;
+6. permutar linhas preserva inconsistências por identidade lógica (normalizar a ordem das mensagens);
+7. lacuna permanece identificada independentemente da ordem de entrada;
+8. número explícito da réplica é preservado, sem completar lacunas.
+
+Esses casos verificam integridade, não provam validade de estimadores nem autorizam tratar réplica como índice de matriz.
+
+### 14.7 Gate analítico — teste a ser amarrado à API real
+
+A branch contém fluxo de perfil dimensional e a função `dimensionalRepeatabilityAnalysis`, mas a reauditoria não demonstrou uma barreira universal que proteja todas as chamadas diretas. A tela `StepAnalysis` não pode ser o único ponto de controle.
+
+Antes de fixar o arquivo do teste, localizar e declarar a função pública que orquestra cada rota de análise. Critérios:
+- Analista ausente: nenhum adaptador é chamado e a saída é inelegível;
+- réplica inválida/duplicada: nenhuma estimativa é produzida;
+- legado `incomplete_legacy`: não entra silenciosamente no cálculo por chamada direta;
+- dado válido: segue para o fluxo existente; alterar apenas Equipamento não altera resultado analítico.
+
+Não inventar nome de serviço ou propriedade de retorno. Se não houver ponto único, a implementação deverá centralizar a barreira ou demonstrar cobertura equivalente em todas as entradas públicas.
+
+### 14.8 Ordem de implementação recomendada
+
+1. Completar D01-01/02, D02-03 e D04 no arquivo de validação, aproveitando os contratos existentes.
+2. Implementar D01-03 a D01-06 e D02-01/02 no teste de diagnóstico; os casos de fallback devem falhar no código atual.
+3. Definir e testar o gate universal antes de alterar adaptadores.
+4. Manter D04-09/D04-10 e testes de ANOVA/estimandos fora do Lote 2A.
+5. Na branch candidata, executar e registrar `npm test`, `npm run typecheck`, `npm run lint` e `npm run build`. Especificação documental não equivale a CI aprovado.
+
+### 14.9 Limites
+
+- Esta seção não altera código nem implementa/executa testes.
+- D01-03 depende de contrato explícito de inelegibilidade; fallback silencioso é proibido.
+- Gate depende de localizar/definir as entradas públicas universais.
+- Delineamento peça repetida entre dias versus peças aninhadas em dia permanece pendente; testes de estimandos do nested continuam bloqueados.
+- Não define mensurando, tolerância ou Δ_A; não ratifica D05, não executa C13 e não libera AN-05.
