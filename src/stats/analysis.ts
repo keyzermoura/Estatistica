@@ -146,12 +146,16 @@ export function analyzeValidation(
   const iso5725 =
     labs.length >= 2 && unique(numericUsed.map((m) => m.level)).length >= 1
       ? iso5725Analysis(
-          numericUsed.map((m) => ({
-            lab: labKey(m) || 'Lab 1',
-            level: m.level || 'nível',
-            replicate: m.replicate,
-            value: m.value!,
-          })),
+          numericUsed.flatMap((m) =>
+            m.replicate === null
+              ? []
+              : [{
+                  lab: labKey(m) || 'Lab 1',
+                  level: m.level || 'nível',
+                  replicate: m.replicate,
+                  value: m.value!,
+                }],
+          ),
         )
       : null;
   const accuracyPairs = accuracyPairsFrom(numericUsed);

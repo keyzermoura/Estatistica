@@ -10,12 +10,17 @@ import {
   Plus,
   Save,
   Search,
+  ShieldCheck,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { Measurement } from '../../lib/types';
-import { replaceMeasurements, updateValidation } from '../../lib/repository';
-import { assertMeasurementIdentities } from '../../lib/validation';
+import type { DimensionalPart, Measurement } from '../../lib/types';
+import { createDimensionalPart, importHistoricalMeasurements, listDimensionalParts, replaceMeasurements, resolveLegacyMeasurement, updateValidation, verifyLegacyDimensionalPart } from '../../lib/repository';
+import {
+  assertMeasurementIdentities,
+  validateAn05MeasurementData,
+  validateAn05ReplicateSequence,
+} from '../../lib/validation';
 import {
   computeBufferSha256,
   downloadDesignTemplate,
@@ -60,13 +65,14 @@ function blankMeasurement(bundle: StepProps['bundle'], index: number): Measureme
     lot: run?.lot ?? '',
     sample: run?.sample ?? '',
     partId: run?.partId ?? '',
+    partRecordId: null,
     specimen: run?.specimen ?? '',
     destructive: run?.destructive ?? destructiveFamily,
     condition: null,
     refValue: null,
     refUncertainty: null,
     category: '',
-    replicate: run?.replicate ?? 1,
+    replicate: run?.replicate ?? (bundle.method.family === 'dimensional' ? 0 : 1),
     value: null,
     referenceValue: null,
     textValue: '',
@@ -89,8 +95,21 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const showPartColumn = !attribute && !physicalDestructive;
   const showSpecimenColumn = physicalDestructive;
   const [measurements, setMeasurements] = useState<Measurement[]>(bundle.measurements);
+  const [dimensionalParts, setDimensionalParts] = useState<DimensionalPart[]>(() =>
+    dimensional ? listDimensionalParts(bundle.validation.id) : [],
+  );
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [historicalImportOpen, setHistoricalImportOpen] = useState(false);
+  const [historicalJustification, setHistoricalJustification] = useState('');
+  const [legacyResolutionOpen, setLegacyResolutionOpen] = useState(false);
+  const [legacyResolutionId, setLegacyResolutionId] = useState('');
+  const [legacyAnalyst, setLegacyAnalyst] = useState('');
+  const [legacyDay, setLegacyDay] = useState('');
+  const [legacyReplicate, setLegacyReplicate] = useState('');
+  const [legacyPartRecordId, setLegacyPartRecordId] = useState('');
+  const [legacyResolutionReason, setLegacyResolutionReason] = useState('');
+  const historicalModeRef = useRef(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [referenceDrafts, setReferenceDrafts] = useState<Record<string, string>>({});
@@ -115,6 +134,10 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setReferenceDrafts({});
   }, [bundle.measurements]);
 
+  useEffect(() => {
+    setDimensionalParts(dimensional ? listDimensionalParts(bundle.validation.id) : []);
+  }, [bundle.validation.id, dimensional]);
+
   const patch = useCallback((id: string, value: Partial<Measurement>) => {
     setMeasurements((prev) => prev.map((row) => (row.id === id ? { ...row, ...value } : row)));
   }, []);
@@ -123,9 +146,83 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setMeasurements((prev) => [...prev, blankMeasurement(bundle, prev.length)]);
   };
 
+  const registerDimensionalPart = () => {
+    try {
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      const part = createDimensionalPart(bundle.validation.id, actor);
+      setDimensionalParts((prev) => [...prev, part]);
+      toast.push(`Peça ${part.code} cadastrada e disponível para seleção.`);
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Falha ao cadastrar peça.', 'danger');
+    }
+  };
+
   const removeRow = useCallback((id: string) => {
     setMeasurements((prev) => prev.filter((row) => row.id !== id));
   }, []);
+
+  const incompleteLegacyRows = measurements.filter(
+    (row) => row.integrityStatus === 'incomplete_legacy',
+  );
+
+  const openLegacyResolution = (measurement: Measurement) => {
+    setLegacyResolutionId(measurement.id);
+    setLegacyAnalyst(measurement.analyst);
+    setLegacyDay(measurement.day);
+    setLegacyReplicate(measurement.replicate === null ? '' : String(measurement.replicate));
+    setLegacyPartRecordId(measurement.partRecordId ?? '');
+    setLegacyResolutionReason('');
+    setLegacyResolutionOpen(true);
+  };
+
+  const submitLegacyResolution = () => {
+    const target = measurements.find((row) => row.id === legacyResolutionId);
+    const part = dimensionalParts.find((candidate) => candidate.id === legacyPartRecordId);
+    const replicate = legacyReplicate.trim() === '' ? null : Number(legacyReplicate);
+    if (!target || !part) {
+      toast.push('Selecione o registro e a peça física correspondente.', 'danger');
+      return;
+    }
+    if (!legacyAnalyst.trim() || !legacyDay.trim() || !Number.isInteger(replicate) || Number(replicate) < 1) {
+      toast.push('Informe Analista, Dia e Réplica inteira positiva com base na fonte histórica.', 'danger');
+      return;
+    }
+    if (!legacyResolutionReason.trim()) {
+      toast.push('Informe a fonte consultada e a justificativa da regularização.', 'danger');
+      return;
+    }
+    try {
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      if (part.identityStatus === 'legacy_unverified') {
+        verifyLegacyDimensionalPart(
+          bundle.validation.id,
+          part.code,
+          actor,
+          legacyResolutionReason,
+        );
+      }
+      const resolved = resolveLegacyMeasurement(
+        bundle.validation.id,
+        target.id,
+        {
+          analyst: legacyAnalyst,
+          day: legacyDay,
+          replicate,
+          partId: part.code,
+          partRecordId: part.id,
+        },
+        actor,
+        legacyResolutionReason,
+      );
+      setMeasurements((prev) => prev.map((row) => row.id === resolved.id ? resolved : row));
+      setDimensionalParts(listDimensionalParts(bundle.validation.id));
+      setLegacyResolutionOpen(false);
+      toast.push('Registro histórico regularizado e evento de auditoria registrado.');
+      reload();
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Falha ao regularizar registro histórico.', 'danger');
+    }
+  };
 
   const quality = useMemo(() => {
     const numeric = measurements.filter((row) => row.value !== null && Number.isFinite(row.value));
@@ -406,29 +503,45 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push('Gere e salve um delineamento antes de preencher pelo plano.', 'danger');
       return;
     }
-    const rows = bundle.design.plan.runs.map((run) => ({
-      id: uid('m'),
-      validationId: bundle.validation.id,
-      runOrder: run.runOrder,
-      level: run.level,
-      analyst: run.analyst,
-      day: run.day,
-      equipment: run.equipment,
-      lot: run.lot,
-      sample: run.sample,
-      partId: run.partId ?? '',
-      specimen: run.specimen ?? '',
-      destructive: run.destructive ?? physicalDestructive,
-      condition: null,
-      refValue: null,
-      refUncertainty: null,
-      category: '',
-      replicate: run.replicate,
-      value: null,
-      referenceValue: null,
-      textValue: '',
-      notes: '',
-    }));
+    const planPartMap = new Map<string, DimensionalPart>();
+    if (dimensional) {
+      const plannedCodes = [...new Set(bundle.design.plan.runs.map((run) => (run.partId ?? '').trim()).filter(Boolean))];
+      for (const plannedCode of plannedCodes) {
+        const part = createDimensionalPart(
+          bundle.validation.id,
+          bundle.validation.responsible.trim() || 'sistema',
+        );
+        planPartMap.set(plannedCode, part);
+      }
+      setDimensionalParts(listDimensionalParts(bundle.validation.id));
+    }
+    const rows = bundle.design.plan.runs.map((run) => {
+      const plannedPart = planPartMap.get((run.partId ?? '').trim());
+      return {
+        id: uid('m'),
+        validationId: bundle.validation.id,
+        runOrder: run.runOrder,
+        level: run.level,
+        analyst: run.analyst,
+        day: run.day,
+        equipment: run.equipment,
+        lot: run.lot,
+        sample: run.sample,
+        partId: dimensional ? (plannedPart?.code ?? '') : (run.partId ?? ''),
+        partRecordId: plannedPart?.id ?? null,
+        specimen: run.specimen ?? '',
+        destructive: run.destructive ?? physicalDestructive,
+        condition: null,
+        refValue: null,
+        refUncertainty: null,
+        category: '',
+        replicate: run.replicate,
+        value: null,
+        referenceValue: null,
+        textValue: '',
+        notes: '',
+      };
+    });
     setMeasurements(rows);
     setReferenceDrafts({});
     setPlanOpen(false);
@@ -440,22 +553,71 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setImporting(true);
     try {
       const buffer = await file.arrayBuffer();
+      const historicalMode = historicalModeRef.current;
       const [fileSha256, rows] = await Promise.all([
         computeBufferSha256(buffer),
-        Promise.resolve(parseSpreadsheetBuffer(buffer)),
+        Promise.resolve(
+          parseSpreadsheetBuffer(
+            buffer,
+            historicalMode
+              ? { preserveMissingReplicate: true }
+              : { requireExplicitReplicate: dimensional },
+          ),
+        ),
       ]);
       if (!rows.length) {
         toast.push('Nenhuma linha com valor ou texto foi encontrada na planilha.', 'danger');
         return;
       }
-      assertMeasurementIdentities(rows, bundle.method.family);
+      if (historicalMode) {
+        if (!dimensional) throw new Error('Importação histórica controlada disponível somente para validações dimensionais.');
+        const historicalRows = importedToMeasurements(rows, bundle.validation.id);
+        const batch = importHistoricalMeasurements(
+          bundle.validation.id,
+          {
+            sourceName: file.name,
+            sourceSha256: fileSha256,
+            justification: historicalJustification,
+            declaredBy: bundle.validation.responsible,
+          },
+          historicalRows,
+          bundle.validation.responsible.trim() || 'sistema',
+        );
+        setHistoricalImportOpen(false);
+        setHistoricalJustification('');
+        toast.push(`Lote histórico ${batch.id} importado: ${batch.rowCount} linha(s). Todos os registros foram marcados incomplete_legacy e não estão liberados para análise.`);
+        reload();
+        return;
+      }
+      if (!dimensional) assertMeasurementIdentities(rows, bundle.method.family);
       const balanceWarnings = validateImportBalance(rows, bundle.method.family);
+      const registeredParts = dimensional ? listDimensionalParts(bundle.validation.id) : [];
+      const importedRows = dimensional
+        ? rows.map((row) => {
+            const part = registeredParts.find(
+              (candidate) => candidate.code === (row.partId ?? '').trim() &&
+                candidate.identityStatus === 'verified',
+            );
+            if ((row.partId ?? '').trim() && !part) {
+              throw new Error(`A peça "${row.partId}" não está cadastrada/verificada nesta validação. Cadastre-a antes de importar a coleta corrente.`);
+            }
+            return { ...row, partRecordId: part?.id ?? null };
+          })
+        : rows;
+      const an05Rows = importedRows.map((row) => ({ ...row, validationId: bundle.validation.id }));
+      const an05Warnings = dimensional
+        ? [
+            ...validateAn05MeasurementData(an05Rows),
+            ...validateAn05ReplicateSequence(an05Rows),
+          ]
+        : [];
+      const importWarnings = [...balanceWarnings, ...an05Warnings];
       setImportAudit({
         fileName: file.name,
         sha256: fileSha256,
-        warnings: balanceWarnings,
+        warnings: importWarnings,
       });
-      setMeasurements(importedToMeasurements(rows, bundle.validation.id));
+      setMeasurements(importedToMeasurements(importedRows, bundle.validation.id));
       setReferenceDrafts({});
       toast.push(
         `${rows.length} linha(s) importadas (SHA-256 ${fileSha256.slice(0, 12)}…). Revise e clique em salvar.`,
@@ -464,6 +626,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push(error instanceof Error ? error.message : 'Falha ao importar planilha.', 'danger');
     } finally {
       setImporting(false);
+      historicalModeRef.current = false;
       if (fileInput.current) fileInput.current.value = '';
     }
   };
@@ -481,7 +644,9 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         bundle.validation.id,
         normalized,
         actor,
-        'Coleta editada na interface',
+        an05IntegrityWarnings.length
+          ? `Coleta editada na interface. Alertas AN-05: ${an05IntegrityWarnings.slice(0, 8).join(' | ')}`
+          : 'Coleta editada na interface',
       );
       if (bundle.validation.status === 'draft') {
         updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
@@ -496,6 +661,41 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       setSaving(false);
     }
   };
+
+  const an05RowsForReview = measurements
+    .filter(
+      (row) =>
+        row.value !== null ||
+        row.referenceValue != null ||
+        row.refValue != null ||
+        row.refUncertainty != null ||
+        row.textValue.trim() !== '' ||
+        row.level.trim() !== '' ||
+        row.analyst.trim() !== '' ||
+        row.day.trim() !== '' ||
+        (row.partId ?? '').trim() !== '' ||
+        (row.specimen ?? '').trim() !== '' ||
+        (row.category ?? '').trim() !== '' ||
+        row.equipment.trim() !== '' ||
+        row.sample.trim() !== '' ||
+        row.lot.trim() !== '' ||
+        row.notes.trim() !== '' ||
+        (row.manufacturer ?? '').trim() !== '' ||
+        Boolean(
+          row.condition &&
+            (row.condition.temperature !== null ||
+              row.condition.humidity !== null ||
+              row.condition.testSpeed !== null ||
+              row.condition.other.trim() !== ''),
+        ),
+    )
+    .map((row) => ({ ...row, validationId: bundle.validation.id }));
+  const an05IntegrityWarnings = dimensional
+    ? [
+        ...validateAn05MeasurementData(an05RowsForReview),
+        ...validateAn05ReplicateSequence(an05RowsForReview),
+      ]
+    : [];
 
   const bundleForExport = { ...bundle, measurements };
   const columnCount =
@@ -660,6 +860,17 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           </>
         )}
       </div>
+
+      {dimensional && an05IntegrityWarnings.length > 0 ? (
+        <Alert tone="warning" title="Pendências de integridade AN-05">
+          <ul className="list-disc pl-4">
+            {an05IntegrityWarnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Os registros permanecem preservados para correção; não complete Analista ou Réplica por inferência.</p>
+        </Alert>
+      ) : null}
 
       {importAudit ? (
         <Alert
@@ -947,9 +1158,14 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
                 className="hidden"
                 onChange={(e) => void importFile(e.target.files?.[0] ?? null)}
               />
-              <Button variant="outline" size="sm" loading={importing} onClick={() => fileInput.current?.click()} disabled={locked}>
+              <Button variant="outline" size="sm" loading={importing} onClick={() => { historicalModeRef.current = false; fileInput.current?.click(); }} disabled={locked}>
                 <Upload className="h-3.5 w-3.5" /> Importar
               </Button>
+              {dimensional ? (
+                <Button variant="outline" size="sm" onClick={() => setHistoricalImportOpen(true)} disabled={locked}>
+                  <Upload className="h-3.5 w-3.5" /> Importar histórico
+                </Button>
+              ) : null}
               <Button variant="ghost" size="sm" onClick={() => void downloadMeasurementsCsv(bundleForExport)}>
                 <Download className="h-3.5 w-3.5" /> CSV
               </Button>
@@ -1133,6 +1349,16 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         </div>
         <CardBody className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 dark:border-ink-800">
           <div className="flex flex-wrap gap-2">
+            {dimensional ? (
+              <Button variant="outline" size="sm" onClick={registerDimensionalPart} disabled={locked}>
+                <Plus className="h-3.5 w-3.5" /> Cadastrar peça
+              </Button>
+            ) : null}
+            {dimensional && incompleteLegacyRows.length > 0 ? (
+              <Button variant="outline" size="sm" onClick={() => openLegacyResolution(incompleteLegacyRows[0])} disabled={locked}>
+                <ShieldCheck className="h-3.5 w-3.5" /> Regularizar legado ({incompleteLegacyRows.length})
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" onClick={addRow} disabled={locked}>
               <Plus className="h-3.5 w-3.5" /> Adicionar linha
             </Button>
@@ -1162,6 +1388,118 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         <Alert tone="warning">
           Os valores já digitados serão perdidos. Exporte o CSV antes se precisar preservá-los.
         </Alert>
+      </Modal>
+
+      <Modal
+        open={legacyResolutionOpen}
+        onClose={() => setLegacyResolutionOpen(false)}
+        title="Regularizar registro histórico"
+        description="A regularização exige conferência documental. Os dados originais e o lote de importação permanecem vinculados."
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLegacyResolutionOpen(false)}>Cancelar</Button>
+            <Button onClick={submitLegacyResolution}>Confirmar regularização</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Alert tone="warning">
+            A peça legada selecionada como não verificada será marcada como verificada. Só confirme se a identidade física e os campos foram conferidos em fonte confiável.
+          </Alert>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Registro histórico
+            <select
+              className={`${inputClass} mt-1`}
+              value={legacyResolutionId}
+              onChange={(e) => {
+                const target = incompleteLegacyRows.find((row) => row.id === e.target.value);
+                if (target) openLegacyResolution(target);
+              }}
+            >
+              {incompleteLegacyRows.map((row) => (
+                <option key={row.id} value={row.id}>
+                  Ordem {row.runOrder} · Peça {row.partId || 'ausente'} · Analista {row.analyst || 'ausente'} · Dia {row.day || 'ausente'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Analista (fonte original)
+              <input className={`${inputClass} mt-1`} value={legacyAnalyst} onChange={(e) => setLegacyAnalyst(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Dia (fonte original)
+              <input className={`${inputClass} mt-1`} value={legacyDay} onChange={(e) => setLegacyDay(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Réplica (inteiro positivo)
+              <input type="number" min="1" step="1" className={`${inputClass} mt-1`} value={legacyReplicate} onChange={(e) => setLegacyReplicate(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Peça física conferida
+              <select className={`${inputClass} mt-1`} value={legacyPartRecordId} onChange={(e) => setLegacyPartRecordId(e.target.value)}>
+                <option value="">Selecione a peça</option>
+                {dimensionalParts.map((part) => (
+                  <option key={part.id} value={part.id}>
+                    {part.code}{part.identityStatus === 'legacy_unverified' ? ' — legado não verificado' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Fonte consultada e justificativa
+            <textarea
+              className={`${inputClass} mt-1 min-h-24`}
+              value={legacyResolutionReason}
+              onChange={(e) => setLegacyResolutionReason(e.target.value)}
+              placeholder="Ex.: caderno de bancada, número da folha, registro de equipamento, responsável pela conferência."
+            />
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
+        open={historicalImportOpen}
+        onClose={() => setHistoricalImportOpen(false)}
+        title="Importar dados históricos"
+        description="O arquivo será preservado como lote histórico. Nenhum Analista ou número de Réplica ausente será inferido."
+        size="md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setHistoricalImportOpen(false)}>Cancelar</Button>
+            <Button
+              disabled={!historicalJustification.trim() || !bundle.validation.responsible.trim() || importing}
+              onClick={() => {
+                historicalModeRef.current = true;
+                setHistoricalImportOpen(false);
+                fileInput.current?.click();
+              }}
+            >
+              Selecionar arquivo histórico
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Alert tone="warning">
+            Todas as linhas importadas receberão o estado incomplete_legacy. Elas permanecerão fora da análise até a reconciliação documentada.
+          </Alert>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Justificativa da importação
+            <textarea
+              className={`${inputClass} mt-1 min-h-24`}
+              value={historicalJustification}
+              onChange={(e) => setHistoricalJustification(e.target.value)}
+              placeholder="Informe a origem do registro, período, motivo da importação e referência documental."
+            />
+          </label>
+          <p className="text-xs text-ink-500">
+            Responsável declarado: {bundle.validation.responsible || 'não configurado'}. O sistema calculará o SHA-256 do arquivo selecionado.
+          </p>
+        </div>
       </Modal>
 
       <Modal

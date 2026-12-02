@@ -1,6 +1,6 @@
 import React from 'react';
 import { Trash2 } from 'lucide-react';
-import type { Measurement } from '../../../lib/types';
+import type { DimensionalPart, Measurement } from '../../../lib/types';
 import { parseNumber } from '../../../lib/utils';
 import { Button } from '../../../components/ui';
 
@@ -12,6 +12,7 @@ export interface MeasurementRowProps {
   showPartColumn: boolean;
   showSpecimenColumn: boolean;
   showsReference: boolean;
+  availableParts?: DimensionalPart[];
   onPatch: (id: string, value: Partial<Measurement>) => void;
   onRemove: (id: string) => void;
   onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>, colKey: string, rowIndex: number) => void;
@@ -26,6 +27,7 @@ export const MeasurementRow = React.memo(function MeasurementRow({
   showPartColumn,
   showSpecimenColumn,
   showsReference,
+  availableParts = [],
   onPatch,
   onRemove,
   onKeyDown,
@@ -121,16 +123,28 @@ export const MeasurementRow = React.memo(function MeasurementRow({
       </td>
       {showPartColumn ? (
         <td className="border-b border-ink-100 px-1.5 py-1 dark:border-ink-800">
-          <input
+          <select
             data-col="partId"
             data-row={idx}
-            onKeyDown={(e) => onKeyDown(e, 'partId', idx)}
-            className={`${inputClass} w-20 font-mono`}
-            value={row.partId ?? ''}
+            className={`${inputClass} w-28 font-mono`}
+            value={row.partRecordId ?? ''}
             disabled={locked}
-            onChange={(e) => onPatch(row.id, { partId: e.target.value })}
-            placeholder="P-01"
-          />
+            onChange={(e) => {
+              const part = availableParts.find((candidate) => candidate.id === e.target.value);
+              onPatch(row.id, {
+                partRecordId: part?.id ?? null,
+                partId: part?.code ?? '',
+              });
+            }}
+          >
+            <option value="">Selecione peça</option>
+            {availableParts.filter((part) => part.identityStatus === 'verified').map((part) => (
+              <option key={part.id} value={part.id}>{part.code}</option>
+            ))}
+            {availableParts.filter((part) => part.id === row.partRecordId && part.identityStatus !== 'verified').map((part) => (
+              <option key={part.id} value={part.id} disabled>{part.code} (legado não verificado)</option>
+            ))}
+          </select>
         </td>
       ) : null}
       {showSpecimenColumn ? (
@@ -170,9 +184,9 @@ export const MeasurementRow = React.memo(function MeasurementRow({
           data-row={idx}
           onKeyDown={(e) => onKeyDown(e, 'replicate', idx)}
           className={`${inputClass} w-14 text-center`}
-          value={row.replicate}
+          value={row.replicate !== null && row.replicate > 0 ? row.replicate : ''}
           disabled={locked}
-          onChange={(e) => onPatch(row.id, { replicate: Number(e.target.value) })}
+          onChange={(e) => onPatch(row.id, { replicate: e.target.value === '' ? 0 : Number(e.target.value) })}
         />
       </td>
       {attribute ? (

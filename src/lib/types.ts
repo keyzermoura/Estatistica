@@ -333,11 +333,44 @@ export interface Measurement {
   refUncertainty?: number | null;
   /** Categoria observada em ensaios de atributo. */
   category?: string;
-  replicate: number;
+  replicate: number | null;
+  /** Chave técnica do cadastro controlado de peças dimensionais. */
+  partRecordId?: string | null;
+  /** Estado de integridade persistido; legado incompleto nunca é imputado. */
+  integrityStatus?: 'complete' | 'incomplete_legacy';
+  legacyImportBatchId?: string | null;
   value: number | null;
   referenceValue?: number | null;
   textValue: string;
   notes: string;
+}
+
+export interface DimensionalPart {
+  id: string;
+  validationId: string;
+  code: string;
+  identityStatus: 'verified' | 'legacy_unverified';
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface HistoricalImportBatch {
+  id: string;
+  validationId: string;
+  sourceName: string;
+  sourceSha256: string;
+  justification: string;
+  declaredBy: string;
+  importedAt: string;
+  rowCount: number;
+  status: 'incomplete_legacy' | 'reconciled';
+}
+
+export interface HistoricalImportMetadata {
+  sourceName: string;
+  sourceSha256: string;
+  justification: string;
+  declaredBy: string;
 }
 
 export interface AnalysisRecord {
