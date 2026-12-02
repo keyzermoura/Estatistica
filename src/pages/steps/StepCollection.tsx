@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { DimensionalPart, Measurement } from '../../lib/types';
-import { createDimensionalPart, importHistoricalMeasurements, listDimensionalParts, replaceMeasurements, updateValidation } from '../../lib/repository';
+import { createDimensionalPart, importHistoricalMeasurements, listDimensionalParts, replaceMeasurements, resolveLegacyMeasurement, updateValidation, verifyLegacyDimensionalPart } from '../../lib/repository';
 import {
   assertMeasurementIdentities,
   validateAn05MeasurementData,
@@ -101,6 +101,13 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [importing, setImporting] = useState(false);
   const [historicalImportOpen, setHistoricalImportOpen] = useState(false);
   const [historicalJustification, setHistoricalJustification] = useState('');
+  const [legacyResolutionOpen, setLegacyResolutionOpen] = useState(false);
+  const [legacyResolutionId, setLegacyResolutionId] = useState('');
+  const [legacyAnalyst, setLegacyAnalyst] = useState('');
+  const [legacyDay, setLegacyDay] = useState('');
+  const [legacyReplicate, setLegacyReplicate] = useState('');
+  const [legacyPartRecordId, setLegacyPartRecordId] = useState('');
+  const [legacyResolutionReason, setLegacyResolutionReason] = useState('');
   const historicalModeRef = useRef(false);
   const [planOpen, setPlanOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
@@ -152,6 +159,69 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const removeRow = useCallback((id: string) => {
     setMeasurements((prev) => prev.filter((row) => row.id !== id));
   }, []);
+
+  const incompleteLegacyRows = measurements.filter(
+    (row) => row.integrityStatus === 'incomplete_legacy',
+  );
+
+  const openLegacyResolution = (measurement: Measurement) => {
+    setLegacyResolutionId(measurement.id);
+    setLegacyAnalyst(measurement.analyst);
+    setLegacyDay(measurement.day);
+    setLegacyReplicate(measurement.replicate === null ? '' : String(measurement.replicate));
+    setLegacyPartRecordId(measurement.partRecordId ?? '');
+    setLegacyResolutionReason('');
+    setLegacyResolutionOpen(true);
+  };
+
+  const submitLegacyResolution = () => {
+    const target = measurements.find((row) => row.id === legacyResolutionId);
+    const part = dimensionalParts.find((candidate) => candidate.id === legacyPartRecordId);
+    const replicate = legacyReplicate.trim() === '' ? null : Number(legacyReplicate);
+    if (!target || !part) {
+      toast.push('Selecione o registro e a peça física correspondente.', 'danger');
+      return;
+    }
+    if (!legacyAnalyst.trim() || !legacyDay.trim() || !Number.isInteger(replicate) || Number(replicate) < 1) {
+      toast.push('Informe Analista, Dia e Réplica inteira positiva com base na fonte histórica.', 'danger');
+      return;
+    }
+    if (!legacyResolutionReason.trim()) {
+      toast.push('Informe a fonte consultada e a justificativa da regularização.', 'danger');
+      return;
+    }
+    try {
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      if (part.identityStatus === 'legacy_unverified') {
+        verifyLegacyDimensionalPart(
+          bundle.validation.id,
+          part.code,
+          actor,
+          legacyResolutionReason,
+        );
+      }
+      const resolved = resolveLegacyMeasurement(
+        bundle.validation.id,
+        target.id,
+        {
+          analyst: legacyAnalyst,
+          day: legacyDay,
+          replicate,
+          partId: part.code,
+          partRecordId: part.id,
+        },
+        actor,
+        legacyResolutionReason,
+      );
+      setMeasurements((prev) => prev.map((row) => row.id === resolved.id ? resolved : row));
+      setDimensionalParts(listDimensionalParts(bundle.validation.id));
+      setLegacyResolutionOpen(false);
+      toast.push('Registro histórico regularizado e evento de auditoria registrado.');
+      reload();
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Falha ao regularizar registro histórico.', 'danger');
+    }
+  };
 
   const quality = useMemo(() => {
     const numeric = measurements.filter((row) => row.value !== null && Number.isFinite(row.value));
@@ -1283,6 +1353,11 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
                 <Plus className="h-3.5 w-3.5" /> Cadastrar peça
               </Button>
             ) : null}
+            {dimensional && incompleteLegacyRows.length > 0 ? (
+              <Button variant="outline" size="sm" onClick={() => openLegacyResolution(incompleteLegacyRows[0])} disabled={locked}>
+                <ShieldCheck className="h-3.5 w-3.5" /> Regularizar legado ({incompleteLegacyRows.length})
+              </Button>
+            ) : null}
             <Button variant="outline" size="sm" onClick={addRow} disabled={locked}>
               <Plus className="h-3.5 w-3.5" /> Adicionar linha
             </Button>
@@ -1312,6 +1387,77 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         <Alert tone="warning">
           Os valores já digitados serão perdidos. Exporte o CSV antes se precisar preservá-los.
         </Alert>
+      </Modal>
+
+      <Modal
+        open={legacyResolutionOpen}
+        onClose={() => setLegacyResolutionOpen(false)}
+        title="Regularizar registro histórico"
+        description="A regularização exige conferência documental. Os dados originais e o lote de importação permanecem vinculados."
+        size="lg"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLegacyResolutionOpen(false)}>Cancelar</Button>
+            <Button onClick={submitLegacyResolution}>Confirmar regularização</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Alert tone="warning">
+            A peça legada selecionada como não verificada será marcada como verificada. Só confirme se a identidade física e os campos foram conferidos em fonte confiável.
+          </Alert>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Registro histórico
+            <select
+              className={`${inputClass} mt-1`}
+              value={legacyResolutionId}
+              onChange={(e) => {
+                const target = incompleteLegacyRows.find((row) => row.id === e.target.value);
+                if (target) openLegacyResolution(target);
+              }}
+            >
+              {incompleteLegacyRows.map((row) => (
+                <option key={row.id} value={row.id}>
+                  Ordem {row.runOrder} · Peça {row.partId || 'ausente'} · Analista {row.analyst || 'ausente'} · Dia {row.day || 'ausente'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Analista (fonte original)
+              <input className={`${inputClass} mt-1`} value={legacyAnalyst} onChange={(e) => setLegacyAnalyst(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Dia (fonte original)
+              <input className={`${inputClass} mt-1`} value={legacyDay} onChange={(e) => setLegacyDay(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Réplica (inteiro positivo)
+              <input type="number" min="1" step="1" className={`${inputClass} mt-1`} value={legacyReplicate} onChange={(e) => setLegacyReplicate(e.target.value)} />
+            </label>
+            <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+              Peça física conferida
+              <select className={`${inputClass} mt-1`} value={legacyPartRecordId} onChange={(e) => setLegacyPartRecordId(e.target.value)}>
+                <option value="">Selecione a peça</option>
+                {dimensionalParts.map((part) => (
+                  <option key={part.id} value={part.id}>
+                    {part.code}{part.identityStatus === 'legacy_unverified' ? ' — legado não verificado' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="block text-xs font-medium text-ink-700 dark:text-ink-200">
+            Fonte consultada e justificativa
+            <textarea
+              className={`${inputClass} mt-1 min-h-24`}
+              value={legacyResolutionReason}
+              onChange={(e) => setLegacyResolutionReason(e.target.value)}
+              placeholder="Ex.: caderno de bancada, número da folha, registro de equipamento, responsável pela conferência."
+            />
+          </label>
+        </div>
       </Modal>
 
       <Modal
