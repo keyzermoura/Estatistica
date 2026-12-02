@@ -8,6 +8,7 @@ import {
   initializeSchema,
   LATEST_SCHEMA_VERSION,
   tableColumns,
+  SCHEMA,
 } from '../schema';
 
 /**
@@ -126,7 +127,7 @@ describe('migração versionada do banco', () => {
 
     expect(result.from).toBe(0);
     expect(result.to).toBe(LATEST_SCHEMA_VERSION);
-    expect(result.applied).toEqual([1, 2, 3, 4]);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5]);
     expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
 
     const after = snapshotLegacy(db);
@@ -180,6 +181,8 @@ describe('migração versionada do banco', () => {
       ref_value: null,
       ref_uncertainty: null,
       category: null,
+      replicate: null,
+      integrity_status: 'complete',
     });
 
     expect(tableColumns(db, 'methods')).toEqual(
@@ -202,6 +205,9 @@ describe('migração versionada do banco', () => {
         'ref_uncertainty',
         'category',
         'manufacturer',
+        'part_record_id',
+        'integrity_status',
+        'legacy_import_batch_id',
       ]),
     );
 
@@ -252,7 +258,7 @@ describe('migração versionada do banco', () => {
     const insertedMeasurement = query(
       db,
       `SELECT destructive, part_id, specimen, condition_json, ref_value,
-              ref_uncertainty, category
+              ref_uncertainty, category, replicate, integrity_status
          FROM measurements WHERE id = 'm_new'`,
     )[0];
     expect(insertedMeasurement).toEqual({
@@ -268,10 +274,51 @@ describe('migração versionada do banco', () => {
     db.close();
   });
 
+  it('migra peças legadas como não verificadas e preserva réplica nula sem default 1', async () => {
+    const SQL = await initSqlJs({
+      locateFile: (file) =>
+        resolve(process.cwd(), 'node_modules/sql.js/dist', file),
+    });
+    const db = new SQL.Database();
+    db.run(SCHEMA);
+    for (const version of [1, 2, 3, 4]) {
+      db.run(
+        'INSERT INTO schema_migrations (version, applied_at, description) VALUES (?, ?, ?)',
+        [version, '2026-12-01T00:00:00.000Z', `v${version}`],
+      );
+    }
+    db.run(`INSERT INTO methods (id, code, name, type, family, created_at, updated_at)
+      VALUES ('m_dim', 'DIM-1', 'Dimensional', 'dimensional', 'dimensional', 'now', 'now')`);
+    db.run(`INSERT INTO validations (id, method_id, title, created_at, updated_at)
+      VALUES ('v_dim', 'm_dim', 'Legado dimensional', 'now', 'now')`);
+    db.run(`INSERT INTO measurements
+      (id, validation_id, analyst, day, part_id, replicate, value)
+      VALUES ('legacy-1', 'v_dim', '', 'D1', 'P-OLD', NULL, 1.23)`);
+
+    const result = applyMigrations(db);
+    expect(result.applied).toEqual([5]);
+    const legacy = query(db, `SELECT part_id, part_record_id, replicate, integrity_status
+      FROM measurements WHERE id = 'legacy-1'`)[0];
+    expect(legacy.part_id).toBe('P-OLD');
+    expect(legacy.part_record_id).toBeTruthy();
+    expect(legacy.replicate).toBeNull();
+    expect(legacy.integrity_status).toBe('incomplete_legacy');
+    const part = query(db, `SELECT code, identity_status FROM dimensional_parts
+      WHERE validation_id = 'v_dim'`)[0];
+    expect(part).toEqual({ code: 'P-OLD', identity_status: 'legacy_unverified' });
+
+    db.run(`INSERT INTO measurements (id, validation_id, value)
+      VALUES ('no-replicate-default', 'v_dim', 2.34)`);
+    const inserted = query(db, `SELECT replicate FROM measurements
+      WHERE id = 'no-replicate-default'`)[0];
+    expect(inserted.replicate).toBeNull();
+    db.close();
+  });
+
   it('é idempotente em execuções repetidas', async () => {
     const db = await openFixture();
     const first = initializeSchema(db);
-    expect(first.applied).toEqual([1, 2, 3, 4]);
+    expect(first.applied).toEqual([1, 2, 3, 4, 5]);
 
     const second = applyMigrations(db);
     expect(second).toEqual({
@@ -285,8 +332,8 @@ describe('migração versionada do banco', () => {
       db,
       'SELECT version, description FROM schema_migrations ORDER BY version',
     );
-    expect(versions).toHaveLength(4);
-    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4]);
+    expect(versions).toHaveLength(5);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
     db.close();
   });
 });
