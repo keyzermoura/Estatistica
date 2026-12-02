@@ -670,12 +670,15 @@ function assertAn05IntegrityForWrite(
     if (!hasRowIssues) return true;
     const previous = previousById.get(measurement.id);
     if (!previous) return true;
-    const identityAndResultFields: Array<keyof Measurement> = [
-      'analyst', 'equipment', 'day', 'partId', 'replicate',
-      'runOrder', 'value', 'textValue',
+    const preservedFields: Array<keyof Measurement> = [
+      'level', 'analyst', 'day', 'equipment', 'lot', 'sample', 'partId',
+      'partRecordId', 'specimen', 'destructive', 'manufacturer', 'condition',
+      'refValue', 'refUncertainty', 'category', 'replicate', 'runOrder',
+      'value', 'referenceValue', 'textValue', 'notes', 'integrityStatus',
+      'legacyImportBatchId',
     ];
-    const unchanged = identityAndResultFields.every(
-      (field) => (measurement[field] ?? null) === (previous[field] ?? null),
+    const unchanged = preservedFields.every(
+      (field) => JSON.stringify(measurement[field] ?? null) === JSON.stringify(previous[field] ?? null),
     );
     return !unchanged;
   });
@@ -1030,13 +1033,15 @@ export function createDimensionalPart(
     createdAt: nowIso(),
     createdBy: actor.trim(),
   };
-  run(
-    `INSERT INTO dimensional_parts
-      (id, validation_id, code, identity_status, created_at, created_by)
-     VALUES (?, ?, ?, 'verified', ?, ?)`,
-    [part.id, part.validationId, part.code, part.createdAt, part.createdBy],
-  );
-  logAudit(validationId, 'dimensional_part', 'create', actor, null, part, 'Cadastro controlado de peça');
+  transaction(() => {
+    run(
+      `INSERT INTO dimensional_parts
+        (id, validation_id, code, identity_status, created_at, created_by)
+       VALUES (?, ?, ?, 'verified', ?, ?)`,
+      [part.id, part.validationId, part.code, part.createdAt, part.createdBy],
+    );
+    logAudit(validationId, 'dimensional_part', 'create', actor, null, part, 'Cadastro controlado de peça');
+  });
   return part;
 }
 
