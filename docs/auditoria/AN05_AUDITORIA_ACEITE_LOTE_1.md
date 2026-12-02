@@ -86,3 +86,16 @@ A execução inclui os testes adicionais de espaços no Analista, separação An
 Foi criada a [proposta de fechamento T05/T15](./AN05_PROPOSTA_FECHAMENTO_T05_T15.md), recomendando cadastro controlado de peças por validação e importação histórica explícita com proveniência/estado persistente de incompletude e Réplica anulável apenas para legado.
 
 **Estado:** proposta documental aguardando aprovação. Nenhuma migração ou alteração de esquema foi executada. O Gate L1 permanece parcialmente atendido.
+
+
+## 8. Adendo de encerramento T05/T15 após aprovação — E-022
+
+Este adendo **supersede** os estados pendentes/parciais indicados nas seções anteriores, que refletiam a situação antes da aprovação da proposta.
+
+- **T05 — Atendido:** cadastro controlado `dimensional_parts`, código único por validação, geração automática, vínculo técnico obrigatório nas medições novas, seleção na coleta e reconciliação explícita de códigos legados.
+- **T15 — Atendido:** importação histórica dedicada com nome da origem, SHA-256, justificativa e responsável declarado; Réplica ausente persistida como NULL; estado `incomplete_legacy`; fila de regularização; bloqueio da análise dimensional; regularização documentada e auditada; lote muda para `reconciled` somente quando todas as linhas forem regularizadas.
+- **Migração:** schema v5 preserva os valores anteriores e remove o default 1 de Réplica, sem preencher registros existentes.
+- **CI final de código/testes:** run `46776948571`, commit `5f2227de06feb55908ece6bf34f711e445fcf9e4`, sucesso — Typecheck, 34 arquivos de teste, 351 testes e build de produção.
+- **Implementação detalhada:** [AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md](./AN05_IMPLEMENTACAO_T05_T15_SCHEMA_V5.md).
+
+**Conclusão atualizada:** os critérios L1-T01…L1-T15 estão cobertos na implementação e evidência automatizada da branch. O Lote 1 pode ser considerado tecnicamente implementado e testado. O PR #4 permanece em rascunho, não mesclado, aguardando revisão final e decisão separada de merge. Não há liberação metrológica: Lote 2, D05 e C13 continuam pendentes.
