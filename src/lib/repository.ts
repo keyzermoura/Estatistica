@@ -1297,6 +1297,7 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
       [...existing, next],
       existing,
     );
+    assertVerifiedPartReferences(measurement.validationId, [next]);
   } else {
     assertMeasurementIdentities([next], family);
   }
@@ -1358,6 +1359,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
       proposed,
       existing,
     );
+    assertVerifiedPartReferences(measurement.validationId, [next]);
   } else {
     assertMeasurementIdentities([next], family);
   }
