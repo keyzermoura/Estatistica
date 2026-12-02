@@ -181,7 +181,7 @@ describe('migração versionada do banco', () => {
       ref_value: null,
       ref_uncertainty: null,
       category: null,
-      replicate: null,
+      replicate: 1,
       integrity_status: 'complete',
     });
 
