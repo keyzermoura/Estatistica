@@ -153,6 +153,22 @@ describe('integridade dos dados AN-05 (Lote 1)', () => {
     ]);
     expect(issues.join(' ')).toMatch(/Réplica 1 duplicada/);
   });
+
+  it.each(['', '2', NaN] as const)('rejeita réplica não numérica no limite de validação: %s', (replicate) => {
+    const issues = validateAn05MeasurementData([
+      { ...validRows[0], replicate: replicate as unknown as number },
+    ]);
+    expect(issues.join(' ')).toMatch(/inteiro positivo explicitamente informado/);
+  });
+
+  it('aceita a mesma réplica em dias diferentes e em peças diferentes', () => {
+    expect(validateAn05MeasurementData([
+      { ...validRows[0], partId: 'P1', day: 'D1', replicate: 1 },
+      { ...validRows[0], partId: 'P1', day: 'D2', replicate: 1, runOrder: 2 },
+      { ...validRows[0], partId: 'P2', day: 'D1', replicate: 1, runOrder: 3 },
+    ])).toEqual([]);
+  });
+
 });
 
 
