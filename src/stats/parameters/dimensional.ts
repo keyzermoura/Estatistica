@@ -64,6 +64,7 @@ import {
 } from '../mixedAnova';
 import {
   diagnoseDesignStructure,
+  partIdentityKey,
   type DesignDiagnosis,
 } from '../designStructure';
 import {
@@ -260,13 +261,16 @@ function gageRRStudy(
     };
   }
 
-  const partIds = [
-    ...new Set(measurements.map((m) => (m.partId ?? '').trim()).filter(Boolean)),
+  const partKeys = [
+    ...new Set(measurements.map((m) => partIdentityKey(m)).filter((key): key is string => Boolean(key))),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const partLabels = new Map(
+    measurements.map((m) => [partIdentityKey(m), (m.partId ?? '').trim()] as const),
+  );
   const operators = [
     ...new Set(measurements.map((m) => m.analyst.trim())),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
-  if (partIds.length < 2) {
+  if (partKeys.length < 2) {
     return { error: 'O Gage R&R requer pelo menos 2 peças com medições válidas.', diagnosis };
   }
   if (operators.length < 2) {
@@ -279,9 +283,11 @@ function gageRRStudy(
 
   const cells = new Map<string, number[]>();
   for (const measurement of measurements) {
-    const key = `${(measurement.partId ?? '').trim()}\u0000${measurement.analyst.trim()}`;
+    const partKey = partIdentityKey(measurement);
+    if (!partKey) continue;
+    const key = `${partKey}\u0000${measurement.analyst.trim()}`;
     const values = cells.get(key) ?? [];
-    values.push(measurement.value!);
+    values.push({ replicate: measurement.replicate, value: measurement.value! });
     cells.set(key, values);
   }
   const maxReplicates = Math.max(
@@ -296,10 +302,11 @@ function gageRRStudy(
     };
   }
 
-  const y = partIds.map((part) =>
+  const y = partKeys.map((partKey) =>
     operators.map((operator) => {
-      const values = cells.get(`${part}\u0000${operator}`) ?? [];
-      return Array.from({ length: maxReplicates }, (_, index) => values[index] ?? null);
+      const values = [...(cells.get(`${partKey}\u0000${operator}`) ?? [])]
+        .sort((a, b) => (a.replicate ?? 0) - (b.replicate ?? 0));
+      return Array.from({ length: maxReplicates }, (_, index) => values[index]?.value ?? null);
     }),
   );
 
@@ -316,7 +323,7 @@ function gageRRStudy(
       {
         y,
         tolerance: toleranceOf(context.options),
-        partLabels: partIds,
+        partLabels: partKeys.map((key) => partLabels.get(key) ?? key),
         operatorLabels: operators,
         k: 6,
       },
@@ -371,8 +378,8 @@ export function needleMixedAnovaStudy(
   for (const m of measurements) {
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst).trim();
-    const needle = (m.partId ?? '').trim();
+    const analyst = m.analyst.trim();
+    const needle = partIdentityKey(m) ?? '';
 
     if (mfg) manufacturers.add(mfg);
     if (day) days.add(day);
@@ -386,28 +393,38 @@ export function needleMixedAnovaStudy(
     return null;
   }
 
-  const cellCounts = new Map<string, number>();
+  const seenReplicates = new Set<string>();
   const obs: MixedAnovaObservation[] = [];
 
   for (let idx = 0; idx < measurements.length; idx++) {
     const m = measurements[idx];
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst).trim();
-    const needle = (m.partId ?? '').trim();
+    const analyst = m.analyst.trim();
+    const needle = partIdentityKey(m) ?? '';
+    const replicate = m.replicate;
 
+    if (!needle) {
+      return { error: `Medição ${m.id || idx + 1} sem identidade de peça para AN-05.` };
+    }
+    if (!Number.isInteger(replicate) || (replicate ?? 0) < 1) {
+      return { error: `Réplica explícita inválida na medição ${m.id || idx + 1}; informe inteiro positivo.` };
+    }
     const cellKey = `${mfg}\u0000${needle}\u0000${analyst}\u0000${day}`;
-    const rep = (cellCounts.get(cellKey) ?? 0) + 1;
-    cellCounts.set(cellKey, rep);
+    const replicateKey = `${cellKey}\u0000${replicate}`;
+    if (seenReplicates.has(replicateKey)) {
+      return { error: `Réplica duplicada (${replicate}) na célula Fabricante × Peça × Analista × Dia.` };
+    }
+    seenReplicates.add(replicateKey);
 
     obs.push({
       manufacturer: mfg,
       needle,
       analyst,
       day,
-      replicate: rep,
+      replicate,
       value: m.value!,
-      runOrder: idx + 1,
+      runOrder: m.runOrder,
     });
   }
 
