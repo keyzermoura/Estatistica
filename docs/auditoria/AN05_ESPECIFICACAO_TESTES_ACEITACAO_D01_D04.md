@@ -369,3 +369,57 @@ A correção de D04 deve preservar o identificador explícito em qualquer adapta
 | Liberação AN-05 | Não autorizada |
 
 **Próxima atividade:** preparar correção isolada do consumo de `partRecordId` e do transporte de `replicate`, com testes metamórficos de identidade e ordem, sem alterar estimandos ou selecionar o delineamento. A implementação deverá ocorrer em branch própria, baseada na candidata Lote 2A, após confirmação da CI dessa candidata.
+
+
+## 16. Reauditoria do Lote 2B após implementação — resultado e pendências
+
+**Data:** 2026-12-10  
+**PR de implementação:** #18 — [Lote 2B — identidade persistente e réplica explícita](https://github.com/keyzermoura/Estatistica/pull/18)  
+**Branch:** `fix/an05-lote-2b-identidade-replicas`  
+**Commit da branch:** `f3f3e0f4b7bd050814693560e9cf2d994b1aeb88`  
+**Natureza:** revisão estática do patch, dos testes e do resultado de CI. Não representa aprovação estatística/metrológica nem aceite final do lote.
+
+### 16.1 Evidência de execução
+
+A execução GitHub Actions **CI #48607411973** terminou com conclusão `success`. O job `build-and-test` concluiu com sucesso os passos de instalação, Typecheck, testes, build de produção e encerramento. A execução está associada ao commit candidato da PR #18.
+
+A PR #18 permanece Draft e aberta. Não houve merge. A aprovação de CI comprova apenas que as verificações automatizadas configuradas passaram; não comprova a validade do modelo nested, a adequação dos estimandos ou a liberação do AN-05.
+
+### 16.2 Aderência observada no código e nos testes
+
+| Requisito | Implementação observada | Evidência de teste na PR #18 | Resultado desta revisão |
+|---|---|---|---|
+| D03 — chave técnica persistente | `partIdentityKey` usa `partRecordId` quando disponível e fallback `legacy:` para código textual | IDs distintos com mesmo rótulo no diagnóstico; invariância à reordenação; rejeição de um ID com rótulos divergentes | Parcial: diagnóstico e chaves intermediárias usam ID; há perda de identidade na conversão para rótulos do motor nested (ver 16.3) |
+| D04 — réplica no adaptador mixed | `needleMixedAnovaStudy` transporta `measurement.replicate` e `runOrder`, sem contador substituto | réplica ausente, duplicada e invariância à permutação | Aderente no escopo testado; falta ampliar cobertura de lacunas e da identidade de peça no resultado |
+| D03/D04 — adaptador nested | Agrupa por chave técnica, ordena valores pela réplica explícita e rejeita réplica inválida/duplicada | IDs distintos entre dias com mesmo rótulo; reordenação; ausência e duplicidade | Parcial; os testes atuais não cobrem colisão de rótulo no mesmo dia nem lacunas explícitas |
+| CI | Typecheck, testes e build | Run #48607411973 | Aprovada |
+
+### 16.3 Achado residual — identidade técnica perde-se no adaptador nested
+
+Em `dimensionalNestedDayStudy`, as peças são agrupadas inicialmente por `partIdentityKey`, mas `sampleLabels` é construído com o rótulo textual `partId` e enviado ao motor `gageRRNested`. O motor nested recebe rótulos de amostra e agrupa por esses rótulos; portanto, duas identidades persistentes diferentes no mesmo dia, caso tenham o mesmo `partId`, podem ser agregadas na camada do motor.
+
+O teste atual cobre rótulos iguais em dias diferentes, situação compatível com a hierarquia Dia > Peça(Dia), mas não cobre duas identidades distintas com o mesmo rótulo dentro do mesmo dia.
+
+**Correção requerida antes de considerar D03 integralmente coberta no nested:** transportar ao motor uma chave de amostra única derivada de `partRecordId` (ou chave técnica namespaced para legado), mantendo `partId` apenas como rótulo de apresentação. Acrescentar teste com dois IDs persistentes distintos no mesmo dia e o mesmo `partId`; o motor deve manter duas unidades experimentais, ou bloquear a entrada se a regra de integridade do cadastro proibir essa colisão.
+
+### 16.4 Achado residual — lacunas de réplica no adaptador nested
+
+O adaptador nested valida que cada réplica seja inteiro positivo e rejeita duplicidade; em seguida ordena as observações pelo número explícito e envia ao motor vetores posicionais. Não há, nesse adaptador, verificação explícita de sequência contígua (por exemplo, 1 e 3 sem 2). Assim, uma lacuna pode ser comprimida pela conversão em vetor, fazendo o motor receber posições sem conservar o número original da réplica.
+
+**Correção requerida:** definir o contrato para lacunas. Se o método exigir sequência completa 1..r, rejeitar lacunas antes de montar a matriz; se lacunas forem admissíveis, preservar um mapeamento explícito entre posição, réplica e medição e comprovar que o estimador suporta o desbalanceamento. Não preencher ou renumerar silenciosamente. Criar teste AN05-D04-16 com réplicas 1 e 3 na mesma célula Dia × Peça.
+
+### 16.5 Limite adicional — Gage R&R clássico e dimensão Dia
+
+Na função `gageRRStudy`, a chave de célula usada para montar a matriz do motor clássico é Peça × Analista, embora a detecção de duplicidade inclua Dia. Observações da mesma Peça × Analista em dias diferentes podem, portanto, ser reunidas no mesmo vetor e ordenadas por réplica/`runOrder`. Esta revisão registra o risco como questão de escopo e delineamento a resolver antes de usar esse caminho em dados AN-05 com repetição entre dias; não altera o estimando nem declara o caminho inválido para todos os usos.
+
+**Ação requerida:** esclarecer se o Gage R&R clássico aceita agregação de dias como réplicas ou se Dia deve integrar o modelo/chave de célula. Até essa decisão, não usar esta observação como autorização para análise confirmatória.
+
+### 16.6 Plano de fechamento atualizado
+
+1. Corrigir a perda de identidade persistente entre `partIdentityKey` e `sampleLabels` no adaptador nested e adicionar teste de colisão de rótulo dentro do mesmo dia.
+2. Definir e testar o tratamento de lacunas de réplica no nested (AN05-D04-16), sem renumeração silenciosa.
+3. Resolver formalmente o papel de Dia no caminho Gage R&R clássico, sem inferir que dias são réplicas.
+4. Reexecutar CI na nova revisão da branch de código e registrar commit e run.
+5. Reauditar a matriz D03/D04. Manter PR #18 Draft até revisão e aprovação explícita.
+
+**Estado consolidado:** CI do commit `f3f3e0f` aprovada; D03 e D04 ainda não integralmente aceitas; modelo nested continua bloqueado por decisão formal de delineamento; Δ_A permanece pendente; C13 confirmatório bloqueado; AN-05 não liberado.
