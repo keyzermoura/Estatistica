@@ -547,3 +547,60 @@ describe('AN-05 D01/D02 — complementação da matriz de aceitação', () => {
     expect(result.summary).toMatch(/Analista obrigatório.*Equipamento não substitui Analista/);
   });
 });
+
+describe('AN-05 D03 — identidade persistente no diagnóstico', () => {
+  it('usa partRecordId para distinguir peças mesmo quando o rótulo textual coincide', () => {
+    const rows = [
+      createMockMeasurement('id-1-a', 'P-SHARED', 'A-01', 'D-01', 1, 10.01),
+      createMockMeasurement('id-1-b', 'P-SHARED', 'A-02', 'D-01', 1, 10.02),
+      createMockMeasurement('id-2-a', 'P-SHARED', 'A-01', 'D-01', 1, 10.03),
+      createMockMeasurement('id-2-b', 'P-SHARED', 'A-02', 'D-01', 1, 10.04),
+    ].map((row, index) => ({
+      ...row,
+      partRecordId: index < 2 ? 'part-record-001' : 'part-record-002',
+    }));
+
+    const diagnosis = diagnoseDesignStructure(rows);
+    expect(diagnosis.partsCount).toBe(2);
+    expect(diagnosis.partCoverage.map((part) => part.partKey)).toEqual([
+      'record:part-record-001',
+      'record:part-record-002',
+    ]);
+  });
+
+  it('mantém a identidade e a incidência invariantes à reordenação das observações', () => {
+    const rows = [
+      createMockMeasurement('order-1', 'P-01', 'A-01', 'D-01', 1, 10.01),
+      createMockMeasurement('order-2', 'P-01', 'A-02', 'D-02', 2, 10.02),
+      createMockMeasurement('order-3', 'P-02', 'A-01', 'D-01', 1, 10.03),
+      createMockMeasurement('order-4', 'P-02', 'A-02', 'D-02', 2, 10.04),
+    ].map((row, index) => ({
+      ...row,
+      partRecordId: index < 2 ? 'part-record-001' : 'part-record-002',
+    }));
+
+    const forward = diagnoseDesignStructure(rows);
+    const reversed = diagnoseDesignStructure([...rows].reverse());
+    expect(reversed.partsCount).toBe(forward.partsCount);
+    expect(reversed.partCoverage.map((part) => part.partKey)).toEqual(
+      forward.partCoverage.map((part) => part.partKey),
+    );
+    expect(reversed.partAnalystIncidence.cellCounts).toEqual(
+      forward.partAnalystIncidence.cellCounts,
+    );
+    expect(reversed.partDayIncidence?.cellCounts).toEqual(
+      forward.partDayIncidence?.cellCounts,
+    );
+  });
+
+  it('rejeita um mesmo ID persistente associado a códigos divergentes', () => {
+    const rows = [
+      createMockMeasurement('label-1', 'P-01', 'A-01', 'D-01', 1),
+      createMockMeasurement('label-2', 'P-02', 'A-02', 'D-01', 1),
+    ].map((row) => ({ ...row, partRecordId: 'same-record' }));
+
+    expect(() => diagnoseDesignStructure(rows)).toThrow(
+      /Identidade de peça inconsistente/,
+    );
+  });
+});
