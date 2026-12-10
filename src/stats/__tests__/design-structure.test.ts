@@ -480,3 +480,70 @@ describe('Gate analítico AN-05 — Analista obrigatório em todas as rotas dime
   });
 });
 
+describe('AN-05 D01/D02 — complementação da matriz de aceitação', () => {
+  const parameter: ParameterDef = {
+    key: 'repeatability',
+    label: 'Repetibilidade',
+    shortDescription: 'Repetibilidade dimensional',
+    reference: 'AIAG MSA (2010)',
+    metrics: [
+      { key: 'sigma_rep', label: 'σ_rep', unit: 'mm' },
+      { key: 'ev_pct', label: '%EV', unit: '%' },
+    ],
+  };
+
+  function fixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let index = 0;
+    for (const part of ['P-01', 'P-02']) {
+      for (const analyst of ['A-01', 'A-02']) {
+        index += 1;
+        rows.push(createMockMeasurement(
+          `acceptance-${index}`, part, analyst, 'D-01', 1, 10 + index / 100,
+        ));
+      }
+    }
+    return rows;
+  }
+
+  it('D02-01: mantém Analista quando Equipamento está ausente', () => {
+    const rows = fixture().map((measurement) => ({
+      ...measurement,
+      equipment: '',
+    }));
+    const diagnosis = diagnoseDesignStructure(rows);
+    expect(diagnosis.analystsCount).toBe(2);
+    expect(diagnosis.partsCount).toBe(2);
+  });
+
+  it('D02-04: mesmo Equipamento em peças distintas não funde as unidades experimentais', () => {
+    const rows = fixture().map((measurement) => ({
+      ...measurement,
+      equipment: 'EQ-COMPARTILHADO',
+    }));
+    const diagnosis = diagnoseDesignStructure(rows);
+    expect(diagnosis.partsCount).toBe(2);
+    expect(diagnosis.analystsCount).toBe(2);
+  });
+
+  it.each([null, undefined])('D01-03: bloqueia Analista runtime %s mesmo com Equipamento preenchido', (analyst) => {
+    const rows = fixture();
+    rows[0] = {
+      ...rows[0],
+      analyst: analyst as unknown as string,
+      equipment: 'EQ-01',
+    };
+    expect(() => diagnoseDesignStructure(rows)).toThrow(/Analista obrigatório.*Equipamento não substitui Analista/);
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    expect(needleMixedAnovaStudy(context)).toEqual({
+      error: expect.stringMatching(/Analista obrigatório.*Equipamento não substitui Analista/),
+    });
+    const result = dimensionalRepeatabilityAnalysis({
+      parameter,
+      criteria: [],
+      context,
+    });
+    expect(result.verdict).toBe('not_evaluated');
+    expect(result.summary).toMatch(/Analista obrigatório.*Equipamento não substitui Analista/);
+  });
+});
