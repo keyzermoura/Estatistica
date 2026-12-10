@@ -288,7 +288,7 @@ Não inventar nome de serviço ou propriedade de retorno. Se não houver ponto �
 **Data da reauditoria:** 2026-12-10  
 **Branch de código inspecionada:** `test/an05-lote-2a-d01-d02`  
 **Commit inspecionado:** `a6ef35b810cb90e1abdc510b12d3e383fcfd2304`  
-**Natureza:** inspeção estática do código e dos testes. Não equivale a execução de testes nem a aprovação do Lote 2B.
+**Natureza:** inspeção estática do código e dos testes. A CI do commit candidato foi posteriormente confirmada como aprovada (run `48590175643`); isso não equivale à aprovação do Lote 2B.
 
 ### 15.1 Resultado executivo
 
@@ -361,7 +361,7 @@ A correção de D04 deve preservar o identificador explícito em qualquer adapta
 |---|---|
 | D01/D02 — implementação base | Revisada estaticamente; testes adicionais foram acrescentados |
 | CI do commit integrado anterior `581853e` | Aprovada |
-| CI do commit atual `a6ef35b` | Não localizada; execução não comprovada |
+| CI do commit atual `a6ef35b` | Aprovada — run `48590175643` (Typecheck, 368 testes em 34 arquivos e build) |
 | D03 — identidade persistente consumida pela análise | Lacuna identificada |
 | D04 — réplica explícita preservada nos adaptadores | Lacuna identificada |
 | Delineamento peça repetida × peça aninhada | Pendente de decisão |
