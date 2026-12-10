@@ -3,8 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # Executa também em PRs destinadas a branches de integração,
+  # como a branch do Lote 1 usada como base pelo Lote 2A.
   pull_request:
-    branches: [main]
 
 jobs:
   build-and-test:
