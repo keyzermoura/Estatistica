@@ -402,7 +402,6 @@ export function needleMixedAnovaStudy(
     return null;
   }
 
-  const seenReplicates = new Set<string>();
   const obs: MixedAnovaObservation[] = [];
 
   for (let idx = 0; idx < measurements.length; idx++) {
