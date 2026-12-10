@@ -64,6 +64,7 @@ import {
 } from '../mixedAnova';
 import {
   diagnoseDesignStructure,
+  partIdentityKey,
   type DesignDiagnosis,
 } from '../designStructure';
 import {
@@ -260,13 +261,16 @@ function gageRRStudy(
     };
   }
 
-  const partIds = [
-    ...new Set(measurements.map((m) => (m.partId ?? '').trim()).filter(Boolean)),
+  const partKeys = [
+    ...new Set(measurements.map((m) => partIdentityKey(m)).filter((key): key is string => Boolean(key))),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const partLabels = new Map(
+    measurements.map((m) => [partIdentityKey(m), (m.partId ?? '').trim()] as const),
+  );
   const operators = [
     ...new Set(measurements.map((m) => m.analyst.trim())),
   ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
-  if (partIds.length < 2) {
+  if (partKeys.length < 2) {
     return { error: 'O Gage R&R requer pelo menos 2 peças com medições válidas.', diagnosis };
   }
   if (operators.length < 2) {
@@ -277,11 +281,22 @@ function gageRRStudy(
     };
   }
 
-  const cells = new Map<string, number[]>();
+  const cells = new Map<string, Array<{ replicate: number | null; value: number; runOrder: number }>>();
+  const seenCellReplicates = new Set<string>();
   for (const measurement of measurements) {
-    const key = `${(measurement.partId ?? '').trim()}\u0000${measurement.analyst.trim()}`;
+    const partKey = partIdentityKey(measurement);
+    if (!partKey) continue;
+    if (!Number.isInteger(measurement.replicate) || (measurement.replicate ?? 0) < 1) {
+      return { error: `Réplica explícita inválida na medição ${measurement.id}; informe inteiro positivo.`, diagnosis };
+    }
+    const replicateKey = `${partKey}\u0000${measurement.analyst.trim()}\u0000${measurement.day ?? ''}\u0000${measurement.replicate}`;
+    if (seenCellReplicates.has(replicateKey)) {
+      return { error: `Réplica duplicada (${measurement.replicate}) na célula Peça × Analista × Dia.`, diagnosis };
+    }
+    seenCellReplicates.add(replicateKey);
+    const key = `${partKey}\u0000${measurement.analyst.trim()}`;
     const values = cells.get(key) ?? [];
-    values.push(measurement.value!);
+    values.push({ replicate: measurement.replicate, value: measurement.value!, runOrder: measurement.runOrder });
     cells.set(key, values);
   }
   const maxReplicates = Math.max(
@@ -296,10 +311,11 @@ function gageRRStudy(
     };
   }
 
-  const y = partIds.map((part) =>
+  const y = partKeys.map((partKey) =>
     operators.map((operator) => {
-      const values = cells.get(`${part}\u0000${operator}`) ?? [];
-      return Array.from({ length: maxReplicates }, (_, index) => values[index] ?? null);
+      const values = [...(cells.get(`${partKey}\u0000${operator}`) ?? [])]
+        .sort((a, b) => (a.replicate ?? 0) - (b.replicate ?? 0) || a.runOrder - b.runOrder);
+      return Array.from({ length: maxReplicates }, (_, index) => values[index]?.value ?? null);
     }),
   );
 
@@ -316,7 +332,7 @@ function gageRRStudy(
       {
         y,
         tolerance: toleranceOf(context.options),
-        partLabels: partIds,
+        partLabels: partKeys.map((key) => partLabels.get(key) ?? key),
         operatorLabels: operators,
         k: 6,
       },
@@ -371,8 +387,8 @@ export function needleMixedAnovaStudy(
   for (const m of measurements) {
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst).trim();
-    const needle = (m.partId ?? '').trim();
+    const analyst = m.analyst.trim();
+    const needle = partIdentityKey(m) ?? '';
 
     if (mfg) manufacturers.add(mfg);
     if (day) days.add(day);
@@ -386,28 +402,38 @@ export function needleMixedAnovaStudy(
     return null;
   }
 
-  const cellCounts = new Map<string, number>();
   const obs: MixedAnovaObservation[] = [];
+  const seenReplicates = new Set<string>();
 
   for (let idx = 0; idx < measurements.length; idx++) {
     const m = measurements[idx];
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     const day = (m.day ?? '').trim();
-    const analyst = (m.analyst).trim();
-    const needle = (m.partId ?? '').trim();
+    const analyst = m.analyst.trim();
+    const needle = partIdentityKey(m) ?? '';
+    const replicate = m.replicate;
 
+    if (!needle) {
+      return { error: `Medição ${m.id || idx + 1} sem identidade de peça para AN-05.` };
+    }
+    if (typeof replicate !== 'number' || !Number.isInteger(replicate) || replicate < 1) {
+      return { error: `Réplica explícita inválida na medição ${m.id || idx + 1}; informe inteiro positivo.` };
+    }
     const cellKey = `${mfg}\u0000${needle}\u0000${analyst}\u0000${day}`;
-    const rep = (cellCounts.get(cellKey) ?? 0) + 1;
-    cellCounts.set(cellKey, rep);
+    const replicateKey = `${cellKey}\u0000${replicate}`;
+    if (seenReplicates.has(replicateKey)) {
+      return { error: `Réplica duplicada (${replicate}) na célula Fabricante × Peça × Analista × Dia.` };
+    }
+    seenReplicates.add(replicateKey);
 
     obs.push({
       manufacturer: mfg,
       needle,
       analyst,
       day,
-      replicate: rep,
+      replicate,
       value: m.value!,
-      runOrder: idx + 1,
+      runOrder: m.runOrder,
     });
   }
 
@@ -582,7 +608,7 @@ export function dimensionalNestedDayStudy(
 
   const measurements = context.used.filter(
     (m) =>
-      (m.partId ?? '').trim() !== '' &&
+      partIdentityKey(m) !== null &&
       !hasReference(m) &&
       m.value !== null &&
       Number.isFinite(m.value),
@@ -620,19 +646,30 @@ export function dimensionalNestedDayStudy(
     };
   }
 
-  const sampleLabels: string[][] = [];
-  const y: number[][][] = [];
+  // A chave persistente identifica a peça; o rótulo textual serve apenas à apresentação.
+  const partsByDay = new Map<string, Map<string, string>>();
+  for (const measurement of measurements) {
+    const day = (measurement.day ?? '').trim();
+    const partKey = partIdentityKey(measurement);
+    if (!day || !partKey) {
+      return { error: 'Medição sem Dia ou identidade persistente/legada de peça.', diagnosis };
+    }
+    const dayParts = partsByDay.get(day) ?? new Map<string, string>();
+    const label = (measurement.partId ?? '').trim();
+    const existingLabel = dayParts.get(partKey);
+    if (existingLabel !== undefined && existingLabel !== label) {
+      return {
+        error: `Identidade de peça inconsistente no dia ${day}: o mesmo cadastro aparece com rótulos divergentes.`,
+        diagnosis,
+      };
+    }
+    dayParts.set(partKey, label);
+    partsByDay.set(day, dayParts);
+  }
 
-  const firstDayParts = [
-    ...new Set(
-      measurements
-        .filter((m) => (m.day ?? '').trim() === days[0])
-        .map((m) => (m.partId ?? '').trim())
-        .filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const firstDayParts = [...(partsByDay.get(days[0])?.keys() ?? [])]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   const partsPerDay = firstDayParts.length;
-
   if (partsPerDay < 2) {
     return {
       error:
@@ -641,17 +678,12 @@ export function dimensionalNestedDayStudy(
     };
   }
 
-  for (let d = 0; d < days.length; d++) {
-    const day = days[d];
-    const dayParts = [
-      ...new Set(
-        measurements
-          .filter((m) => (m.day ?? '').trim() === day)
-          .map((m) => (m.partId ?? '').trim())
-          .filter(Boolean),
-      ),
-    ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const sampleLabels: string[][] = [];
+  const y: number[][][] = [];
 
+  for (const day of days) {
+    const dayParts = [...(partsByDay.get(day)?.keys() ?? [])]
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
     if (dayParts.length !== partsPerDay) {
       return {
         error:
@@ -660,19 +692,50 @@ export function dimensionalNestedDayStudy(
       };
     }
 
-    sampleLabels.push(dayParts);
+    const dayLabels = partsByDay.get(day)!;
+    // O motor usa sampleLabels como chave de agrupamento; incluir a chave técnica
+    // evita colapsar cadastros distintos que compartilhem o mesmo rótulo textual.
+    sampleLabels.push(
+      dayParts.map((key) => `${dayLabels.get(key) || key} [${key}]`),
+    );
     const dayMatrix: number[][] = [];
 
-    for (const part of dayParts) {
-      const partValues = measurements
-        .filter(
-          (m) =>
-            (m.day ?? '').trim() === day &&
-            (m.partId ?? '').trim() === part,
-        )
-        .map((m) => m.value!);
-
-      dayMatrix.push(partValues);
+    for (const partKey of dayParts) {
+      const partMeasurements = measurements.filter(
+        (m) =>
+          (m.day ?? '').trim() === day &&
+          partIdentityKey(m) === partKey,
+      );
+      const replicates = new Set<number>();
+      for (const measurement of partMeasurements) {
+        const replicate = measurement.replicate;
+        if (typeof replicate !== 'number' || !Number.isInteger(replicate) || replicate < 1) {
+          return {
+            error: `Réplica explícita inválida na medição ${measurement.id}; informe inteiro positivo.`,
+            diagnosis,
+          };
+        }
+        if (replicates.has(replicate)) {
+          return {
+            error: `Réplica duplicada (${replicate}) na célula Dia × Peça.`,
+            diagnosis,
+          };
+        }
+        replicates.add(replicate);
+      }
+      const orderedReplicates = [...replicates].sort((a, b) => a - b);
+      if (orderedReplicates.some((replicate, index) => replicate !== index + 1)) {
+        return {
+          error: `Sequência de réplicas incompleta na célula Dia × Peça (${day} / ${partKey}); esperado 1..${orderedReplicates.length}.`,
+          diagnosis,
+        };
+      }
+      // O motor recebe vetores posicionais; ordenamos pelo ID explícito, nunca pela ordem de entrada.
+      dayMatrix.push(
+        [...partMeasurements]
+          .sort((a, b) => a.replicate! - b.replicate! || a.runOrder - b.runOrder)
+          .map((m) => m.value!),
+      );
     }
     y.push(dayMatrix);
   }

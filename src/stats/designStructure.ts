@@ -33,12 +33,24 @@ export type SuggestedModel =
   | 'insufficient_data';
 
 export interface PartCoverage {
+  /** Rótulo de apresentação, não usado como chave técnica quando há cadastro controlado. */
   partId: string;
+  /** Chave interna estável: cadastro controlado ou namespace explícito de legado. */
+  partKey: string;
+  partRecordId?: string;
   analysts: string[];
   days: string[];
   totalMeasurements: number;
   isSingleDay: boolean;
   isSingleAnalyst: boolean;
+}
+
+/** Identidade interna da peça. O código textual é fallback exclusivo para dados legados sem ID persistente. */
+export function partIdentityKey(measurement: Pick<Measurement, 'partId' | 'partRecordId'>): string | null {
+  const recordId = measurement.partRecordId?.trim();
+  if (recordId) return `record:${recordId}`;
+  const legacyCode = measurement.partId?.trim();
+  return legacyCode ? `legacy:${legacyCode}` : null;
 }
 
 export interface FactorIncidence {
@@ -209,25 +221,43 @@ export function diagnoseDesignStructure(
     );
   }
 
-  const partMap = new Map<string, { analysts: Set<string>; days: Set<string>; count: number }>();
+  const partMap = new Map<string, {
+    partId: string;
+    partRecordId?: string;
+    analysts: Set<string>;
+    days: Set<string>;
+    count: number;
+  }>();
 
   for (const m of valid) {
-    const part = (m.partId ?? '').trim();
-    if (!part) continue;
+    const partKey = partIdentityKey(m);
+    const partId = (m.partId ?? '').trim();
+    if (!partKey || !partId) continue;
     const analyst = m.analyst.trim();
     const day = (m.day ?? '').trim();
 
-    const entry = partMap.get(part) ?? { analysts: new Set(), days: new Set(), count: 0 };
+    const entry = partMap.get(partKey) ?? {
+      partId,
+      partRecordId: m.partRecordId?.trim() || undefined,
+      analysts: new Set<string>(),
+      days: new Set<string>(),
+      count: 0,
+    };
+    if (entry.partId !== partId) {
+      throw new Error(`Identidade de peça inconsistente: o cadastro ${partKey} aparece com códigos distintos na mesma análise.`);
+    }
     entry.analysts.add(analyst);
     if (day) entry.days.add(day);
     entry.count++;
-    partMap.set(part, entry);
+    partMap.set(partKey, entry);
   }
 
   const partCoverage: PartCoverage[] = [...partMap.entries()]
     .sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { numeric: true }))
-    .map(([partId, data]) => ({
-      partId,
+    .map(([partKey, data]) => ({
+      partKey,
+      partId: data.partId,
+      partRecordId: data.partRecordId,
       analysts: [...data.analysts].sort(),
       days: [...data.days].sort(),
       totalMeasurements: data.count,
@@ -258,9 +288,9 @@ export function diagnoseDesignStructure(
 
   // Incidências fatoriais
   const partAnalystPairs = valid
-    .filter((m) => (m.partId ?? '').trim() !== '')
+    .filter((m) => partIdentityKey(m) !== null)
     .map((m) => ({
-      a: (m.partId ?? '').trim(),
+      a: partIdentityKey(m)!,
       b: m.analyst.trim(),
     }));
 
@@ -269,9 +299,9 @@ export function diagnoseDesignStructure(
   let partDayIncidence: FactorIncidence | undefined;
   if (daysCount >= 2) {
     const partDayPairs = valid
-      .filter((m) => (m.partId ?? '').trim() !== '' && (m.day ?? '').trim() !== '')
+      .filter((m) => partIdentityKey(m) !== null && (m.day ?? '').trim() !== '')
       .map((m) => ({
-        a: (m.partId ?? '').trim(),
+        a: partIdentityKey(m)!,
         b: (m.day ?? '').trim(),
       }));
     partDayIncidence = computeIncidence(partDayPairs, 'Peça', 'Dia');
@@ -373,7 +403,7 @@ export function diagnoseDesignStructure(
     for (const p of partCoverage) {
       const d = p.days[0];
       levelsPerParent[d] = levelsPerParent[d] ?? [];
-      levelsPerParent[d].push(p.partId);
+      levelsPerParent[d].push(p.partKey);
     }
 
     nestedHierarchy = {
@@ -429,7 +459,7 @@ export function diagnoseDesignStructure(
     for (const p of partCoverage) {
       const op = p.analysts[0];
       levelsPerParent[op] = levelsPerParent[op] ?? [];
-      levelsPerParent[op].push(p.partId);
+      levelsPerParent[op].push(p.partKey);
     }
 
     nestedHierarchy = {

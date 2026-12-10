@@ -547,3 +547,235 @@ describe('AN-05 D01/D02 — complementação da matriz de aceitação', () => {
     expect(result.summary).toMatch(/Analista obrigatório.*Equipamento não substitui Analista/);
   });
 });
+
+describe('AN-05 D03 — identidade persistente no diagnóstico', () => {
+  it('usa partRecordId para distinguir peças mesmo quando o rótulo textual coincide', () => {
+    const rows = [
+      createMockMeasurement('id-1-a', 'P-SHARED', 'A-01', 'D-01', 1, 10.01),
+      createMockMeasurement('id-1-b', 'P-SHARED', 'A-02', 'D-01', 1, 10.02),
+      createMockMeasurement('id-2-a', 'P-SHARED', 'A-01', 'D-01', 1, 10.03),
+      createMockMeasurement('id-2-b', 'P-SHARED', 'A-02', 'D-01', 1, 10.04),
+    ].map((row, index) => ({
+      ...row,
+      partRecordId: index < 2 ? 'part-record-001' : 'part-record-002',
+    }));
+
+    const diagnosis = diagnoseDesignStructure(rows);
+    expect(diagnosis.partsCount).toBe(2);
+    expect(diagnosis.partCoverage.map((part) => part.partKey)).toEqual([
+      'record:part-record-001',
+      'record:part-record-002',
+    ]);
+  });
+
+  it('mantém a identidade e a incidência invariantes à reordenação das observações', () => {
+    const rows = [
+      createMockMeasurement('order-1', 'P-01', 'A-01', 'D-01', 1, 10.01),
+      createMockMeasurement('order-2', 'P-01', 'A-02', 'D-02', 2, 10.02),
+      createMockMeasurement('order-3', 'P-02', 'A-01', 'D-01', 1, 10.03),
+      createMockMeasurement('order-4', 'P-02', 'A-02', 'D-02', 2, 10.04),
+    ].map((row, index) => ({
+      ...row,
+      partRecordId: index < 2 ? 'part-record-001' : 'part-record-002',
+    }));
+
+    const forward = diagnoseDesignStructure(rows);
+    const reversed = diagnoseDesignStructure([...rows].reverse());
+    expect(reversed.partsCount).toBe(forward.partsCount);
+    expect(reversed.partCoverage.map((part) => part.partKey)).toEqual(
+      forward.partCoverage.map((part) => part.partKey),
+    );
+    expect(reversed.partAnalystIncidence.cellCounts).toEqual(
+      forward.partAnalystIncidence.cellCounts,
+    );
+    expect(reversed.partDayIncidence?.cellCounts).toEqual(
+      forward.partDayIncidence?.cellCounts,
+    );
+  });
+
+  it('rejeita um mesmo ID persistente associado a códigos divergentes', () => {
+    const rows = [
+      createMockMeasurement('label-1', 'P-01', 'A-01', 'D-01', 1),
+      createMockMeasurement('label-2', 'P-02', 'A-02', 'D-01', 1),
+    ].map((row) => ({ ...row, partRecordId: 'same-record' }));
+
+    expect(() => diagnoseDesignStructure(rows)).toThrow(
+      /Identidade de peça inconsistente/,
+    );
+  });
+});
+
+describe('AN-05 D04 — transporte da réplica explícita', () => {
+  function mixedFixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let runOrder = 0;
+    for (const manufacturer of ['M-01', 'M-02']) {
+      for (const part of ['P-01', 'P-02']) {
+        for (const analyst of ['A-01', 'A-02']) {
+          for (const day of ['D-01', 'D-02']) {
+            for (const replicate of [1, 2]) {
+              runOrder += 1;
+              rows.push({
+                ...createMockMeasurement(
+                  `mixed-${runOrder}`, part, analyst, day, replicate,
+                  10 + runOrder / 1000,
+                ),
+                manufacturer,
+                partRecordId: `${manufacturer}-${part}`,
+                runOrder,
+              });
+            }
+          }
+        }
+      }
+    }
+    return rows;
+  }
+
+  it('rejeita réplica nula em vez de reconstruí-la pela ordem de entrada', () => {
+    const rows = mixedFixture();
+    rows[0] = { ...rows[0], replicate: null };
+    const result = needleMixedAnovaStudy(createMockContext(rows));
+    expect(result).toEqual({
+      error: expect.stringMatching(/Réplica explícita inválida/),
+    });
+  });
+
+  it('rejeita réplica duplicada na mesma célula experimental', () => {
+    const rows = mixedFixture();
+    rows[1] = { ...rows[1], replicate: rows[0].replicate };
+    const result = needleMixedAnovaStudy(createMockContext(rows));
+    expect(result).toEqual({
+      error: expect.stringMatching(/Réplica duplicada/),
+    });
+  });
+
+  it('mantém resultados invariantes à permutação quando IDs explícitos de réplica são preservados', () => {
+    const rows = mixedFixture();
+    const forward = needleMixedAnovaStudy(createMockContext(rows));
+    const reversed = needleMixedAnovaStudy(createMockContext([...rows].reverse()));
+    expect(forward).not.toBeNull();
+    expect(reversed).not.toBeNull();
+    expect(forward).not.toHaveProperty('error');
+    expect(reversed).not.toHaveProperty('error');
+    if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
+      throw new Error('A fixture balanceada deveria produzir as duas ANOVAs mistas.');
+    }
+    expect(reversed.components.map((component) => component.label)).toEqual(
+      forward.components.map((component) => component.label),
+    );
+    reversed.components.forEach((component, index) => {
+      expect(component.variance).toBeCloseTo(forward.components[index].variance, 12);
+      expect(component.standardDeviation).toBeCloseTo(
+        forward.components[index].standardDeviation,
+        12,
+      );
+    });
+  });
+});
+
+describe('AN-05 D03/D04 — adaptador nested Dia > Peça', () => {
+  function nestedFixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let index = 0;
+    for (const day of ['D-01', 'D-02']) {
+      for (const part of ['P-01', 'P-02']) {
+        for (const replicate of [2, 1]) {
+          index += 1;
+          rows.push({
+            ...createMockMeasurement(
+              `nested-${index}`, part, 'A-01', day, replicate,
+              10 + index / 100,
+            ),
+            partRecordId: `${day}-${part}-record`,
+            runOrder: index,
+          });
+        }
+      }
+    }
+    return rows;
+  }
+
+  it('usa IDs persistentes para separar peças com rótulos iguais em dias distintos', () => {
+    const rows = nestedFixture();
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    const outcome = dimensionalNestedDayStudy(context, []);
+    expect(outcome).not.toBeNull();
+    expect(outcome).not.toHaveProperty('error');
+    if (!outcome || 'error' in outcome) {
+      throw new Error('O estudo nested balanceado deveria ser calculado.');
+    }
+    expect(outcome.diagnosis.classification).toBe('nested');
+    expect(outcome.measurements).toBe(8);
+    expect(outcome.result.samplesPerOperator).toBe(2);
+    expect(outcome.result.replicates).toBe(2);
+    expect(outcome.result.n).toBe(8);
+  });
+
+  it('mantém o resultado nested invariável à ordem de entrada usando réplica explícita', () => {
+    const rows = nestedFixture();
+    const forwardContext = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    const reverseContext = createMockContext([...rows].reverse(), { unit: 'mm', lsl: 9, usl: 11 });
+    forwardContext.options.studyModel = 'nested_day';
+    reverseContext.options.studyModel = 'nested_day';
+    const forward = dimensionalNestedDayStudy(forwardContext, []);
+    const reversed = dimensionalNestedDayStudy(reverseContext, []);
+    expect(forward).not.toBeNull();
+    expect(reversed).not.toBeNull();
+    expect(forward).not.toHaveProperty('error');
+    expect(reversed).not.toHaveProperty('error');
+    if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
+      throw new Error('As duas execuções nested deveriam ser válidas.');
+    }
+    expect(reversed.result.components.map((component) => component.label)).toEqual(
+      forward.result.components.map((component) => component.label),
+    );
+    reversed.result.components.forEach((component, index) => {
+      expect(component.variance).toBeCloseTo(forward.result.components[index].variance, 12);
+    });
+  });
+
+  it('rejeita réplica ausente ou duplicada no nível Dia × Peça', () => {
+    const missing = nestedFixture();
+    missing[0] = { ...missing[0], replicate: null };
+    const missingContext = createMockContext(missing);
+    missingContext.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(missingContext, [])).toMatchObject({
+      error: expect.stringMatching(/Réplica explícita inválida/),
+    });
+
+    const duplicate = nestedFixture();
+    duplicate[1] = { ...duplicate[1], replicate: duplicate[0].replicate };
+    const duplicateContext = createMockContext(duplicate);
+    duplicateContext.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(duplicateContext, [])).toMatchObject({
+      error: expect.stringMatching(/Réplica duplicada/),
+    });
+  });
+  
+  it('mantém IDs persistentes distintos no mesmo dia mesmo quando o rótulo partId coincide', () => {
+    const rows = nestedFixture().map((row) => ({ ...row, partId: 'P-SHARED' }));
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    const outcome = dimensionalNestedDayStudy(context, []);
+    expect(outcome).not.toBeNull();
+    expect(outcome).not.toHaveProperty('error');
+    if (!outcome || 'error' in outcome) {
+      throw new Error('IDs persistentes distintos deveriam permanecer como peças distintas.');
+    }
+    expect(outcome.diagnosis.partsCount).toBe(4);
+    expect(outcome.result.samplesPerOperator).toBe(2);
+    expect(outcome.result.n).toBe(8);
+  });
+
+  it('rejeita lacuna na sequência explícita de réplica antes de montar a matriz nested', () => {
+    const rows = nestedFixture();
+    rows[0] = { ...rows[0], replicate: 3 };
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(context, [])).toMatchObject({
+      error: expect.stringMatching(/Sequência de réplicas incompleta/),
+    });
+  });
+});
