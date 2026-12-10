@@ -423,3 +423,19 @@ Na função `gageRRStudy`, a chave de célula usada para montar a matriz do moto
 5. Reauditar a matriz D03/D04. Manter PR #18 Draft até revisão e aprovação explícita.
 
 **Estado consolidado:** CI do commit `f3f3e0f` aprovada; D03 e D04 ainda não integralmente aceitas; modelo nested continua bloqueado por decisão formal de delineamento; Δ_A permanece pendente; C13 confirmatório bloqueado; AN-05 não liberado.
+
+
+## 17. Correções subsequentes dos achados residuais — validação pendente
+
+Após os achados das seções 16.3 e 16.4, foram aplicadas correções na branch da PR #18:
+
+- **Commit `7cb3c883dc9788f65c316d11e81af172df0156e3`:** o adaptador nested passou a enviar ao motor rótulos de agrupamento compostos pelo rótulo de apresentação e pela chave técnica da peça. Isso impede que dois `partRecordId` distintos com o mesmo `partId` sejam colapsados pelo agrupamento textual do motor.
+- **Commit `d9ef5ec3f481aa2ed5c2e26f014bd82e39e956f6`:** foram adicionados testes para duas identidades persistentes distintas com o mesmo rótulo no mesmo dia e para lacuna explícita de réplica (1 e 3). O adaptador nested agora rejeita sequência não contígua antes de construir a matriz posicional.
+
+**Estado da evidência:** as alterações estão na branch `fix/an05-lote-2b-identidade-replicas`, PR #18. A CI para o novo head ainda precisa ser localizada e concluída; portanto, estas correções estão implementadas no repositório, mas ainda não estão validadas por CI nesta revisão.
+
+**Ressalvas mantidas:**
+- A identificação por chave composta resolve a colisão de agrupamento no motor, mas não substitui a decisão institucional sobre o delineamento nested.
+- A questão de Dia no caminho Gage R&R clássico, registrada em 16.5, permanece pendente de decisão; não foi alterada.
+- A PR #18 permanece Draft; não houve merge.
+- C13 confirmatório permanece bloqueado e AN-05 não está liberado.
