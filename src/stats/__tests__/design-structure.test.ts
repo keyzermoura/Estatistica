@@ -753,4 +753,29 @@ describe('AN-05 D03/D04 — adaptador nested Dia > Peça', () => {
       error: expect.stringMatching(/Réplica duplicada/),
     });
   });
+  
+  it('mantém IDs persistentes distintos no mesmo dia mesmo quando o rótulo partId coincide', () => {
+    const rows = nestedFixture().map((row) => ({ ...row, partId: 'P-SHARED' }));
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    const outcome = dimensionalNestedDayStudy(context, []);
+    expect(outcome).not.toBeNull();
+    expect(outcome).not.toHaveProperty('error');
+    if (!outcome || 'error' in outcome) {
+      throw new Error('IDs persistentes distintos deveriam permanecer como peças distintas.');
+    }
+    expect(outcome.diagnosis.partsCount).toBe(4);
+    expect(outcome.result.samplesPerOperator).toBe(2);
+    expect(outcome.result.n).toBe(8);
+  });
+
+  it('rejeita lacuna na sequência explícita de réplica antes de montar a matriz nested', () => {
+    const rows = nestedFixture();
+    rows[0] = { ...rows[0], replicate: 3 };
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(context, [])).toMatchObject({
+      error: expect.stringMatching(/Sequência de réplicas incompleta/),
+    });
+  });
 });
