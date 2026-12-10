@@ -680,7 +680,6 @@ export function dimensionalNestedDayStudy(
 
   const sampleLabels: string[][] = [];
   const y: number[][][] = [];
-  const seenReplicates = new Set<string>();
 
   for (const day of days) {
     const dayParts = [...(partsByDay.get(day)?.keys() ?? [])]
@@ -694,7 +693,11 @@ export function dimensionalNestedDayStudy(
     }
 
     const dayLabels = partsByDay.get(day)!;
-    sampleLabels.push(dayParts.map((key) => dayLabels.get(key) ?? key));
+    // O motor usa sampleLabels como chave de agrupamento; incluir a chave técnica
+    // evita colapsar cadastros distintos que compartilhem o mesmo rótulo textual.
+    sampleLabels.push(
+      dayParts.map((key) => `${dayLabels.get(key) || key} [${key}]`),
+    );
     const dayMatrix: number[][] = [];
 
     for (const partKey of dayParts) {
@@ -719,7 +722,13 @@ export function dimensionalNestedDayStudy(
           };
         }
         replicates.add(replicate);
-        seenReplicates.add(`${day}\\u0000${partKey}\\u0000${replicate}`);
+      }
+      const orderedReplicates = [...replicates].sort((a, b) => a - b);
+      if (orderedReplicates.some((replicate, index) => replicate !== index + 1)) {
+        return {
+          error: `Sequência de réplicas incompleta na célula Dia × Peça (${day} / ${partKey}); esperado 1..${orderedReplicates.length}.`,
+          diagnosis,
+        };
       }
       // O motor recebe vetores posicionais; ordenamos pelo ID explícito, nunca pela ordem de entrada.
       dayMatrix.push(
