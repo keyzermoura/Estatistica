@@ -199,12 +199,22 @@ export function diagnoseDesignStructure(
     return true;
   });
 
+  const measurementWithoutAnalyst = valid.find(
+    (measurement) =>
+      typeof measurement.analyst !== 'string' || !measurement.analyst.trim(),
+  );
+  if (measurementWithoutAnalyst) {
+    throw new Error(
+      `Analista obrigatório para diagnóstico dimensional AN-05 (medição ${measurementWithoutAnalyst.id || 'sem identificador'}). Equipamento não substitui Analista.`,
+    );
+  }
+
   const partMap = new Map<string, { analysts: Set<string>; days: Set<string>; count: number }>();
 
   for (const m of valid) {
     const part = (m.partId ?? '').trim();
     if (!part) continue;
-    const analyst = (m.analyst || m.equipment || 'Operador').trim();
+    const analyst = m.analyst.trim();
     const day = (m.day ?? '').trim();
 
     const entry = partMap.get(part) ?? { analysts: new Set(), days: new Set(), count: 0 };
@@ -231,7 +241,7 @@ export function diagnoseDesignStructure(
   const allMfgs = new Set<string>();
 
   for (const m of valid) {
-    const analyst = (m.analyst || m.equipment || 'Operador').trim();
+    const analyst = m.analyst.trim();
     const day = (m.day ?? '').trim();
     const mfg = (m.manufacturer ?? m.lot ?? '').trim();
     if (analyst) allAnalysts.add(analyst);
@@ -251,7 +261,7 @@ export function diagnoseDesignStructure(
     .filter((m) => (m.partId ?? '').trim() !== '')
     .map((m) => ({
       a: (m.partId ?? '').trim(),
-      b: (m.analyst || m.equipment || 'Operador').trim(),
+      b: m.analyst.trim(),
     }));
 
   const partAnalystIncidence = computeIncidence(partAnalystPairs, 'Peça', 'Analista');
@@ -272,7 +282,7 @@ export function diagnoseDesignStructure(
     const analystDayPairs = valid
       .filter((m) => (m.day ?? '').trim() !== '')
       .map((m) => ({
-        a: (m.analyst || m.equipment || 'Operador').trim(),
+        a: m.analyst.trim(),
         b: (m.day ?? '').trim(),
       }));
     analystDayIncidence = computeIncidence(analystDayPairs, 'Analista', 'Dia');
