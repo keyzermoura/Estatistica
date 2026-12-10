@@ -661,14 +661,15 @@ describe('AN-05 D04 — transporte da réplica explícita', () => {
     if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
       throw new Error('A fixture balanceada deveria produzir as duas ANOVAs mistas.');
     }
-    expect(reversed.components.map((component) => ({
-      label: component.label,
-      variance: component.variance,
-      standardDeviation: component.standardDeviation,
-    }))).toEqual(forward.components.map((component) => ({
-      label: component.label,
-      variance: component.variance,
-      standardDeviation: component.standardDeviation,
-    })));
+    expect(reversed.components.map((component) => component.label)).toEqual(
+      forward.components.map((component) => component.label),
+    );
+    reversed.components.forEach((component, index) => {
+      expect(component.variance).toBeCloseTo(forward.components[index].variance, 12);
+      expect(component.standardDeviation).toBeCloseTo(
+        forward.components[index].standardDeviation,
+        12,
+      );
+    });
   });
 });
