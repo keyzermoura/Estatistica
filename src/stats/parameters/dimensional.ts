@@ -608,7 +608,7 @@ export function dimensionalNestedDayStudy(
 
   const measurements = context.used.filter(
     (m) =>
-      (m.partId ?? '').trim() !== '' &&
+      partIdentityKey(m) !== null &&
       !hasReference(m) &&
       m.value !== null &&
       Number.isFinite(m.value),
@@ -646,19 +646,30 @@ export function dimensionalNestedDayStudy(
     };
   }
 
-  const sampleLabels: string[][] = [];
-  const y: number[][][] = [];
+  // A chave persistente identifica a peça; o rótulo textual serve apenas à apresentação.
+  const partsByDay = new Map<string, Map<string, string>>();
+  for (const measurement of measurements) {
+    const day = (measurement.day ?? '').trim();
+    const partKey = partIdentityKey(measurement);
+    if (!day || !partKey) {
+      return { error: 'Medição sem Dia ou identidade persistente/legada de peça.', diagnosis };
+    }
+    const dayParts = partsByDay.get(day) ?? new Map<string, string>();
+    const label = (measurement.partId ?? '').trim();
+    const existingLabel = dayParts.get(partKey);
+    if (existingLabel !== undefined && existingLabel !== label) {
+      return {
+        error: `Identidade de peça inconsistente no dia ${day}: o mesmo cadastro aparece com rótulos divergentes.`,
+        diagnosis,
+      };
+    }
+    dayParts.set(partKey, label);
+    partsByDay.set(day, dayParts);
+  }
 
-  const firstDayParts = [
-    ...new Set(
-      measurements
-        .filter((m) => (m.day ?? '').trim() === days[0])
-        .map((m) => (m.partId ?? '').trim())
-        .filter(Boolean),
-    ),
-  ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const firstDayParts = [...(partsByDay.get(days[0])?.keys() ?? [])]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
   const partsPerDay = firstDayParts.length;
-
   if (partsPerDay < 2) {
     return {
       error:
@@ -667,17 +678,13 @@ export function dimensionalNestedDayStudy(
     };
   }
 
-  for (let d = 0; d < days.length; d++) {
-    const day = days[d];
-    const dayParts = [
-      ...new Set(
-        measurements
-          .filter((m) => (m.day ?? '').trim() === day)
-          .map((m) => (m.partId ?? '').trim())
-          .filter(Boolean),
-      ),
-    ].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const sampleLabels: string[][] = [];
+  const y: number[][][] = [];
+  const seenReplicates = new Set<string>();
 
+  for (const day of days) {
+    const dayParts = [...(partsByDay.get(day)?.keys() ?? [])]
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
     if (dayParts.length !== partsPerDay) {
       return {
         error:
@@ -686,19 +693,40 @@ export function dimensionalNestedDayStudy(
       };
     }
 
-    sampleLabels.push(dayParts);
+    const dayLabels = partsByDay.get(day)!;
+    sampleLabels.push(dayParts.map((key) => dayLabels.get(key) ?? key));
     const dayMatrix: number[][] = [];
 
-    for (const part of dayParts) {
-      const partValues = measurements
-        .filter(
-          (m) =>
-            (m.day ?? '').trim() === day &&
-            (m.partId ?? '').trim() === part,
-        )
-        .map((m) => m.value!);
-
-      dayMatrix.push(partValues);
+    for (const partKey of dayParts) {
+      const partMeasurements = measurements.filter(
+        (m) =>
+          (m.day ?? '').trim() === day &&
+          partIdentityKey(m) === partKey,
+      );
+      const replicates = new Set<number>();
+      for (const measurement of partMeasurements) {
+        const replicate = measurement.replicate;
+        if (typeof replicate !== 'number' || !Number.isInteger(replicate) || replicate < 1) {
+          return {
+            error: `Réplica explícita inválida na medição ${measurement.id}; informe inteiro positivo.`,
+            diagnosis,
+          };
+        }
+        if (replicates.has(replicate)) {
+          return {
+            error: `Réplica duplicada (${replicate}) na célula Dia × Peça.`,
+            diagnosis,
+          };
+        }
+        replicates.add(replicate);
+        seenReplicates.add(`${day}\\u0000${partKey}\\u0000${replicate}`);
+      }
+      // O motor recebe vetores posicionais; ordenamos pelo ID explícito, nunca pela ordem de entrada.
+      dayMatrix.push(
+        [...partMeasurements]
+          .sort((a, b) => a.replicate! - b.replicate! || a.runOrder - b.runOrder)
+          .map((m) => m.value!),
+      );
     }
     y.push(dayMatrix);
   }
