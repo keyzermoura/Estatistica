@@ -673,3 +673,80 @@ describe('AN-05 D04 — transporte da réplica explícita', () => {
     });
   });
 });
+
+describe('AN-05 D03/D04 — adaptador nested Dia > Peça', () => {
+  function nestedFixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let index = 0;
+    for (const day of ['D-01', 'D-02']) {
+      for (const part of ['P-01', 'P-02']) {
+        for (const replicate of [2, 1]) {
+          index += 1;
+          rows.push({
+            ...createMockMeasurement(
+              `nested-${index}`, part, 'A-01', day, replicate,
+              10 + index / 100,
+            ),
+            partRecordId: `${day}-${part}-record`,
+            runOrder: index,
+          });
+        }
+      }
+    }
+    return rows;
+  }
+
+  it('usa IDs persistentes para separar peças com rótulos iguais em dias distintos', () => {
+    const rows = nestedFixture();
+    const context = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    context.options.studyModel = 'nested_day';
+    const outcome = dimensionalNestedDayStudy(context, []);
+    expect(outcome).not.toBeNull();
+    expect(outcome).not.toHaveProperty('error');
+    if (!outcome || 'error' in outcome) {
+      throw new Error('O estudo nested balanceado deveria ser calculado.');
+    }
+    expect(outcome.diagnosis.classification).toBe('nested');
+    expect(outcome.measurements).toBe(8);
+    expect(outcome.result.sampleLabels).toEqual([
+      ['P-01', 'P-02'],
+      ['P-01', 'P-02'],
+    ]);
+  });
+
+  it('mantém o resultado nested invariável à ordem de entrada usando réplica explícita', () => {
+    const rows = nestedFixture();
+    const forwardContext = createMockContext(rows, { unit: 'mm', lsl: 9, usl: 11 });
+    const reverseContext = createMockContext([...rows].reverse(), { unit: 'mm', lsl: 9, usl: 11 });
+    forwardContext.options.studyModel = 'nested_day';
+    reverseContext.options.studyModel = 'nested_day';
+    const forward = dimensionalNestedDayStudy(forwardContext, []);
+    const reversed = dimensionalNestedDayStudy(reverseContext, []);
+    expect(forward).not.toBeNull();
+    expect(reversed).not.toBeNull();
+    expect(forward).not.toHaveProperty('error');
+    expect(reversed).not.toHaveProperty('error');
+    if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
+      throw new Error('As duas execuções nested deveriam ser válidas.');
+    }
+    expect(reversed.result.varianceComponents).toEqual(forward.result.varianceComponents);
+  });
+
+  it('rejeita réplica ausente ou duplicada no nível Dia × Peça', () => {
+    const missing = nestedFixture();
+    missing[0] = { ...missing[0], replicate: null };
+    const missingContext = createMockContext(missing);
+    missingContext.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(missingContext, [])).toMatchObject({
+      error: expect.stringMatching(/Réplica explícita inválida/),
+    });
+
+    const duplicate = nestedFixture();
+    duplicate[1] = { ...duplicate[1], replicate: duplicate[0].replicate };
+    const duplicateContext = createMockContext(duplicate);
+    duplicateContext.options.studyModel = 'nested_day';
+    expect(dimensionalNestedDayStudy(duplicateContext, [])).toMatchObject({
+      error: expect.stringMatching(/Réplica duplicada/),
+    });
+  });
+});
