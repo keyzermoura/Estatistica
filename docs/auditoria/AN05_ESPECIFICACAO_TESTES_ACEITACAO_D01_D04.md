@@ -439,3 +439,41 @@ Após os achados das seções 16.3 e 16.4, foram aplicadas correções na branch
 - A questão de Dia no caminho Gage R&R clássico, registrada em 16.5, permanece pendente de decisão; não foi alterada.
 - A PR #18 permanece Draft; não houve merge.
 - C13 confirmatório permanece bloqueado e AN-05 não está liberado.
+
+
+## 18. Resultado final da CI da revisão corrigida e auditoria de qualidade transversal
+
+**PR #18 — head:** `d9ef5ec3f481aa2ed5c2e26f014bd82e39e956f6`  
+**CI:** [Run #48608298275](https://github.com/keyzermoura/Estatistica/actions/runs/48608298275) — conclusão `success`.
+
+### 18.1 Resultado comprovado
+
+- Typecheck: aprovado.
+- Testes: **379 testes aprovados em 34 arquivos**.
+- Build de produção: aprovado.
+- Job completo e etapas de encerramento: concluídos com sucesso.
+
+A execução foi disparada para a PR #18. O runner fez checkout do commit de merge temporário `c951915c8d7c6dcab29503b39aa31cd08186ef58`, que integra o head `d9ef5ec` à base da PR. Portanto, a evidência atesta a integração candidata PR18 + base atual naquele run; não é uma execução isolada somente do head.
+
+### 18.2 Alertas de dependências identificados nos logs
+
+Embora a CI tenha passado, a instalação reportou:
+- `nanoid@6.0.2` declara suporte a Node `^22 || ^24 || >=26`, enquanto o workflow usa Node `20.20.2` (`EBADENGINE`).
+- `npm ci` reportou **3 vulnerabilidades** no conjunto de dependências: 1 baixa, 1 alta e 1 crítica.
+
+Esses alertas não causaram falha no job e não foram introduzidos ou corrigidos especificamente pelo Lote 2B. Entretanto, são pendências transversais de qualidade e segurança do repositório. Antes da liberação geral, recomenda-se executar `npm audit --json`, identificar pacote direto/transitivo e cadeia de dependência, avaliar correção compatível e alinhar a versão de Node do workflow ao requisito declarado pelas dependências. Não executar `npm audit fix` automaticamente sem análise de impacto e nova CI.
+
+### 18.3 Parecer atualizado do Lote 2B
+
+| Dimensão | Parecer |
+|---|---|
+| D03 — identidade técnica no diagnóstico e adaptador nested | Correções implementadas; testes específicos aprovados na CI integrada |
+| D04 — réplica explícita mixed/nested | Validação de ausência, duplicidade e lacuna no nested; testes aprovados |
+| Regressão automatizada | 379 testes / 34 arquivos aprovados |
+| Typecheck e build | Aprovados |
+| Segurança de dependências / runtime | Alertas pendentes; não bloqueiam a CI, mas exigem tratamento antes da liberação do produto |
+| Delineamento nested | Não aprovado; depende de decisão formal cruzado longitudinal versus aninhado |
+| Gage R&R clássico com múltiplos dias | Questão de especificação pendente: a matriz do adaptador agrega por Peça × Analista e não inclui Dia na chave da célula; não assumir que Dia equivale a réplica |
+| Aprovação de PR / merge | Não realizada; PR #18 permanece Draft |
+
+**Conclusão:** a revisão de código do Lote 2B passou na CI integrada e os dois achados de identidade/lacuna foram cobertos por testes. Isso permite encaminhar D03/D04 para revisão de aceite documental, mas não autoriza aprovar o delineamento, liberar C13/AN-05 ou fazer merge. Os alertas de dependências e a definição do papel de Dia continuam registrados como pendências separadas.
