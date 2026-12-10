@@ -708,10 +708,9 @@ describe('AN-05 D03/D04 — adaptador nested Dia > Peça', () => {
     }
     expect(outcome.diagnosis.classification).toBe('nested');
     expect(outcome.measurements).toBe(8);
-    expect(outcome.result.sampleLabels).toEqual([
-      ['P-01', 'P-02'],
-      ['P-01', 'P-02'],
-    ]);
+    expect(outcome.result.samplesPerOperator).toBe(2);
+    expect(outcome.result.replicates).toBe(2);
+    expect(outcome.result.n).toBe(8);
   });
 
   it('mantém o resultado nested invariável à ordem de entrada usando réplica explícita', () => {
@@ -729,7 +728,12 @@ describe('AN-05 D03/D04 — adaptador nested Dia > Peça', () => {
     if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
       throw new Error('As duas execuções nested deveriam ser válidas.');
     }
-    expect(reversed.result.varianceComponents).toEqual(forward.result.varianceComponents);
+    expect(reversed.result.components.map((component) => component.label)).toEqual(
+      forward.result.components.map((component) => component.label),
+    );
+    reversed.result.components.forEach((component, index) => {
+      expect(component.variance).toBeCloseTo(forward.result.components[index].variance, 12);
+    });
   });
 
   it('rejeita réplica ausente ou duplicada no nível Dia × Peça', () => {
