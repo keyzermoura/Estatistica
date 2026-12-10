@@ -604,3 +604,71 @@ describe('AN-05 D03 — identidade persistente no diagnóstico', () => {
     );
   });
 });
+
+describe('AN-05 D04 — transporte da réplica explícita', () => {
+  function mixedFixture(): Measurement[] {
+    const rows: Measurement[] = [];
+    let runOrder = 0;
+    for (const manufacturer of ['M-01', 'M-02']) {
+      for (const part of ['P-01', 'P-02']) {
+        for (const analyst of ['A-01', 'A-02']) {
+          for (const day of ['D-01', 'D-02']) {
+            for (const replicate of [1, 2]) {
+              runOrder += 1;
+              rows.push({
+                ...createMockMeasurement(
+                  `mixed-${runOrder}`, part, analyst, day, replicate,
+                  10 + runOrder / 1000,
+                ),
+                manufacturer,
+                partRecordId: `${manufacturer}-${part}`,
+                runOrder,
+              });
+            }
+          }
+        }
+      }
+    }
+    return rows;
+  }
+
+  it('rejeita réplica nula em vez de reconstruí-la pela ordem de entrada', () => {
+    const rows = mixedFixture();
+    rows[0] = { ...rows[0], replicate: null };
+    const result = needleMixedAnovaStudy(createMockContext(rows));
+    expect(result).toEqual({
+      error: expect.stringMatching(/Réplica explícita inválida/),
+    });
+  });
+
+  it('rejeita réplica duplicada na mesma célula experimental', () => {
+    const rows = mixedFixture();
+    rows[1] = { ...rows[1], replicate: rows[0].replicate };
+    const result = needleMixedAnovaStudy(createMockContext(rows));
+    expect(result).toEqual({
+      error: expect.stringMatching(/Réplica duplicada/),
+    });
+  });
+
+  it('mantém resultados invariantes à permutação quando IDs explícitos de réplica são preservados', () => {
+    const rows = mixedFixture();
+    const forward = needleMixedAnovaStudy(createMockContext(rows));
+    const reversed = needleMixedAnovaStudy(createMockContext([...rows].reverse()));
+    expect(forward).not.toBeNull();
+    expect(reversed).not.toBeNull();
+    expect(forward).not.toHaveProperty('error');
+    expect(reversed).not.toHaveProperty('error');
+    if (!forward || !reversed || 'error' in forward || 'error' in reversed) {
+      throw new Error('A fixture balanceada deveria produzir as duas ANOVAs mistas.');
+    }
+    expect(reversed.components.map((component) => ({
+      label: component.label,
+      variance: component.variance,
+      standardDeviation: component.standardDeviation,
+    }))).toEqual(forward.components.map((component) => ({
+      label: component.label,
+      variance: component.variance,
+      standardDeviation: component.standardDeviation,
+    })));
+  });
+});
