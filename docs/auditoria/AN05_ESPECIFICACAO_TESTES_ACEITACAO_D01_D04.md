@@ -282,3 +282,90 @@ Não inventar nome de serviço ou propriedade de retorno. Se não houver ponto �
 - Gate depende de localizar/definir as entradas públicas universais.
 - Delineamento peça repetida entre dias versus peças aninhadas em dia permanece pendente; testes de estimandos do nested continuam bloqueados.
 - Não define mensurando, tolerância ou Δ_A; não ratifica D05, não executa C13 e não libera AN-05.
+
+## 15. Reauditoria de implementação D03/D04 — Lote 2B
+
+**Data da reauditoria:** 2026-12-10  
+**Branch de código inspecionada:** `test/an05-lote-2a-d01-d02`  
+**Commit inspecionado:** `a6ef35b810cb90e1abdc510b12d3e383fcfd2304`  
+**Natureza:** inspeção estática do código e dos testes. Não equivale a execução de testes nem a aprovação do Lote 2B.
+
+### 15.1 Resultado executivo
+
+A inspeção encontrou dois pontos de atenção que impedem considerar D03/D04 cobertos de ponta a ponta:
+
+1. **D03 — identidade persistente:** `Measurement` contém `partRecordId`, e o repositório valida o vínculo com cadastro controlado. Entretanto, os consumidores estatísticos inspecionados agrupam peças por `partId` (código textual), não pelo identificador persistente.
+2. **D04 — réplica explícita:** a validação de entrada preserva e valida `replicate`, mas os adaptadores observados não preservam uniformemente esse campo: o adaptador mixed calcula réplica por contador de iteração e o adaptador nested organiza valores por ordem de chegada sem transferir o identificador explícito da réplica ao objeto de observação.
+
+Esses achados não provam que os resultados estatísticos atuais estejam numericamente errados em todos os cenários. Demonstram, porém, que a cadeia de identidade/réplica ainda não está comprovadamente preservada entre persistência e adaptadores.
+
+### 15.2 D03 — evidência e risco
+
+**Evidência observada no código:**
+- `src/lib/types.ts`: `Measurement` declara `partId` e `partRecordId`.
+- `src/lib/repository.ts`: `assertVerifiedPartReferences` exige `partRecordId` para medições completas e verifica se o registro pertence à validação, está verificado e tem código compatível com `partId`.
+- `src/stats/designStructure.ts`: a incidência, cobertura e contagem de peças são construídas a partir de `partId`.
+- `src/stats/parameters/dimensional.ts`: o Gage R&R constrói níveis e chaves de célula com `partId`; o adaptador mixed usa `partId` como identificador da agulha; o adaptador nested agrupa peças por `partId`.
+
+**Risco:** a persistência mantém uma identidade técnica explícita, mas a análise depende de um rótulo textual. A unicidade atual do código pode reduzir colisões dentro de uma validação, mas não substitui o contrato de identidade persistente, nem comprova invariância a renomeação, importação, mapeamento ou reordenação.
+
+**Critério requerido para aceite D03:**
+- usar `partRecordId` como chave técnica interna quando a medição estiver vinculada a cadastro controlado;
+- manter `partId` apenas como rótulo de apresentação/relatório;
+- rejeitar, ou colocar em fluxo explícito de reconciliação, medições completas sem `partRecordId`;
+- tratar registros históricos `incomplete_legacy` conforme o fluxo de reconciliação, sem inventar identidade;
+- verificar que uma mesma identidade persistente não é duplicada por mudança de rótulo e que identidades distintas não são agregadas por coincidência textual.
+
+**Testes adicionais propostos:**
+- `AN05-D03-07`: mesmo `partRecordId`, mesmo mensurando/validação, rótulo alterado de modo controlado — permanece uma unidade experimental, com rótulo atualizado apenas para apresentação, se a alteração for autorizada.
+- `AN05-D03-08`: `partRecordId` distintos — permanecem unidades distintas mesmo se uma fixture malformada repetir o mesmo `partId`; a integridade deve rejeitar a colisão antes da análise.
+- `AN05-D03-09`: reordenação das observações — vínculo e agrupamento por `partRecordId` permanecem invariantes.
+- `AN05-D03-10`: referência de peça pertencente a outra validação ou não verificada — bloqueio antes do cálculo.
+- `AN05-D03-11`: observação histórica sem identidade persistente — não participa de análise confirmatória até reconciliação documentada.
+
+### 15.3 D04 — evidência e risco
+
+**Evidência observada no código:**
+- `src/lib/repository.ts` persiste `replicate` e a validação de AN-05 verifica valores positivos e duplicidade por célula.
+- `needleMixedAnovaStudy`, em `src/stats/parameters/dimensional.ts`, mantém um contador por combinação de fabricante × peça × analista × dia e atribui `replicate` pelo número de observação encontrado durante a iteração.
+- `dimensionalNestedDayStudy` agrupa medições por dia e peça e constrói vetores com os valores na ordem de entrada; a réplica explícita não é enviada ao adaptador nested como identificador da observação.
+
+**Risco:** a validação pode aceitar uma sequência explícita, mas o adaptador pode reconstruir ou descartar sua identidade. A ordem de importação/iteração passa a influenciar o identificador de réplica no adaptador mixed. No nested, a matriz de valores não demonstra qual réplica explícita originou cada posição.
+
+**Critério requerido para aceite D04:**
+- transportar `measurement.replicate` sem renumeração para cada observação adaptada;
+- quando o formato do motor exigir matrizes posicionais, construir essas matrizes por ordenação explícita e documentada do identificador de réplica, preservando também o vínculo observação–réplica;
+- rejeitar lacunas/desbalanceamento quando o método exigir balanceamento; não preencher lacunas silenciosamente;
+- demonstrar invariância à permutação da ordem das linhas;
+- manter bloqueada a validação estatística do adaptador nested até a decisão formal entre peça repetida entre dias e peça aninhada em dia.
+
+**Testes adicionais propostos:**
+- `AN05-D04-11`: permutar a ordem das observações — cada réplica continua vinculada ao mesmo valor/peça/analista/dia.
+- `AN05-D04-12`: entrada com réplicas explícitas 2 e 1 em ordem invertida — adaptador recebe 2 e 1, sem renumerar por posição.
+- `AN05-D04-13`: entrada com lacuna 1 e 3 — não criar réplica 2; retornar bloqueio/aviso conforme contrato do método.
+- `AN05-D04-14`: entrada com duplicidade de réplica na mesma célula — nenhuma estimativa é produzida.
+- `AN05-D04-15`: verificar separadamente o mapeamento de réplica no adaptador mixed e no nested, sem presumir que o mesmo formato de dados é adequado a ambos.
+
+### 15.4 Dependências e decisão de delineamento
+
+A correção de D03 (chave persistente) pode ser especificada e testada sem escolher entre desenho cruzado e aninhado, desde que não altere estimandos.
+
+A correção de D04 deve preservar o identificador explícito em qualquer adaptador, mas a interpretação estatística da réplica e a estrutura da matriz nested dependem da decisão formal do delineamento. Portanto:
+- é permitido corrigir transporte e rastreabilidade do identificador;
+- não é permitido inferir que o transporte do identificador valida o modelo nested;
+- não é permitido executar C13 ou liberar AN-05 com base apenas nessa correção.
+
+### 15.5 Estado após a reauditoria
+
+| Item | Estado |
+|---|---|
+| D01/D02 — implementação base | Revisada estaticamente; testes adicionais foram acrescentados |
+| CI do commit integrado anterior `581853e` | Aprovada |
+| CI do commit atual `a6ef35b` | Não localizada; execução não comprovada |
+| D03 — identidade persistente consumida pela análise | Lacuna identificada |
+| D04 — réplica explícita preservada nos adaptadores | Lacuna identificada |
+| Delineamento peça repetida × peça aninhada | Pendente de decisão |
+| C13 confirmatório | Bloqueado |
+| Liberação AN-05 | Não autorizada |
+
+**Próxima atividade:** preparar correção isolada do consumo de `partRecordId` e do transporte de `replicate`, com testes metamórficos de identidade e ordem, sem alterar estimandos ou selecionar o delineamento. A implementação deverá ocorrer em branch própria, baseada na candidata Lote 2A, após confirmação da CI dessa candidata.
