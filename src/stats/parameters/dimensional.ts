@@ -281,13 +281,22 @@ function gageRRStudy(
     };
   }
 
-  const cells = new Map<string, number[]>();
+  const cells = new Map<string, Array<{ replicate: number | null; value: number; runOrder: number }>>();
+  const seenCellReplicates = new Set<string>();
   for (const measurement of measurements) {
     const partKey = partIdentityKey(measurement);
     if (!partKey) continue;
+    if (!Number.isInteger(measurement.replicate) || (measurement.replicate ?? 0) < 1) {
+      return { error: `Réplica explícita inválida na medição ${measurement.id}; informe inteiro positivo.`, diagnosis };
+    }
+    const replicateKey = `${partKey}\u0000${measurement.analyst.trim()}\u0000${measurement.day ?? ''}\u0000${measurement.replicate}`;
+    if (seenCellReplicates.has(replicateKey)) {
+      return { error: `Réplica duplicada (${measurement.replicate}) na célula Peça × Analista × Dia.`, diagnosis };
+    }
+    seenCellReplicates.add(replicateKey);
     const key = `${partKey}\u0000${measurement.analyst.trim()}`;
     const values = cells.get(key) ?? [];
-    values.push({ replicate: measurement.replicate, value: measurement.value! });
+    values.push({ replicate: measurement.replicate, value: measurement.value!, runOrder: measurement.runOrder });
     cells.set(key, values);
   }
   const maxReplicates = Math.max(
@@ -305,7 +314,7 @@ function gageRRStudy(
   const y = partKeys.map((partKey) =>
     operators.map((operator) => {
       const values = [...(cells.get(`${partKey}\u0000${operator}`) ?? [])]
-        .sort((a, b) => (a.replicate ?? 0) - (b.replicate ?? 0));
+        .sort((a, b) => (a.replicate ?? 0) - (b.replicate ?? 0) || a.runOrder - b.runOrder);
       return Array.from({ length: maxReplicates }, (_, index) => values[index]?.value ?? null);
     }),
   );
