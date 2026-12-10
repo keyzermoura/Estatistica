@@ -416,7 +416,7 @@ export function needleMixedAnovaStudy(
     if (!needle) {
       return { error: `Medição ${m.id || idx + 1} sem identidade de peça para AN-05.` };
     }
-    if (!Number.isInteger(replicate) || (replicate ?? 0) < 1) {
+    if (typeof replicate !== 'number' || !Number.isInteger(replicate) || replicate < 1) {
       return { error: `Réplica explícita inválida na medição ${m.id || idx + 1}; informe inteiro positivo.` };
     }
     const cellKey = `${mfg}\u0000${needle}\u0000${analyst}\u0000${day}`;
