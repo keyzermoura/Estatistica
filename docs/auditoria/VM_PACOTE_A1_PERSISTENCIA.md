@@ -8,3 +8,6 @@ Testes adicionados: confirmação, concorrência de chamadas e alteração duran
 
 ## A.1.2 — revisão complementar
 Inicialização compartilhada por promessa, banco candidato publicado somente após gravação inicial confirmada, retry após falha e contadores encapsulados. Cinco testes adicionais de integração SQLite com adaptador idb-keyval simulado: concorrência, falha inicial, arquivo inválido, snapshot/rollback e modo memória. Não equivalem a teste em navegador com IndexedDB real. CI pendente. Restauração/reset e concorrência entre abas continuam fora do escopo.
+
+## A.1.4 — qualificação em navegador
+CI anterior 48860138305 concluída com sucesso. Adicionado teste composto A1-E2E-01 a 09 em Chromium com SQLite/WASM e IndexedDB reais, página isolada, comparação de bytes, reload, reabertura no mesmo contexto, rollback e falha injetada em put com retry. Não simula encerramento completo do processo do navegador nem comprova concorrência entre abas. A1-E2E-10 (indicador visual) permanece pendente. Workflow dedicado sem retries e com relatório. Execução ainda não verificada.
