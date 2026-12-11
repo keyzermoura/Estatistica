@@ -477,3 +477,62 @@ Esses alertas não causaram falha no job e não foram introduzidos ou corrigidos
 | Aprovação de PR / merge | Não realizada; PR #18 permanece Draft |
 
 **Conclusão:** a revisão de código do Lote 2B passou na CI integrada e os dois achados de identidade/lacuna foram cobertos por testes. Isso permite encaminhar D03/D04 para revisão de aceite documental, mas não autoriza aprovar o delineamento, liberar C13/AN-05 ou fazer merge. Os alertas de dependências e a definição do papel de Dia continuam registrados como pendências separadas.
+
+
+## 19. Matriz de aceite técnico D01–D04 — consolidação de evidências
+
+**Data da consolidação:** 2026-12-11  
+**Base documental:** implementação candidata Lote 2A (PR #16) e Lote 2B (PR #18), testes automatizados e execuções GitHub Actions identificadas abaixo.  
+**Natureza:** matriz de aceite técnico parcial. Não constitui aprovação estatística/metrológica, decisão de delineamento ou liberação de AN-05.
+
+### 19.1 Regras de interpretação
+
+- **Aprovado no escopo testado:** implementação e testes cobrem o critério delimitado, e há CI aprovada para a revisão candidata.
+- **Parcial:** há implementação/testes positivos, mas permanece lacuna de escopo, integração ou decisão técnica que impede aceite integral.
+- **Pendente de decisão:** o comportamento correto depende de definição formal do delineamento ou do uso pretendido.
+- **Não avaliado:** não há evidência suficiente para afirmar conformidade.
+
+CI aprovada comprova somente a execução bem-sucedida dos comandos configurados. Não valida por si só o estimando, as hipóteses do modelo, a adequação metrológica ou o uso institucional.
+
+### 19.2 Matriz consolidada
+
+| Decisão | Critério de aceite técnico | Código / camada verificada | Evidência automatizada | CI vinculada | Resultado técnico |
+|---|---|---|---|---|---|
+| **D01 — Analista obrigatório e independente** | Ausência de Analista deve bloquear diagnóstico/adaptadores; Equipamento não pode substituí-lo; analistas distintos continuam distintos mesmo com equipamento compartilhado; um analista não pode ser fragmentado por equipamento. | `src/stats/designStructure.ts`; `src/stats/parameters/dimensional.ts`; gates de repetibilidade, reprodutibilidade, ANOVA mista e nested. | Testes de ausência de Analista no diagnóstico e nas rotas/adaptadores; testes de compartilhamento e alternância de Equipamento; verificação de dois níveis de Analista. | PR #16: run `48590175643`, commit `a6ef35b810cb90e1abdc510b12d3e383fcfd2304` — 368 testes / 34 arquivos, Typecheck e build aprovados. PR #18: run `48608298275` — suíte integrada de 379 testes / 34 arquivos aprovada. | **Aprovado no escopo testado.** Não equivale à aprovação de todos os fluxos externos/API ainda não cobertos por esses testes. |
+| **D02 — Equipamento como metadado** | Alterar ou remover Equipamento, mantendo os demais fatores, não deve alterar estrutura fatorial/estimandos; Equipamento não integra a chave de unicidade da réplica nem substitui peça ou Analista. | Diagnóstico de estrutura e adaptadores dimensionais; validações de célula e fatores. | Teste metamórfico de alteração de Equipamento; Equipamento ausente com Analista preservado; duplicidade de réplica não pode ser mascarada por troca de equipamento; peças distintas permanecem distintas. | Runs `48590175643` e `48608298275`, conforme acima. | **Aprovado no escopo testado.** O tratamento de Equipamento como metadado permanece sujeito a requisitos instrumentais próprios que não fazem parte desta decisão. |
+| **D03 — Identidade persistente da peça** | Quando houver cadastro controlado, `partRecordId` deve ser a chave técnica; `partId` é rótulo. IDs distintos não podem ser agregados por coincidência textual; a mesma identidade não pode aparecer com rótulos incompatíveis; a reordenação não pode mudar a unidade experimental. | `src/stats/designStructure.ts` (`partIdentityKey` e diagnóstico); `src/stats/parameters/dimensional.ts` (adaptadores Gage R&R, mixed e nested). | Testes de IDs persistentes distintos com rótulo igual; teste de inconsistência de rótulo para o mesmo ID; teste nested com rótulos iguais e IDs distintos no mesmo dia; invariância à reordenação. | PR #18, run `48608298275`, head `d9ef5ec3f481aa2ed5c2e26f014bd82e39e956f6`; execução integrada no merge candidate `c951915c8d7c6dcab29503b39aa31cd08186ef58`. | **Parcial.** A identidade persistente está coberta no diagnóstico e no adaptador nested pelos testes listados. Falta encerrar a revisão de todos os caminhos de consumo, especialmente o Gage R&R clássico e o impacto da dimensão Dia na formação das células. |
+| **D04 — Réplica explícita** | Adaptadores devem transportar `measurement.replicate`; rejeitar ausência, invalidade e duplicidade; não renumerar pela ordem de entrada; tratar lacunas sem compressão silenciosa; resultados devem ser invariantes à permutação quando aplicável. | `src/stats/parameters/dimensional.ts`, adaptadores mixed e nested; validação de réplica e montagem da matriz nested. | Mixed: ausência, duplicidade e invariância à permutação. Nested: ausência, duplicidade, ordenação por réplica explícita, invariância à reordenação e rejeição da lacuna 1–3 antes da matriz. | PR #18, run `48608298275`, 379 testes / 34 arquivos; Typecheck e build aprovados. | **Parcial.** O transporte e as validações de réplica estão cobertos nos adaptadores testados. A interpretação estatística de réplica e Dia continua dependente da decisão de delineamento; não há aceite do modelo nested ou do Gage R&R clássico com múltiplos dias. |
+
+### 19.3 Evidências rastreáveis
+
+| Evidência | Identificação | O que comprova | O que não comprova |
+|---|---|---|---|
+| CI Lote 2A | Run [48590175643](https://github.com/keyzermoura/Estatistica/actions/runs/48590175643), commit `a6ef35b810cb90e1abdc510b12d3e383fcfd2304` | 368 testes em 34 arquivos, Typecheck e build aprovados na candidata D01/D02. | D03/D04 posteriores; validade estatística dos modelos; liberação AN-05. |
+| CI integrada Lote 2B | Run [48608298275](https://github.com/keyzermoura/Estatistica/actions/runs/48608298275), head `d9ef5ec3f481aa2ed5c2e26f014bd82e39e956f6`, merge candidate `c951915c8d7c6dcab29503b39aa31cd08186ef58` | 379 testes em 34 arquivos, Typecheck e build aprovados na integração candidata PR #18 + base. | Execução isolada do head; aprovação formal das PRs; decisão sobre Dia; aceite metrológico. |
+| Código e testes D03/D04 | PR #18, branch `fix/an05-lote-2b-identidade-replicas` | Implementação e testes de identidade persistente, réplica explícita, colisão de rótulo e lacuna no nested. | Que a hipótese de modelo nested seja adequada ao processo real. |
+
+### 19.4 Riscos residuais e decisões necessárias
+
+| ID | Risco / pendência | Impacto | Ação necessária antes do aceite integral |
+|---|---|---|---|
+| R-01 | Gage R&R clássico forma a matriz por Peça × Analista, enquanto a detecção de duplicidade também considera Dia. | Observações de dias diferentes podem ser reunidas no mesmo vetor como repetições, sem que Dia esteja representado como fator ou componente do delineamento. | Decidir formalmente se Dia é fator, bloco, ocasião de repetição ou se o estudo é de um único dia. Em seguida, revisar chave de célula, estimandos, graus de liberdade e testes. Não assumir que Dia equivale a réplica. |
+| R-02 | Peça repetida entre dias versus peças distintas aninhadas em Dia permanece sem decisão formal. | A estrutura de dependência e os componentes de variância podem ser especificados incorretamente. | Aprovar protocolo de delineamento com unidade experimental, identidade da peça, alocação entre dias/analistas, repetição e estimandos. Só então validar o modelo nested/mixed. |
+| R-03 | A CI integrada usa merge commit temporário. | O resultado comprova a integração candidata naquele estado, mas não substitui execução isolada do head nem uma nova execução após qualquer alteração subsequente. | Reexecutar CI quando houver novo commit de código ou mudança de base relevante; registrar SHA e run. |
+| R-04 | Logs da CI reportaram incompatibilidade de engine de `nanoid@6.0.2` com Node 20 e três vulnerabilidades npm (1 baixa, 1 alta, 1 crítica). | Risco transversal de compatibilidade e segurança, sem falha no run reportado. | Abrir frente independente: inventariar dependências diretas/transitivas, avaliar `npm audit --json`, alinhar runtime e testar correções. Não executar `npm audit fix` automaticamente. |
+
+### 19.5 Parecer de aceite
+
+1. **D01:** aceite técnico no escopo testado.
+2. **D02:** aceite técnico no escopo testado.
+3. **D03:** aceite parcial; a identidade persistente foi implementada e testada nos caminhos identificados, mas a revisão do Gage R&R clássico e da dimensão Dia permanece aberta.
+4. **D04:** aceite parcial; transporte/validação da réplica foram testados, mas a interpretação estatística permanece subordinada à decisão formal do delineamento.
+5. **Modelo nested e Gage R&R clássico com múltiplos dias:** não aprovados para uso confirmatório enquanto R-01/R-02 não forem resolvidos.
+6. **C13 confirmatório:** bloqueado.
+7. **Liberação de AN-05:** não autorizada por esta matriz.
+8. **PRs #15 e #18:** manter Draft; nenhum merge está autorizado por este parecer.
+
+**Decisão institucional ainda necessária:** aprovar o protocolo que define a relação entre Peça, Dia, Analista e Réplica e o papel de Dia no estudo. Essa decisão é pré-condição para fechar D03/D04 integralmente e validar os estimandos/modelos correspondentes.
+
+### 19.6 Limites desta atualização
+
+Esta atualização é documental e consolida evidências já disponíveis. Não altera código, dependências, estimandos, regras de aceitação metrológica ou dados. Não executa nova CI. A aprovação técnica parcial descrita acima não substitui revisão independente, aprovação institucional do delineamento ou autorização explícita de merge.
