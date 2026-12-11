@@ -1,0 +1,11 @@
+# Pacote A.2 — Operações críticas
+## Autorização e baseline
+A.1 aprovado pelo responsável em 2026-12-11; A.2 autorizado integralmente em branch isolada, sem merge na main. Base cd215a7422553edc7940588ca0e6fbf6af04d96a.
+## Inventário inicial A.2.1
+Dashboard: saveMethod, deleteValidation; StepMethod: saveMethod; StepParameters: saveParameters; StepDesign: saveDesign; StepCollection: replaceMeasurements; StepAnalysis: replaceUncertainty, clearAnalyses, saveAnalysis; StepReport: saveReport, signReport; StepAudit: approveValidation, newVersion, createVersionSnapshot; Settings: exportSqlite. Busca estática em src/pages; não comprova cobertura de callbacks indiretos ou demais módulos.
+## Requisitos
+RT-A2-001 atomicidade; 002 confirmação persistente; 003 sem falsa confirmação; 004 sem duplicação; 005 auditoria consistente; 006 recuperação; 007 bloqueio de dependências; 008 preservação; 009 rejeição de modo memória; 010 rastreabilidade.
+## Contrato proposto
+Controlador serializa operações críticas por instância. Pré-flush antes de mutação; transação síncrona abrangente; flush após commit; falha após commit implica estado pendente, não rollback fictício. Retry deve repetir apenas persistência, nunca mutação. Bloquear novas operações críticas enquanto pendente. Modo memória não pode confirmar. Integração com UI e bloqueio de mutações ordinárias durante pendência ainda necessários; concorrência entre abas é A.3.
+## Testes iniciais
+A2-T01 confirmação somente após flush; T02 falha prévia não executa mutação; T03 falha pós-commit bloqueia nova operação; T04 retry não repete mutação; T05 rejeita modo memória; T06 concorrência local; T07 rollback transacional. Pendentes de implementação e execução.
