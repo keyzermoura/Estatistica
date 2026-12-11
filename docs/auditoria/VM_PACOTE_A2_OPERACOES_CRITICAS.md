@@ -18,3 +18,6 @@ CI 48871106333 falhou no typecheck TS2554 (Error options); substituído por Obje
 
 ## A.2.4 — dados experimentais
 CI 48872381473 aprovada: 37 arquivos, 334 testes. NC-004 resolvida. Integração de StepMethod, StepParameters, StepDesign, StepCollection e StepAnalysis: persistência confirmada antes de sucesso e avanço; atualização de status na mesma transação. Congelamento prepara hashes antes de excluir análises e grava conjunto em transação única. NC-005: risco de substituição parcial de análises, correção implementada, eficácia pendente. Testes reais de rollback, recuperação UI, proteção de mutações comuns, Dashboard e demais chamadas pendentes. Nova CI necessária.
+
+## A.2.5 — Dashboard e integração real
+CI 48872746689: 37 arquivos, 334 testes aprovados. Dashboard protege criação por template, método existente, novo método+estudo, duplicação e exclusão. NC-006/007 corrigidas em código, eficácia pendente. A2-DB-01/02 usam SQLite real e armazenamento simulado para rollback e recuperação sem replay. Indicador global, bloqueio de mutações ordinárias, revisão de exportações e demais caminhos ainda pendentes. Nova CI necessária.
