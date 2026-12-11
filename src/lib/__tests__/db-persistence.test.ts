@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import initSqlJs from 'sql.js';
-import { initDb, setDatabaseForTests, run, flush, getPersistenceStatus, transaction } from '../db';
+import { initDb, setDatabaseForTests, run, flush, getPersistenceStatus, transaction, exportDatabase } from '../db';
 
 const storage = vi.hoisted(() => ({
   get: vi.fn(), set: vi.fn(), del: vi.fn(),
@@ -76,4 +76,37 @@ describe('A.1 — integração SQLite com adaptador de armazenamento simulado', 
     expect(getPersistenceStatus()).toBe('memory_only');
     db.close();
   });
+});
+
+describe('A.1 — integridade referencial após serialização', () => {
+  beforeEach(() => {
+    setDatabaseForTests(null);
+    vi.resetAllMocks();
+    storage.get.mockResolvedValue(undefined);
+    storage.set.mockResolvedValue(undefined);
+  });
+  afterEach(() => setDatabaseForTests(null));
+  for (const [id, mode] of [['01','init'],['02','flush'],['03','export'],['04','orphan'],['05','repeat']] as const) {
+    it('A1-FK-' + id + ': ' + mode, async () => {
+      const db = await initDb();
+      try {
+        if (mode !== 'init') {
+          run('CREATE TABLE a1_parent (id INTEGER PRIMARY KEY)');
+          run('CREATE TABLE a1_child (parent_id INTEGER REFERENCES a1_parent(id))');
+          if (mode === 'flush' || mode === 'orphan') await flush();
+          if (mode === 'export') exportDatabase();
+          if (mode === 'repeat') {
+            for (let i=1;i<=3;i++) {
+              run('INSERT INTO a1_parent VALUES (?)',[i]);
+              await flush();
+              exportDatabase();
+              expect(db.exec('PRAGMA foreign_keys')[0].values).toEqual([[1]]);
+            }
+          }
+          if (mode === 'orphan') expect(() => run('INSERT INTO a1_child VALUES (999)')).toThrow(/FOREIGN KEY/i);
+        }
+        expect(db.exec('PRAGMA foreign_keys')[0].values).toEqual([[1]]);
+      } finally { db.close(); }
+    });
+  }
 });
