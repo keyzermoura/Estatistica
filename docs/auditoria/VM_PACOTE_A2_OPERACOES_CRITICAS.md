@@ -12,3 +12,6 @@ A2-T01 confirmação somente após flush; T02 falha prévia não executa mutaç�
 
 ## A.2.2 — núcleo inicial
 Implementado CriticalOperations com adaptador injetável, estados idle/running/pending, pré e pós-flush, rejeição concorrente e recuperação sem replay. Sete testes unitários; T07 verifica propagação de falha, não rollback SQLite real (pendente integração). Ainda não conectado ao banco ou UI; bloqueio de mutações comuns e recuperação de interface pendentes. CI habilitada para PR empilhado sobre A.1. Nenhuma liberação.
+
+## A.2.3 — primeira integração
+CI 48871106333 falhou no typecheck TS2554 (Error options); substituído por Object.assign preservando cause. Instância compartilhada criticalDatabase conecta flush/status/transaction reais. StepAudit aprovação, nova versão e snapshot; StepReport gravação e assinatura aguardam confirmação. Transação externa abrange newVersion. Recuperação pela UI, bloqueio de mutações comuns, testes SQLite reais e revisão de demais chamadas ainda pendentes. Não liberar uso; nova CI necessária.

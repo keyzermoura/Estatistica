@@ -31,7 +31,7 @@ export class CriticalOperations {
       return result;
     } catch (error) {
       this.phase = committed ? 'pending' : 'idle';
-      if (committed) throw new Error('Operação aplicada em memória; persistência pendente. Recupere sem repetir a operação.', { cause: error });
+      if (committed) throw Object.assign(new Error('Operação aplicada em memória; persistência pendente. Recupere sem repetir a operação.'), { cause: error });
       throw error;
     }
   }

@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -139,7 +140,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       record.approvedAt = null;
       record.status = 'draft';
       record.locked = false;
-      saveReport(record, actor);
+      await criticalDatabase.execute(() => saveReport(record, actor));
       setReport(record);
       toast.push('Prévia do relatório gerada e registrada.');
       reload();
@@ -176,14 +177,14 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const handleExecuteSignature = async (data: ElectronicSignatureData) => {
     if (!signatureModalRole) return;
     try {
-      const next = signReport(
+      const next = await criticalDatabase.execute(() => signReport(
         bundle.validation.id,
         signatureModalRole,
         data.name,
         data.roleTitle,
         data.meaning,
         data.name,
-      );
+      ));
       if (next) {
         setReport(next);
         setNames((prev) => ({ ...prev, [signatureModalRole]: data.name }));
