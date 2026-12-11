@@ -10,18 +10,26 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { get, set, del } from 'idb-keyval';
 import { initializeSchema } from './schema';
+import { PersistenceController } from './persistenceController';
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
 let SQL: SqlJsStatic | null = null;
 let database: Database | null = null;
+let initialization: Promise<Database> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let dirty = false;
+let memoryOnly = false;
+let controller = newController();
+function newController(): PersistenceController {
+  return new PersistenceController(async () => {
+    await set(STORAGE_KEY, db().export());
+  });
+}
 let txDepth = 0;
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
 /** Estado observável da gravação do banco local no IndexedDB. */
-export type PersistenceStatus = 'idle' | 'saving' | 'saved' | 'error';
+export type PersistenceStatus = 'idle' | 'saving' | 'saved' | 'error' | 'memory_only';
 let persistenceStatus: PersistenceStatus = 'idle';
 const persistenceListeners = new Set<(status: PersistenceStatus) => void>();
 
@@ -86,11 +94,11 @@ function registerLifecycleFlush(): void {
   if (typeof window === 'undefined' || lifecycleRegistered) return;
   lifecycleRegistered = true;
   window.addEventListener('pagehide', () => {
-    if (dirty && database) void flush();
+    if (controller.dirty && database) void flush().catch(console.error);
   });
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden' && dirty && database) void flush();
+      if (document.visibilityState === 'hidden' && controller.dirty && database) void flush().catch(console.error);
     });
   }
 }
@@ -101,40 +109,42 @@ export function setDatabaseForTests(next: Database | null): void {
     saveTimer = null;
   }
   database = next;
-  dirty = false;
+  controller = newController();
+  memoryOnly = next !== null;
   txDepth = 0;
-  setPersistenceStatus('idle');
+  setPersistenceStatus(memoryOnly ? 'memory_only' : 'idle');
 }
 
-export async function initDb(): Promise<Database> {
-  if (database) return database;
-  if (!SQL) {
-    SQL = await initSqlJs({ locateFile: () => wasmUrl });
+export function initDb(): Promise<Database> {
+  if (initialization) return initialization;
+  if (database) return Promise.resolve(database);
+  initialization = initializeDatabase().finally(() => { initialization = null; });
+  return initialization;
+}
+
+async function initializeDatabase(): Promise<Database> {
+  setPersistenceStatus('saving');
+  let candidate: Database | null = null;
+  try {
+    if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    const persisted = await get<Uint8Array>(STORAGE_KEY);
+    candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
+    candidate.run('PRAGMA foreign_keys = ON');
+    initializeSchema(candidate);
+    // Não publicar a instância até confirmar a gravação do schema.
+    await set(STORAGE_KEY, candidate.export());
+    database = candidate;
+    candidate = null;
+    controller = newController();
+    setPersistenceStatus('saved');
+    registerLifecycleFlush();
+    void requestStoragePersistence();
+    return database;
+  } catch (error) {
+    candidate?.close();
+    setPersistenceStatus('error');
+    throw error;
   }
-  const persisted = await get<Uint8Array>(STORAGE_KEY);
-  if (persisted && persisted.byteLength > 0) {
-    try {
-      database = new SQL.Database(persisted);
-      database.run('PRAGMA foreign_keys = ON');
-      initializeSchema(database);
-    } catch (error) {
-      // Não substituir o banco persistido por um vazio: uma falha de migração
-      // deve ser diagnosticada sem destruir os dados locais. O arquivo
-      // original continua intacto no IndexedDB e pode ser exportado.
-      console.error('Falha ao abrir/migrar o banco persistido.', error);
-      throw error;
-    }
-  } else {
-    database = new SQL.Database();
-    initializeSchema(database);
-  }
-  // Garante que o schema/migrações recém-aplicados sejam gravados mesmo que
-  // nenhuma escrita de domínio aconteça nesta sessão.
-  dirty = true;
-  await persist();
-  registerLifecycleFlush();
-  void requestStoragePersistence();
-  return database;
 }
 
 function db(): Database {
@@ -143,25 +153,25 @@ function db(): Database {
 }
 
 export function markDirty() {
-  dirty = true;
+  if (txDepth > 0) return;
+  controller.mark();
+  if (memoryOnly) return;
   setPersistenceStatus('saving');
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    void persist();
+    void persist().catch(console.error);
   }, 200);
 }
 
 export async function persist(): Promise<void> {
-  if (!database || !dirty) return;
+  if (!database || memoryOnly || !controller.dirty) return;
   setPersistenceStatus('saving');
   try {
-    const bytes = database.export();
-    await set(STORAGE_KEY, bytes);
-    dirty = false;
-    setPersistenceStatus('saved');
+    await controller.flush();
+    setPersistenceStatus(controller.dirty ? 'saving' : 'saved');
   } catch (error) {
     setPersistenceStatus('error');
-    console.error('Falha ao persistir o banco em IndexedDB.', error);
+    throw error;
   }
 }
 
@@ -184,7 +194,7 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
   initializeSchema(next);
   database = next;
   txDepth = 0;
-  dirty = true;
+  controller.mark();
   await persist();
   listeners.forEach((listener) => listener());
 }
@@ -195,7 +205,7 @@ export async function resetDatabase(): Promise<void> {
   initializeSchema(database);
   await del(STORAGE_KEY);
   txDepth = 0;
-  dirty = true;
+  controller.mark();
   await persist();
   listeners.forEach((listener) => listener());
 }
