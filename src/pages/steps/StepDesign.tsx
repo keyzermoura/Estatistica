@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -218,7 +219,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     toast.push(`σ estimado pela tolerância: ${fmt(sigma)}. Recalcule o plano.`);
   };
 
-  const persist = (): boolean => {
+  const persist = async (): Promise<boolean> => {
     if (locked) return false;
     const normalized = normalizedInput();
     const nextPlan = buildDesign(normalized, {
@@ -228,21 +229,23 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     setSaving(true);
     try {
       const actor = bundle.validation.responsible.trim() || 'sistema';
-      saveDesign(
-        {
-          id: bundle.design?.id ?? uid('design'),
-          validationId: bundle.validation.id,
-          input: normalized,
-          plan: nextPlan,
-          seed: normalized.seed,
-          createdAt: bundle.design?.createdAt ?? nowIso(),
-        },
-        actor,
-        'Delineamento atualizado',
-      );
-      if (bundle.validation.status === 'draft') {
-        updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
-      }
+      await criticalDatabase.execute(() => {
+        saveDesign(
+          {
+            id: bundle.design?.id ?? uid('design'),
+            validationId: bundle.validation.id,
+            input: normalized,
+            plan: nextPlan,
+            seed: normalized.seed,
+            createdAt: bundle.design?.createdAt ?? nowIso(),
+          },
+          actor,
+          'Delineamento atualizado',
+        );
+        if (bundle.validation.status === 'draft') {
+          updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
+        }
+      });
       setInput(normalized);
       setPlan(nextPlan);
       setDirty(false);
@@ -365,8 +368,8 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               <Save className="h-4 w-4" /> Salvar
             </Button>
             <Button
-              onClick={() => {
-                if (persist()) goTo(3);
+              onClick={async () => {
+                if (await persist()) goTo(3);
               }}
               disabled={locked}
               loading={saving}

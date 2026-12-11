@@ -15,3 +15,6 @@ Implementado CriticalOperations com adaptador injetável, estados idle/running/p
 
 ## A.2.3 — primeira integração
 CI 48871106333 falhou no typecheck TS2554 (Error options); substituído por Object.assign preservando cause. Instância compartilhada criticalDatabase conecta flush/status/transaction reais. StepAudit aprovação, nova versão e snapshot; StepReport gravação e assinatura aguardam confirmação. Transação externa abrange newVersion. Recuperação pela UI, bloqueio de mutações comuns, testes SQLite reais e revisão de demais chamadas ainda pendentes. Não liberar uso; nova CI necessária.
+
+## A.2.4 — dados experimentais
+CI 48872381473 aprovada: 37 arquivos, 334 testes. NC-004 resolvida. Integração de StepMethod, StepParameters, StepDesign, StepCollection e StepAnalysis: persistência confirmada antes de sucesso e avanço; atualização de status na mesma transação. Congelamento prepara hashes antes de excluir análises e grava conjunto em transação única. NC-005: risco de substituição parcial de análises, correção implementada, eficácia pendente. Testes reais de rollback, recuperação UI, proteção de mutações comuns, Dashboard e demais chamadas pendentes. Nova CI necessária.
