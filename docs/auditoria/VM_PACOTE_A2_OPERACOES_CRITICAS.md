@@ -9,3 +9,6 @@ RT-A2-001 atomicidade; 002 confirmação persistente; 003 sem falsa confirmaçã
 Controlador serializa operações críticas por instância. Pré-flush antes de mutação; transação síncrona abrangente; flush após commit; falha após commit implica estado pendente, não rollback fictício. Retry deve repetir apenas persistência, nunca mutação. Bloquear novas operações críticas enquanto pendente. Modo memória não pode confirmar. Integração com UI e bloqueio de mutações ordinárias durante pendência ainda necessários; concorrência entre abas é A.3.
 ## Testes iniciais
 A2-T01 confirmação somente após flush; T02 falha prévia não executa mutação; T03 falha pós-commit bloqueia nova operação; T04 retry não repete mutação; T05 rejeita modo memória; T06 concorrência local; T07 rollback transacional. Pendentes de implementação e execução.
+
+## A.2.2 — núcleo inicial
+Implementado CriticalOperations com adaptador injetável, estados idle/running/pending, pré e pós-flush, rejeição concorrente e recuperação sem replay. Sete testes unitários; T07 verifica propagação de falha, não rollback SQLite real (pendente integração). Ainda não conectado ao banco ou UI; bloqueio de mutações comuns e recuperação de interface pendentes. CI habilitada para PR empilhado sobre A.1. Nenhuma liberação.
