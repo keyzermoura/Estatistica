@@ -14,3 +14,6 @@ CI anterior 48860138305 concluída com sucesso. Adicionado teste composto A1-E2E
 
 ## A.1.4.1 — diagnóstico CI
 Execução 48860875925 falhou no TypeScript (TS2304, TS2307, TS2339, TS2584): o projeto node inclui e2e, que agora referencia módulo browser, mas não declarava DOM nem vite/client. Ajustado tsconfig.node.json para incluir DOM, DOM.Iterable, node e vite/client. Job Chromium da execução 48860874706 passou, incluindo publicação de artefato; status global ainda em andamento na consulta. Nova CI necessária. Nenhuma mudança de lógica de produção nesta correção. E2E-04 parcial e E2E-10 pendente.
+
+## A.1.4.2–5 — complementação
+Baseline 9e8e6fe7: CI 48861112961 e Chromium 48861112954 concluídos com sucesso. Adicionados testes separados E2E-04 (perfil persistente temporário, fechamento completo e nova instância Chromium) e E2E-10 (indicador Shell após falha injetada e recuperação). O teste composto original permanece; individualização dos demais cenários ainda pendente. Nova execução necessária. Nenhuma alteração em código de produção.

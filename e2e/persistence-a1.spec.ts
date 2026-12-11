@@ -1,4 +1,7 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, chromium } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // Página vazia servida pelo Vite: evita seed e efeitos da interface.
 // Importação dinâmica do módulo real, sem expor hooks no produto.
@@ -69,4 +72,54 @@ test('A1-E2E-01 a 09: SQLite/WASM e IndexedDB', async ({ page, context }) => {
   await reopened.route('**/a1-qualification.html', route => route.fulfill({contentType:'text/html',body:'<!doctype html><title>A1 qualification</title>'}));
   await reopened.goto('/a1-qualification.html');
   expect(await verify(reopened)).toEqual([{value:1},{value:2},{value:3},{value:4}]);
+});
+
+test('A1-E2E-04: encerra processo Chromium e recupera perfil persistente', async ({ baseURL }) => {
+  const profile = await mkdtemp(join(tmpdir(), 'vm-a1-'));
+  try {
+    for (const write of [true, false]) {
+      const ctx = await chromium.launchPersistentContext(profile, { headless: true });
+      try {
+        const page = ctx.pages()[0] ?? await ctx.newPage();
+        await page.route('**/a1-qualification.html', route => route.fulfill({
+          contentType: 'text/html', body: '<!doctype html><title>A1 qualification</title>',
+        }));
+        await page.goto(new URL('/a1-qualification.html', baseURL).href);
+        const values = await page.evaluate(async (write) => {
+          const path = '/src/lib/db.ts';
+          const db = await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+          await db.initDb();
+          if (write) {
+            db.run('CREATE TABLE a1_restart (value INTEGER)');
+            db.run('INSERT INTO a1_restart VALUES (42)');
+            await db.flush();
+          }
+          return db.rows('SELECT value FROM a1_restart');
+        }, write);
+        expect(values).toEqual([{value:42}]);
+      } finally { await ctx.close(); }
+    }
+  } finally { await rm(profile, {recursive:true, force:true}); }
+});
+
+test('A1-E2E-10: indicador visual acompanha falha e recuperação', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Offline · SQLite sincronizado', {exact:true})).toBeVisible();
+  await page.evaluate(async () => {
+    const path = '/src/lib/db.ts';
+    const db = await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+    const original = IDBObjectStore.prototype.put;
+    try {
+      IDBObjectStore.prototype.put = function () { throw new DOMException('A1 injected failure', 'QuotaExceededError'); };
+      db.run('CREATE TABLE a1_ui_probe (value INTEGER)');
+      try { await db.flush(); } catch { /* expected */ }
+    } finally { IDBObjectStore.prototype.put = original; }
+  });
+  await expect(page.getByText('Falha ao salvar localmente', {exact:true})).toBeVisible();
+  await page.evaluate(async () => {
+    const path = '/src/lib/db.ts';
+    const db = await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+    await db.flush();
+  });
+  await expect(page.getByText('Offline · SQLite sincronizado', {exact:true})).toBeVisible();
 });
