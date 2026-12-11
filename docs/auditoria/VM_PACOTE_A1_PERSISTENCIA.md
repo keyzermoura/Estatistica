@@ -17,3 +17,6 @@ Execução 48860875925 falhou no TypeScript (TS2304, TS2307, TS2339, TS2584): o 
 
 ## A.1.4.2–5 — complementação
 Baseline 9e8e6fe7: CI 48861112961 e Chromium 48861112954 concluídos com sucesso. Adicionados testes separados E2E-04 (perfil persistente temporário, fechamento completo e nova instância Chromium) e E2E-10 (indicador Shell após falha injetada e recuperação). O teste composto original permanece; individualização dos demais cenários ainda pendente. Nova execução necessária. Nenhuma alteração em código de produção.
+
+## A.1.5 — parecer preliminar e rastreabilidade
+Baseline e5430c935690200c9f2d46918730f40bb07e6df9: CI 48862562205 (36 arquivos, 322 testes Vitest aprovados, typecheck e build aprovados); Chromium 48862561617 (3 testes aprovados, sem retries). Parecer favorável com ressalvas, sem autorização de merge. Nesta revisão, individualizados os dez casos E2E; reforçados E2E-06 com alteração durante put e E2E-09 com comparação de bytes persistidos. Nova CI obrigatória antes do parecer definitivo. Escopo Chromium desktop, encerramento normal, falha injetada; não cobre crash abrupto, múltiplas abas, operações críticas ou recuperação de backup. Gate VM-A bloqueado.
