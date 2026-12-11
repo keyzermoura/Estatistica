@@ -11,3 +11,6 @@ Inicialização compartilhada por promessa, banco candidato publicado somente ap
 
 ## A.1.4 — qualificação em navegador
 CI anterior 48860138305 concluída com sucesso. Adicionado teste composto A1-E2E-01 a 09 em Chromium com SQLite/WASM e IndexedDB reais, página isolada, comparação de bytes, reload, reabertura no mesmo contexto, rollback e falha injetada em put com retry. Não simula encerramento completo do processo do navegador nem comprova concorrência entre abas. A1-E2E-10 (indicador visual) permanece pendente. Workflow dedicado sem retries e com relatório. Execução ainda não verificada.
+
+## A.1.4.1 — diagnóstico CI
+Execução 48860875925 falhou no TypeScript (TS2304, TS2307, TS2339, TS2584): o projeto node inclui e2e, que agora referencia módulo browser, mas não declarava DOM nem vite/client. Ajustado tsconfig.node.json para incluir DOM, DOM.Iterable, node e vite/client. Job Chromium da execução 48860874706 passou, incluindo publicação de artefato; status global ainda em andamento na consulta. Nova CI necessária. Nenhuma mudança de lógica de produção nesta correção. E2E-04 parcial e E2E-10 pendente.
