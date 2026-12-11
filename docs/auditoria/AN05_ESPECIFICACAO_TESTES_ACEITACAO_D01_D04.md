@@ -716,3 +716,159 @@ Em particular:
 ### 21.8 Limites desta atualização
 
 Atualização exclusivamente documental, baseada no esclarecimento do responsável pelo projeto. Não altera código, dados, modelos, estimandos ou critérios metrológicos; não executa testes/CI; não aprova um protocolo de ensaio concreto; não fecha R-01/R-02; não libera C13 ou AN-05. A PR permanece Draft para revisão.
+
+
+
+## 22. Requisito funcional proposto — delineamento experimental configurável por protocolo
+
+**ID:** RF-AN05-DES-01  
+**Título:** Configurar, versionar e validar o delineamento experimental por protocolo de ensaio.  
+**Status:** proposta para revisão; não aprovada para implementação.  
+**Origem:** diretriz institucional da Seção 21.  
+**Prioridade proposta:** alta — pré-condição para elegibilidade de análises que dependam da estrutura experimental.
+
+### 22.1 Declaração do requisito
+
+O sistema deverá permitir que cada estudo/validação AN-05 esteja vinculado a um **protocolo de delineamento experimental versionado**, definido em função do ensaio, material/dispositivo, método, mensurando e unidade experimental.
+
+O sistema não deverá impor um delineamento universal, inferir automaticamente a estrutura estatística a partir dos dados coletados ou permitir que a conveniência de um adaptador determine o protocolo. A análise somente poderá prosseguir quando a versão do protocolo estiver aprovada, os dados observados forem compatíveis com a alocação planejada e o modelo/estimandos estiverem autorizados para aquele protocolo.
+
+### 22.2 Escopo funcional
+
+O requisito deverá cobrir:
+
+1. cadastro e identificação do protocolo de ensaio e de sua versão;
+2. caracterização da natureza destrutiva, não destrutiva ou parcialmente destrutiva;
+3. definição inequívoca da unidade experimental e da regra de identidade;
+4. caracterização do mensurando e vínculo com sua versão;
+5. definição operacional de repetição/réplica;
+6. planejamento da alocação de unidades, Analistas, Dias e Réplicas;
+7. definição do objetivo estatístico, estimandos e estrutura do modelo;
+8. revisão, aprovação, vigência e histórico de alterações;
+9. validação dos dados executados contra o protocolo aprovado;
+10. bloqueio de análise quando houver incompatibilidade, insuficiência ou não estimabilidade.
+
+### 22.3 Dados mínimos do protocolo
+
+| Grupo | Campo | Regra proposta |
+|---|---|---|
+| Identificação | protocol_id | Identificador persistente e único do protocolo |
+| Identificação | protocol_version | Versão imutável após aprovação |
+| Contexto | Ensaio / material / dispositivo | Identificação controlada e rastreável |
+| Método | Referência e versão do método | Documento, norma ou procedimento aplicável |
+| Natureza | Tipo de ensaio | Destrutivo / não destrutivo / parcialmente destrutivo |
+| Natureza | Justificativa | Explicar como a execução afeta ou não a unidade e o mensurando |
+| Mensurando | ID e versão | Vínculo inequívoco à caracterização aprovada |
+| Unidade | Tipo e definição | Peça, corpo de prova, espécime, subamostra ou outra unidade justificada |
+| Unidade | Regra de identidade | Quando duas observações pertencem à mesma unidade física |
+| Repetição | Definição de réplica | O que é repetido, em que unidade e sob quais condições |
+| Repetição | Independência | Declarar se a repetição representa nova preparação, novo espécime, nova leitura ou outra condição; não presumir independência |
+| Planejamento | Dias e Analistas | Fatores planejados e níveis/alocação previstos |
+| Planejamento | Matriz de alocação | Relação planejada Unidade × Analista × Dia × Réplica |
+| Estatística | Objetivo e estimandos | Repetibilidade, efeito de Analista, Dia, precisão intermediária ou combinação justificada |
+| Estatística | Modelo | Estrutura, fatores, efeitos, interações e dependência |
+| Governança | Responsáveis | Autor técnico do método, revisor estatístico e aprovador |
+| Governança | Estado e vigência | Rascunho, em revisão, aprovado, substituído ou cancelado |
+
+Campos adicionais poderão ser exigidos conforme método, risco ou norma aplicável. A ausência de um fator (por exemplo, Dia em estudo de um único dia) deverá ser declarada como não aplicável/constante, não preenchida por valor fictício.
+
+### 22.4 Regras de identidade e unidade experimental
+
+- A identidade persistente deverá representar a unidade física efetivamente definida no protocolo.
+- Lote, família de produto, modelo, código de amostra ou semelhança material não substituem a identidade da unidade física.
+- Unidades físicas distintas deverão possuir identidades distintas, mesmo que compartilhem lote, código de apresentação ou características.
+- Uma mesma unidade poderá reaparecer em diferentes observações somente quando o protocolo permitir e o método não invalidar a medição anterior.
+- Para ensaios destrutivos, o protocolo deverá definir como unidades distintas são selecionadas, pareadas ou agrupadas, sem simular medições repetidas da mesma unidade consumida.
+- Para ensaios parcialmente destrutivos, a unidade de análise e a parte/subamostra consumida deverão ser identificadas; não presumir que o restante do espécime mantém o mesmo mensurando ou condição.
+- Alterações da regra de identidade ou da definição de unidade exigem nova versão e avaliação de comparabilidade; não podem reclassificar retroativamente observações já realizadas.
+
+### 22.5 Matriz de planejamento e execução
+
+O sistema deverá distinguir claramente:
+
+**Matriz planejada:** representa o protocolo aprovado antes da coleta, com as unidades ou posições amostrais previstas e a alocação esperada de Analistas, Dias e Réplicas.
+
+**Registros executados:** representam o que efetivamente ocorreu, preservando identidade da unidade, Analista, Dia, réplica, ordem e vínculo com o protocolo/versão.
+
+A comparação entre planejamento e execução deverá identificar, no mínimo:
+
+- célula planejada sem observação;
+- observação não prevista;
+- unidade substituída ou descartada;
+- réplica ausente, duplicada ou inválida;
+- Analista ou Dia diferente do planejado;
+- perda de identidade ou associação ambígua;
+- desvio que altere a independência ou a estrutura de dependência.
+
+Desvios não deverão ser corrigidos por renumeração, agregação ou reclassificação silenciosa. O sistema deverá registrar a ocorrência, seu tratamento e a autoridade que autorizou eventual exceção. A aceitação de um desvio não poderá tornar estimável um modelo que não o seja.
+
+### 22.6 Regras de elegibilidade analítica
+
+Antes de executar uma análise, o sistema deverá verificar:
+
+1. existência de protocolo aprovado e vigente para o estudo;
+2. versão do mensurando e do método compatíveis com a coleta;
+3. unidade experimental e identidade consistentes;
+4. fatores e alocação efetivamente observados compatíveis com o protocolo;
+5. regra de réplica atendida;
+6. matriz de incidência suficiente para os estimandos pretendidos;
+7. conectividade e posto/estimabilidade adequados ao modelo;
+8. tratamento documentado de ausências, desvios e dados excluídos;
+9. modelo estatístico e procedimento inferencial autorizados para aquela versão;
+10. ausência de bloqueio metrológico ou estatístico ainda aberto.
+
+O sistema deverá diferenciar pelo menos os estados: **elegível**, **elegível com ressalva/desvio aprovado**, **inelegível por integridade**, **inelegível por incompatibilidade com protocolo** e **não estimável para o estimando solicitado**. A classificação deverá ser acompanhada de motivos rastreáveis.
+
+### 22.7 Critérios de aceitação propostos
+
+| ID | Cenário | Resultado esperado |
+|---|---|---|
+| RF-DES-01-01 | Criar estudo sem protocolo aprovado | Análise confirmatória bloqueada |
+| RF-DES-01-02 | Associar estudo a protocolo e versão aprovados | Vínculo persistente e rastreável |
+| RF-DES-01-03 | Alterar protocolo aprovado | Nova versão; versão anterior preservada |
+| RF-DES-01-04 | Protocolo destrutivo com unidades físicas distintas | Sistema mantém IDs distintos, ainda que lote/material sejam iguais |
+| RF-DES-01-05 | Tentar registrar como mesma unidade dois corpos de prova fisicamente distintos | Inconsistência bloqueada ou submetida a resolução formal, sem união automática |
+| RF-DES-01-06 | Protocolo não destrutivo permite repetição da mesma unidade | Observações vinculadas à mesma identidade e à estrutura repetida definida |
+| RF-DES-01-07 | Protocolo parcialmente destrutivo usa subamostras | Relação unidade–subamostra–observação preservada conforme regra aprovada |
+| RF-DES-01-08 | Execução diverge da matriz planejada | Desvio identificado e registrado; sem ajuste silencioso |
+| RF-DES-01-09 | Réplica ausente, duplicada ou fora da regra | Coleta/validação ou gate analítico bloqueia conforme regra |
+| RF-DES-01-10 | Analista não consta na alocação aprovada | Desvio identificado; não substituir Analista por Equipamento ou Dia |
+| RF-DES-01-11 | Dados não permitem estimar o efeito solicitado | Estado “não estimável”, com diagnóstico; não produzir conclusão confirmatória |
+| RF-DES-01-12 | Alterar a ordem das linhas sem alterar os dados experimentais | Identidades, alocação e resultados permanecem invariantes |
+| RF-DES-01-13 | Tentar escolher modelo incompatível com protocolo | Execução bloqueada ou encaminhada à revisão autorizada |
+| RF-DES-01-14 | Consultar resultado histórico após nova versão do protocolo | Resultado continua ligado à versão efetivamente usada; sem atualização retroativa |
+
+### 22.8 Requisitos não funcionais e de governança
+
+- **Rastreabilidade:** cada estudo, observação, diagnóstico e resultado deve apontar para a versão exata do protocolo e do mensurando.
+- **Integridade temporal:** versões aprovadas não podem ser sobrescritas; alterações geram nova versão.
+- **Auditabilidade:** criação, alteração, revisão, aprovação, substituição, exceção e decisão de elegibilidade devem gerar eventos auditáveis com ator, data/hora, motivo e referência.
+- **Segregação de funções:** autoria técnica, revisão estatística e aprovação devem respeitar os perfis e a governança institucional definidos.
+- **Reprodutibilidade:** deve ser possível reconstruir a matriz planejada, os dados executados, os desvios, o modelo e os parâmetros usados na análise.
+- **Transparência:** mensagens de bloqueio devem indicar a regra violada e a ação corretiva permitida; não podem sugerir alteração de dados para forçar elegibilidade.
+
+### 22.9 Fora do escopo desta proposta
+
+Este requisito não escolhe um delineamento específico, não define mensurando, limites/tolerâncias, margem Δ_A, modelo final, componentes de variância ou critérios de aceitação metrológica. Também não determina que todo ensaio destrutivo seja aninhado, nem que todo ensaio não destrutivo seja longitudinal. Essas decisões dependem do método, da unidade experimental, do objetivo e do protocolo aprovado.
+
+### 22.10 Dependências e impactos
+
+- **D01/D02:** preserva Analista como fator explícito e Equipamento como metadado, salvo requisito instrumental específico formalizado separadamente.
+- **D03:** vincula a identidade persistente à unidade experimental definida pelo protocolo, sem presumir que toda peça deva reaparecer entre dias.
+- **D04:** interpreta Réplica dentro da célula experimental definida pelo protocolo; não confunde réplica com Dia, ordem ou unidade experimental.
+- **RF-MENS-01 / M01–M05:** exige vínculo com mensurando caracterizado e versionado.
+- **C13:** exige protocolo e delineamento aprovados antes da execução confirmatória.
+- **Adaptadores atuais:** Gage R&R clássico, mixed e nested deverão declarar explicitamente quais estruturas de protocolo suportam; não poderão ser apresentados como universais.
+
+### 22.11 Parecer e próximo gate
+
+**Parecer:** requisito funcional proposto, coerente com a diretriz da Seção 21. Recomenda-se revisão conjunta pelo responsável técnico do ensaio e pela revisão estatística antes de decompor em requisitos técnicos, modelo de dados, estados, permissões e casos de teste.
+
+**Gate seguinte:** após aprovação do RF-AN05-DES-01, elaborar:
+1. modelo conceitual de Protocolo, Versão, Unidade Experimental, Alocação, Observação, Desvio e Aprovação;
+2. matriz de estados e transições do protocolo;
+3. matriz de permissões e segregação de funções;
+4. requisitos técnicos e contratos de validação;
+5. casos de teste funcionais, negativos, metamórficos e de auditoria.
+
+**Limites desta atualização:** somente documentação proposta. Não altera código, banco, modelos, estimandos ou dados; não executa testes/CI; não aprova protocolo concreto; não fecha R-01/R-02; não autoriza merge, C13 confirmatório ou liberação do AN-05.
