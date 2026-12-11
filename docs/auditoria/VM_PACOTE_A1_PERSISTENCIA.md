@@ -20,3 +20,8 @@ Baseline 9e8e6fe7: CI 48861112961 e Chromium 48861112954 concluídos com sucesso
 
 ## A.1.5 — parecer preliminar e rastreabilidade
 Baseline e5430c935690200c9f2d46918730f40bb07e6df9: CI 48862562205 (36 arquivos, 322 testes Vitest aprovados, typecheck e build aprovados); Chromium 48862561617 (3 testes aprovados, sem retries). Parecer favorável com ressalvas, sem autorização de merge. Nesta revisão, individualizados os dez casos E2E; reforçados E2E-06 com alteração durante put e E2E-09 com comparação de bytes persistidos. Nova CI obrigatória antes do parecer definitivo. Escopo Chromium desktop, encerramento normal, falha injetada; não cobre crash abrupto, múltiplas abas, operações críticas ou recuperação de backup. Gate VM-A bloqueado.
+
+## A.1.6 — Parecer técnico VM-PA-A1-001
+Data: 2026-12-11. Baseline avaliada: 4ba0552be6754fc24f58774e7ea2dabe1bdcb98a.
+CI 48863150367, job 150259225436: 36 arquivos e 322 testes Vitest aprovados. Qualificação 48863150338, job 150259226073: 10/10 casos E2E-01 a E2E-10 aprovados individualmente, sem retries, Chromium, duração total 6,6 s.
+Parecer: favorável à aceitação técnica do controlador no escopo ensaiado, com ressalvas. Não equivale à validação institucional nem autoriza merge. Limitações: falhas abruptas, múltiplas abas, operações críticas, restauração/reset e outros navegadores não qualificados. Risco adicional a verificar: sql.js export pode reinicializar pragmas de conexão, incluindo foreign_keys; requer teste de regressão e tratamento antes de liberar integridade referencial. A.1 não deve ser declarado definitivamente encerrado quanto a esse risco sem evidência. Gate VM-A bloqueado. A.2 requer autorização específica.
