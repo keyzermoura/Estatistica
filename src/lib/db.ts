@@ -15,6 +15,7 @@ import { PersistenceController } from './persistenceController';
 const STORAGE_KEY = 'validametodo.sqlite.v1';
 let SQL: SqlJsStatic | null = null;
 let database: Database | null = null;
+let initialization: Promise<Database> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let memoryOnly = false;
 let controller = newController();
@@ -114,38 +115,36 @@ export function setDatabaseForTests(next: Database | null): void {
   setPersistenceStatus(memoryOnly ? 'memory_only' : 'idle');
 }
 
-export async function initDb(): Promise<Database> {
-  if (database) {
-    await persist();
+export function initDb(): Promise<Database> {
+  if (initialization) return initialization;
+  if (database) return Promise.resolve(database);
+  initialization = initializeDatabase().finally(() => { initialization = null; });
+  return initialization;
+}
+
+async function initializeDatabase(): Promise<Database> {
+  setPersistenceStatus('saving');
+  let candidate: Database | null = null;
+  try {
+    if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    const persisted = await get<Uint8Array>(STORAGE_KEY);
+    candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
+    candidate.run('PRAGMA foreign_keys = ON');
+    initializeSchema(candidate);
+    // Não publicar a instância até confirmar a gravação do schema.
+    await set(STORAGE_KEY, candidate.export());
+    database = candidate;
+    candidate = null;
+    controller = newController();
+    setPersistenceStatus('saved');
+    registerLifecycleFlush();
+    void requestStoragePersistence();
     return database;
+  } catch (error) {
+    candidate?.close();
+    setPersistenceStatus('error');
+    throw error;
   }
-  if (!SQL) {
-    SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  }
-  const persisted = await get<Uint8Array>(STORAGE_KEY);
-  if (persisted && persisted.byteLength > 0) {
-    try {
-      database = new SQL.Database(persisted);
-      database.run('PRAGMA foreign_keys = ON');
-      initializeSchema(database);
-    } catch (error) {
-      // Não substituir o banco persistido por um vazio: uma falha de migração
-      // deve ser diagnosticada sem destruir os dados locais. O arquivo
-      // original continua intacto no IndexedDB e pode ser exportado.
-      console.error('Falha ao abrir/migrar o banco persistido.', error);
-      throw error;
-    }
-  } else {
-    database = new SQL.Database();
-    initializeSchema(database);
-  }
-  // Garante que o schema/migrações recém-aplicados sejam gravados mesmo que
-  // nenhuma escrita de domínio aconteça nesta sessão.
-  controller.mark();
-  await persist();
-  registerLifecycleFlush();
-  void requestStoragePersistence();
-  return database;
 }
 
 function db(): Database {

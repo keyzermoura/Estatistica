@@ -5,3 +5,6 @@ Baseline: 7a9de9e185ca094f288a141c8eff316c49b16136. Escopo: revisão em memória
 A gravação IndexedDB confirmada avança apenas a revisão capturada; mudanças durante a gravação exigem novo snapshot. Falhas mantêm revisão pendente e rejeitam flush. Chamadas automáticas capturam erros para evitar rejeições não tratadas. Transações SQLite não agendam gravação intermediária.
 
 Testes adicionados: confirmação, concorrência de chamadas e alteração durante gravação, falha e retry. Execução CI pendente; não constituem evidência de aprovação. Testes reais de IndexedDB, estado de UI e operações críticas ainda necessários. Aprovação/assinatura, exclusão prematura no reset, restauração, concorrência entre abas e migração segura permanecem fora desta entrega (A.2–A.5). Não autoriza merge ou liberação institucional.
+
+## A.1.2 — revisão complementar
+Inicialização compartilhada por promessa, banco candidato publicado somente após gravação inicial confirmada, retry após falha e contadores encapsulados. Cinco testes adicionais de integração SQLite com adaptador idb-keyval simulado: concorrência, falha inicial, arquivo inválido, snapshot/rollback e modo memória. Não equivalem a teste em navegador com IndexedDB real. CI pendente. Restauração/reset e concorrência entre abas continuam fora do escopo.
