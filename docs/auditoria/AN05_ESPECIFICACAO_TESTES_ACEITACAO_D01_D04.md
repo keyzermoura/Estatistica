@@ -536,3 +536,88 @@ CI aprovada comprova somente a execução bem-sucedida dos comandos configurados
 ### 19.6 Limites desta atualização
 
 Esta atualização é documental e consolida evidências já disponíveis. Não altera código, dependências, estimandos, regras de aceitação metrológica ou dados. Não executa nova CI. A aprovação técnica parcial descrita acima não substitui revisão independente, aprovação institucional do delineamento ou autorização explícita de merge.
+
+
+## 20. Nota técnica para decisão formal do delineamento — papel de Dia, Peça, Analista e Réplica
+
+**Objetivo:** transformar as pendências R-01/R-02 da Seção 19 em uma decisão técnica verificável, sem presumir o delineamento real e sem alterar o código antes da aprovação.
+
+### 20.1 Achado adicional da inspeção do adaptador nested
+
+Na revisão estática de `src/stats/parameters/dimensional.ts`, branch `fix/an05-lote-2b-identidade-replicas`, foi confirmado que `dimensionalNestedDayStudy`:
+
+- agrupa peças por Dia e identidade técnica;
+- valida a réplica explicitamente na célula Dia × Peça;
+- monta uma matriz de valores por Dia × Peça × Réplica;
+- envia `operatorLabels: days` ao motor `gageRRNested`, com rótulos de nível “Dia” e “Peça (dentro do dia)”;
+- não inclui o fator `measurement.analyst` na chave da matriz ou na chamada do motor nested.
+
+**Consequência:** apesar de a entrada exigir Analista válido em uma barreira anterior, o modelo nested atualmente inspecionado não estima nem representa diferenças entre Analistas. O fator Dia ocupa a posição de operador no motor nested. Portanto, esse adaptador não pode ser considerado uma solução para um estudo cujo objetivo inclua reprodutibilidade entre Analistas, sem revisão da estrutura do modelo e dos estimandos.
+
+Esse achado é uma limitação de especificação/escopo do adaptador, não uma prova de que o motor nested esteja matematicamente incorreto para qualquer aplicação. A adequação depende do objetivo e do delineamento aprovados.
+
+### 20.2 Alternativas de delineamento a distinguir
+
+| Alternativa | Identidade da peça | Papel de Dia | Papel de Analista | Estrutura conceitual | Consequência para AN-05 |
+|---|---|---|---|---|---|
+| **A — Estudo de um único dia** | As mesmas peças são compartilhadas pelos Analistas no estudo. | Constante; não é fator estimável. | Fator de reprodutibilidade, conforme protocolo. | Peça × Analista, com réplicas dentro de cada célula. | Pode sustentar Gage R&R cruzado clássico se o desenho for conectado, balanceado ou tratado pelo método apropriado, e se as demais premissas forem verificadas. |
+| **B — Estudo longitudinal com as mesmas peças em vários dias** | O mesmo `partRecordId` reaparece nos diferentes dias. | Fator/ocasião de medição, potencialmente bloco ou efeito aleatório/fixo conforme inferência pretendida. | Fator de interesse; precisa ser cruzado ou parcialmente cruzado com Dia e Peça conforme execução real. | Estrutura repetida/mista, com dependência das observações da mesma peça ao longo dos dias. | Não deve ser achatado em Peça × Analista. Exige especificar interações relevantes, correlação/repetição temporal, componentes de variância e graus de liberdade. |
+| **C — Estudo com peças distintas em cada dia** | Cada peça pertence a um único Dia; IDs persistentes distintos entre dias. | Fator de agrupamento/bloco ou efeito aleatório, conforme objetivo e amostragem dos dias. | Precisa ser representado separadamente se a reprodutibilidade entre Analistas fizer parte do objetivo. | Peça aninhada em Dia; Analista cruzado com Dia/Peça apenas se o plano realmente distribuir Analistas entre as peças/dias. | O modelo `Dia > Peça > Réplica` isolado não responde à diferença entre Analistas. É necessário um modelo que preserve Analista e a alocação efetivamente executada. |
+
+**Regra:** não selecionar A, B ou C pelo formato dos dados depois da coleta, pela conveniência do código ou pelo nome do módulo. O protocolo de estudo deve definir a alocação antes da medição; o diagnóstico verifica se os dados executados respeitaram o protocolo.
+
+### 20.3 Campos mínimos da decisão institucional
+
+A decisão deve registrar, no mínimo:
+
+1. **Objetivo primário:** estimar repetibilidade; comparar Analistas; estimar precisão intermediária entre dias; ou combinação formalmente especificada.
+2. **Unidade experimental:** identificar se a unidade é peça física individual, espécime destrutivo, subamostra ou outra unidade definida pelo método.
+3. **Identidade longitudinal:** declarar se a mesma peça física será medida em mais de um dia e como será preservado o mesmo `partRecordId`.
+4. **Alocação de Analistas:** indicar quais Analistas medem quais peças em quais dias; declarar se a alocação é cruzada, parcialmente cruzada ou aninhada.
+5. **Dia:** definir se é fator de interesse, bloco, ocasião repetida, efeito aleatório ou apenas metadado por não variar no estudo.
+6. **Réplica:** definir o que constitui repetição independente dentro da célula experimental, a sequência de identificação e o tratamento de medições repetidas sem nova preparação/manuseio.
+7. **Ordem e condições:** registrar randomização/ordem de medição, equipamento, método, condições ambientais relevantes e eventuais mudanças entre dias.
+8. **Estimandos e modelo:** declarar os componentes/contrastes a estimar, efeitos fixos/aleatórios, interações, estrutura de covariância e método de graus de liberdade.
+9. **Critérios de elegibilidade:** estabelecer como serão tratadas células ausentes, dados inválidos, peças substituídas, desvios do protocolo e delineamentos desconectados.
+10. **Responsáveis e aprovação:** responsável técnico do método, responsável estatístico e autoridade que aprova o protocolo.
+
+### 20.4 Matriz de decisão a preencher — sem valores presumidos
+
+| Item | Decisão a registrar | Estado |
+|---|---|---|
+| Objetivo primário do estudo | Repetibilidade / Analistas / Dia / combinação especificada | Pendente |
+| Unidade experimental | Definição técnica da peça ou espécime | Pendente |
+| Mesma peça entre dias? | Sim / Não / Não aplicável (estudo de um dia) | Pendente |
+| Analistas por peça e por dia | Matriz de alocação nominal do protocolo | Pendente |
+| Papel de Dia | Fator / bloco / ocasião repetida / constante / outro justificado | Pendente |
+| Definição de réplica | Procedimento que torna cada repetição uma observação independente | Pendente |
+| Modelo e estimandos | Fórmula, efeitos, interações e componentes a estimar | Pendente |
+| Tratamento de ausências/desvios | Regras predefinidas | Pendente |
+| Aprovação técnica/estatística | Responsáveis, data e versão do protocolo | Pendente |
+
+### 20.5 Critérios para traduzir a decisão em implementação
+
+Após a decisão formal, a equipe deverá:
+
+- atualizar a matriz de incidência para representar todas as dimensões efetivamente relevantes, incluindo Analista e Dia;
+- garantir que a chave de célula e a estrutura de dados não agreguem observações de dias distintos quando Dia for fator/ocasião relevante;
+- preservar a identidade da peça entre dias quando longitudinal e manter IDs distintos quando aninhada;
+- garantir que a réplica seja interpretada dentro da célula definida pelo protocolo, sem confundir réplica com Dia, ordem de execução ou nova unidade experimental;
+- selecionar modelo e inferência coerentes com o delineamento: cruzado, repetido/misto, aninhado ou parcialmente cruzado;
+- testar dados balanceados, desbalanceados, conectados/desconectados, células ausentes, IDs duplicados, permutação de linhas e desvios do protocolo;
+- demonstrar por testes que Analista continua sendo fator explícito nos modelos em que a reprodutibilidade entre Analistas é estimando;
+- revisar estimandos, graus de liberdade, intervalos de confiança, componentes de variância e relatórios antes de liberar o caminho analítico.
+
+### 20.6 Parecer técnico e bloqueios
+
+1. **Não selecionar automaticamente** o modelo nested atual como solução para R-01/R-02.
+2. O adaptador nested inspecionado representa Dia como fator de nível superior e Peça dentro de Dia, mas não representa Analista no motor estatístico. Portanto, não atende sozinho a um estudo que pretenda estimar reprodutibilidade entre Analistas.
+3. O Gage R&R clássico atual agrupa valores por Peça × Analista, enquanto a validação de duplicidade distingue Dia. Essa diferença precisa ser resolvida por especificação antes de aceitar estudos com múltiplos dias.
+4. A decisão entre A, B e C deve vir do protocolo técnico do estudo, não de inferência retrospectiva do software.
+5. Até a aprovação da decisão e a revisão correspondente, manter bloqueados: aceite integral D03/D04, uso confirmatório dos adaptadores nested/múltiplos dias, C13 confirmatório e liberação de AN-05.
+
+**Conclusão:** a pendência não é apenas escolher entre “mesma peça” e “peças distintas”. É definir a alocação conjunta de Peça, Analista, Dia e Réplica, bem como os estimandos. A implementação deverá refletir esse protocolo, e não o contrário.
+
+### 20.7 Limites desta nota
+
+Nota documental baseada em inspeção estática da branch indicada. Não altera código, dados ou modelos; não executa testes/CI; não escolhe o delineamento em nome do responsável técnico; não aprova método metrológico ou liberação de AN-05.
