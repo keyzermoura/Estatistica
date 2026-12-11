@@ -621,3 +621,98 @@ Após a decisão formal, a equipe deverá:
 ### 20.7 Limites desta nota
 
 Nota documental baseada em inspeção estática da branch indicada. Não altera código, dados ou modelos; não executa testes/CI; não escolhe o delineamento em nome do responsável técnico; não aprova método metrológico ou liberação de AN-05.
+
+
+## 21. Diretriz institucional — delineamento específico por ensaio, material e dispositivo
+
+**Origem:** esclarecimento do responsável pelo projeto em 2026-12-11.  
+**Status:** diretriz conceitual registrada para orientar a especificação; ainda depende de tradução em requisitos e aprovação do protocolo de cada aplicação.
+
+### 21.1 Decisão de princípio
+
+O AN-05 **não deverá impor um único delineamento experimental universal**. A estrutura de medição deverá ser definida para cada protocolo de ensaio, considerando conjuntamente:
+
+- natureza do ensaio e se é destrutivo, não destrutivo ou parcialmente destrutivo;
+- material, produto, dispositivo e configuração do corpo de prova;
+- mensurando, método e procedimento de medição;
+- possibilidade de repetir a medição sem alterar, consumir, danificar ou modificar a unidade experimental;
+- unidade experimental efetiva (peça, corpo de prova, espécime, subamostra ou outra unidade definida pelo método);
+- objetivo do estudo: repetibilidade, diferença entre Analistas, precisão intermediária entre dias ou combinação explicitamente especificada;
+- disponibilidade e regra de seleção/alocação de unidades experimentais.
+
+A classificação “destrutivo” ou “não destrutivo” é uma característica importante do protocolo, mas **não determina sozinha o modelo estatístico**. O protocolo deverá explicar o que é destruído/alterado, em que etapa e se há medições anteriores válidas na mesma unidade.
+
+### 21.2 Consequências para ensaios destrutivos
+
+Quando a execução do método consumir, romper, deformar ou alterar irreversivelmente o corpo de prova, não se deverá representar a mesma unidade física como se pudesse ser medida novamente por outro Analista ou em outro dia, salvo se o método demonstrar que a medição anterior não compromete a unidade nem o mensurando.
+
+Nesses casos, o protocolo poderá exigir unidades distintas, amostras pareadas ou corpos de prova comparáveis provenientes de um mesmo lote/material. A relação entre essas unidades deverá ser registrada explicitamente; semelhança de lote, código ou características não autoriza atribuir a elas a mesma identidade física.
+
+A alocação de Analistas e Dias deverá refletir a execução real. Se cada Analista ensaiar corpos de prova diferentes, o modelo não poderá tratar essas unidades como medições repetidas da mesma peça. A possibilidade de estimar efeitos de Analista dependerá de alocação conectada e de um modelo compatível com o plano, não apenas da existência do campo Analista.
+
+### 21.3 Consequências para ensaios não destrutivos
+
+Quando o método permitir medições sucessivas sem alterar materialmente a unidade experimental ou o mensurando, o protocolo poderá prever medições da mesma unidade por diferentes Analistas e/ou em dias distintos.
+
+Isso não será presumido automaticamente: deverão ser controlados, conforme aplicável, efeitos de ordem, posicionamento, preparação, condicionamento, deriva, memória do instrumento, ambiente e repetição do procedimento. A identidade longitudinal da unidade deverá ser preservada e a dependência entre observações deverá ser representada no modelo.
+
+### 21.4 Requisitos propostos para cada protocolo AN-05
+
+Antes da coleta ou da liberação de análise confirmatória, cada protocolo deverá possuir um registro versionado com:
+
+| Campo | Conteúdo obrigatório |
+|---|---|
+| Identificação | Ensaio, material/dispositivo, método e versão do protocolo |
+| Natureza | Destrutivo, não destrutivo ou parcialmente destrutivo, com justificativa |
+| Unidade experimental | Definição inequívoca do que recebe uma identidade persistente |
+| Mensurando | Característica medida, unidade, método e referência técnica |
+| Repetição | O que caracteriza uma réplica e se a repetição reutiliza a unidade |
+| Alocação | Matriz Unidade × Analista × Dia × Réplica, incluindo células planejadas |
+| Identidade | Regra para mesma unidade, espécimes distintos, subamostras e pareamento |
+| Objetivo/estimandos | Efeitos e componentes que o estudo pretende estimar |
+| Modelo | Estrutura fixa/aleatória/mista, cruzamento/aninhamento e dependência |
+| Desvios | Regras para unidade danificada, substituição, perda, ausência e medição inválida |
+| Aprovação | Responsável técnico do ensaio, revisão estatística e aprovação aplicável |
+
+### 21.5 Regra de configuração e validação no software
+
+O AN-05 deverá tratar o delineamento como configuração controlada e versionada por protocolo/estudo, não como uma escolha global do usuário nem como inferência automática a partir dos dados observados.
+
+O fluxo pretendido é:
+
+1. caracterizar o ensaio, o material/dispositivo, o mensurando e a unidade experimental;
+2. registrar a natureza destrutiva/não destrutiva e suas implicações;
+3. definir previamente a alocação de unidades, Analistas, Dias e Réplicas;
+4. especificar objetivo, estimandos e modelo compatível;
+5. aprovar e versionar o protocolo;
+6. validar os dados coletados contra a matriz planejada;
+7. bloquear ou sinalizar desvios, células ausentes e estruturas não estimáveis;
+8. executar somente análises cujo modelo e critérios estejam aprovados para aquela versão do protocolo.
+
+O software poderá oferecer modelos e modelos de protocolo reutilizáveis, mas a seleção deverá ser justificada e aprovada para o ensaio concreto. Não deverá converter automaticamente uma estrutura destrutiva em longitudinal, nem presumir que peças diferentes são equivalentes ou pareadas.
+
+### 21.6 Revisão das alternativas A/B/C da Seção 20
+
+As alternativas A, B e C permanecem úteis como estruturas estatísticas possíveis, mas deixam de ser tratadas como uma decisão única para todo o AN-05. Elas deverão ser avaliadas **por protocolo**, e outras estruturas (por exemplo, parcialmente cruzadas, blocadas, pareadas ou com subamostras) poderão ser especificadas quando justificadas pelo método e pela unidade experimental.
+
+Em particular:
+
+- A — um único dia: opção possível quando o objetivo e o protocolo não exigirem estimar variação entre dias;
+- B — mesma unidade em vários dias: somente quando a unidade puder ser preservada e o método permitir medições repetidas;
+- C — unidades distintas aninhadas em dias: opção possível quando a unidade é consumida/alterada ou quando a amostragem assim determinar, desde que Analista e demais fatores de interesse sejam representados corretamente;
+- outras estruturas: permitidas mediante especificação explícita da alocação e dos estimandos.
+
+### 21.7 Impacto nas pendências e limites
+
+1. A decisão elimina a premissa de que existe um único delineamento institucional para todos os ensaios AN-05.
+2. Não resolve automaticamente R-01/R-02: o Gage R&R clássico e o adaptador nested continuam sujeitos à revisão para cada estrutura de protocolo.
+3. O modelo nested atualmente inspecionado continua sem representar Analista no motor estatístico; portanto, não poderá ser usado para inferir reprodutibilidade entre Analistas sem revisão.
+4. A identidade persistente deverá identificar a unidade física definida no protocolo. Unidades distintas não podem compartilhar identidade apenas por pertencerem ao mesmo lote ou material.
+5. O modelo estatístico deverá ser escolhido antes da análise confirmatória, com base no protocolo aprovado; não deverá ser escolhido retrospectivamente para acomodar os dados.
+6. C13 confirmatório e a liberação de AN-05 permanecem bloqueados até que exista pelo menos um protocolo concreto, com mensurando caracterizado, unidade experimental, alocação, estimandos, modelo e critérios de aceitação aprovados.
+
+**Conclusão:** o AN-05 deverá ser uma estrutura analítica configurável e controlada por protocolo. O material, o dispositivo, o método e a natureza destrutiva ou não destrutiva condicionam a unidade experimental e a alocação; essas definições, por sua vez, determinam quais estimandos e modelos são válidos. Não haverá presunção de que a mesma peça possa ser medida por diferentes Analistas em dias diferentes.
+
+### 21.8 Limites desta atualização
+
+Atualização exclusivamente documental, baseada no esclarecimento do responsável pelo projeto. Não altera código, dados, modelos, estimandos ou critérios metrológicos; não executa testes/CI; não aprova um protocolo de ensaio concreto; não fecha R-01/R-02; não libera C13 ou AN-05. A PR permanece Draft para revisão.
