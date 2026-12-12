@@ -29,3 +29,18 @@ describe('VM-B02 analytical factorial references',()=>{
     expect(r.rows[0].p).toBeCloseTo(.0213116411287567,7);
   });
 });
+
+describe('VM-B02 applicability guards',()=>{
+  it('B02-05 unequal replication blocks inference',()=>{
+    const r=anovaTwoWay(data.slice(0,-1));
+    expect(r.balanced).toBe(false); expect(r.rows).toEqual([]); expect(r.components).toBeNull(); expect(r.warnings.length).toBeGreaterThan(0);
+  });
+  it('B02-06 missing cell blocks inference',()=>{
+    const r=anovaTwoWay(data.filter(x=>!(x.a==='A2'&&x.b==='B2')));
+    expect(r.balanced).toBe(false); expect(r.rows).toEqual([]); expect(r.components).toBeNull();
+  });
+  it('B02-07 no replication has no residual inference',()=>{
+    const r=anovaTwoWay(data.filter((_,i)=>i%2===0));
+    expect(r.dfError).toBe(0); expect(r.components).toBeNull(); expect(r.rows.slice(0,3).every(x=>x.f===null&&x.p===null)).toBe(true);
+  });
+});

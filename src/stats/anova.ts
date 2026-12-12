@@ -264,6 +264,16 @@ export function anovaTwoWay(
       components: null,
     };
   }
+  if (!balanced) {
+    return {
+      rows: [], totalSs: NaN, dfError: 0, msError: null, balanced: false, alpha,
+      method: 'ANOVA de dois fatores — não aplicável',
+      reference: 'Montgomery, cap. 5',
+      interpretation: 'Delineamento desbalanceado ou com células ausentes: requer modelo apropriado.',
+      warnings: ['Inferência bloqueada: a ANOVA balanceada não é aplicável.'],
+      components: null,
+    };
+  }
   const grand = mean(data.map((d) => d.value));
   const meanA = new Map(aLevels.map((a) => [a, mean(data.filter((d) => d.a === a).map((d) => d.value))]));
   const meanB = new Map(bLevels.map((b) => [b, mean(data.filter((d) => d.b === b).map((d) => d.value))]));
