@@ -9,6 +9,17 @@ export interface CriticalAdapter {
 export class CriticalOperations {
   private phase: CriticalState = 'idle';
   get state(): CriticalState { return this.phase; }
+  private listeners = new Set<(state: CriticalState) => void>();
+  subscribe(listener: (state: CriticalState) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+  private change(state: CriticalState): void {
+    this.phase = state;
+    for (const listener of this.listeners) {
+      try { listener(state); } catch (error) { console.error(error); }
+    }
+  }
   constructor(private readonly adapter: CriticalAdapter) {}
 
   private async confirm(): Promise<void> {
@@ -20,17 +31,17 @@ export class CriticalOperations {
 
   async execute<T>(mutate: () => T): Promise<T> {
     if (this.phase !== 'idle') throw new Error('Operação crítica em curso ou pendente.');
-    this.phase = 'running';
+    this.change('running');
     let committed = false;
     try {
       await this.confirm();
       const result = this.adapter.transaction(mutate);
       committed = true;
       await this.confirm();
-      this.phase = 'idle';
+      this.change('idle');
       return result;
     } catch (error) {
-      this.phase = committed ? 'pending' : 'idle';
+      this.change(committed ? 'pending' : 'idle');
       if (committed) throw Object.assign(new Error('Operação aplicada em memória; persistência pendente. Recupere sem repetir a operação.'), { cause: error });
       throw error;
     }
@@ -38,12 +49,12 @@ export class CriticalOperations {
 
   async recover(): Promise<void> {
     if (this.phase !== 'pending') throw new Error('Não há operação pendente para recuperar.');
-    this.phase = 'running';
+    this.change('running');
     try {
       await this.confirm();
-      this.phase = 'idle';
+      this.change('idle');
     } catch (error) {
-      this.phase = 'pending';
+      this.change('pending');
       throw error;
     }
   }

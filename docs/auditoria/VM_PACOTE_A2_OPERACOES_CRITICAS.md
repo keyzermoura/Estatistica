@@ -21,3 +21,6 @@ CI 48872381473 aprovada: 37 arquivos, 334 testes. NC-004 resolvida. Integração
 
 ## A.2.5 — Dashboard e integração real
 CI 48872746689: 37 arquivos, 334 testes aprovados. Dashboard protege criação por template, método existente, novo método+estudo, duplicação e exclusão. NC-006/007 corrigidas em código, eficácia pendente. A2-DB-01/02 usam SQLite real e armazenamento simulado para rollback e recuperação sem replay. Indicador global, bloqueio de mutações ordinárias, revisão de exportações e demais caminhos ainda pendentes. Nova CI necessária.
+
+## A.2.6 — bloqueio e recuperação
+CI 48873206675: 336 testes aprovados, incluindo A2-DB-01/02. Implementados observadores de estado, guarda de mutação em run/transaction/import/reset, autorização síncrona restrita à transação crítica e aviso global com recuperação sem replay. A guarda é local à instância; não resolve concorrência entre abas, operações de restore/reset já iniciadas ou acesso direto ao objeto SQLite. Revisão de atualização da interface após recuperação, testes específicos e CI pendentes.
