@@ -1,3 +1,4 @@
+import { appendEvidenceFiles } from './evidenceManifest';
 /**
  * Exportações: XLSX/CSV, DOCX, PDF, pacote ZIP de evidências e banco SQLite.
  */
@@ -32,7 +33,7 @@ import {
   methodMetadataRows,
   parseSpreadsheetBuffer,
 } from './spreadsheet';
-import { downloadBlob, downloadText, downloadBytes, sha256, slugify } from './utils';
+import { downloadBlob, downloadText, downloadBytes, slugify } from './utils';
 import { VERDICT_LABELS } from './report';
 
 export { importedToMeasurements } from './spreadsheet';
@@ -879,14 +880,8 @@ export async function buildEvidenceZip(
     '',
     'Arquivos e hashes SHA-256:',
   ];
-  for (const [name, content] of files) {
-    const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-    folder.file(name, bytes);
-    manifestLines.push(`${await sha256(bytes)}  ${name}`);
-  }
-  folder.file('MANIFESTO.txt', manifestLines.join('\r\n'));
-  const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
-  return bytes;
+  await appendEvidenceFiles(folder, files, manifestLines);
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
 
 export function downloadEvidenceZip(bytes: Uint8Array, bundle: ValidationBundle) {
