@@ -820,6 +820,7 @@ export async function buildEvidenceZip(
   bundle: ValidationBundle,
   analysis: ValidationAnalysis,
   report: ReportRecord,
+  confirmedSqlite?: Uint8Array,
 ): Promise<Uint8Array> {
   const zip = new JSZip();
   const folder = zip.folder(baseName(bundle)) ?? zip;
@@ -837,7 +838,7 @@ export async function buildEvidenceZip(
   );
   const docx = await buildReportDocx(bundle, analysis, report);
   const pdf = await buildReportPdf(bundle, analysis, report);
-  const sqlite = await exportSqlite();
+  const sqlite = confirmedSqlite ?? await exportSqlite();
   const analysisJson = JSON.stringify(
     {
       generatedAt: analysis.generatedAt,

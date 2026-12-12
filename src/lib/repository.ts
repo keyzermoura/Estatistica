@@ -1,3 +1,4 @@
+import { criticalDatabase } from './criticalDatabase';
 /**
  * Repositório: CRUD tipado, auditoria e versionamento.
  *
@@ -1515,6 +1516,5 @@ export function getValidationSummaries(): Array<{
 }
 
 export async function exportSqlite(): Promise<Uint8Array> {
-  await flush();
-  return exportDatabase();
+  return criticalDatabase.readConfirmed(() => exportDatabase());
 }

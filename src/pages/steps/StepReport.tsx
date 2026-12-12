@@ -1,3 +1,4 @@
+import { exportDatabase } from '../../lib/db';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -15,7 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ReportRecord, ReportSignature, Validation } from '../../lib/types';
-import { saveReport, signReport, updateValidation } from '../../lib/repository';
+import { getBundle, saveReport, signReport, updateValidation } from '../../lib/repository';
 import { composeReport } from '../../lib/report';
 import {
   buildEvidenceZip,
@@ -201,8 +202,12 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const exportReport = async (kind: 'docx' | 'pdf' | 'zip' | 'html' | 'json' | 'xlsx') => {
     setBusy(kind);
     try {
+      if (criticalDatabase.state !== 'idle') throw new Error('Exportação bloqueada: operação crítica em curso ou pendente.');
       const current = await ensureReport();
       if (!current) return;
+      await criticalDatabase.readConfirmed(async () => {
+      const fresh = getBundle(bundle.validation.id);
+      if (!fresh || JSON.stringify(fresh.report) !== JSON.stringify(current) || JSON.stringify(fresh.measurements) !== JSON.stringify(bundle.measurements) || JSON.stringify(fresh.parameters) !== JSON.stringify(bundle.parameters) || JSON.stringify(fresh.design) !== JSON.stringify(bundle.design) || JSON.stringify(fresh.method) !== JSON.stringify(bundle.method) || JSON.stringify(fresh.uncertainty) !== JSON.stringify(bundle.uncertainty)) throw new Error('Dados alterados. Recarregue o estudo antes de exportar.');
       if (kind === 'docx') {
         const bytes = await buildReportDocx(bundle, analysis, current);
         downloadReportDocx(bytes, bundle);
@@ -210,7 +215,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
         const bytes = await buildReportPdf(bundle, analysis, current);
         downloadReportPdf(bytes, bundle);
       } else if (kind === 'zip') {
-        await buildEvidenceZip(bundle, analysis, current).then((bytes) =>
+        await buildEvidenceZip(bundle, analysis, current, exportDatabase()).then((bytes) =>
           downloadEvidenceZip(bytes, bundle),
         );
       } else if (kind === 'html') {
@@ -220,6 +225,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       } else {
         downloadMeasurementsXlsx(bundle);
       }
+      });
       toast.push('Exportação concluída.');
     } catch (error) {
       toast.push(error instanceof Error ? error.message : 'Falha na exportação.', 'danger');

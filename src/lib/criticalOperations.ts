@@ -47,6 +47,15 @@ export class CriticalOperations {
     }
   }
 
+  async readConfirmed<T>(read: () => T | Promise<T>): Promise<T> {
+    if (this.phase !== 'idle') throw new Error('Exportação bloqueada: operação crítica em curso ou pendente.');
+    this.change('running');
+    try {
+      await this.confirm();
+      return await read();
+    } finally { this.change('idle'); }
+  }
+
   async recover(): Promise<void> {
     if (this.phase !== 'pending') throw new Error('Não há operação pendente para recuperar.');
     this.change('running');

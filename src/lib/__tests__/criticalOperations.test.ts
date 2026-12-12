@@ -68,3 +68,40 @@ describe('A.2 — controlador de operações críticas', () => {
     expect(controller.state).toBe('idle');
   });
 });
+
+describe('A2 — exportação confirmada', () => {
+  it('A2-EXP-01 rejeita leitura durante pendência', async () => {
+    const {controller,flush,mutate}=setup();
+    flush.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('quota'));
+    await expect(controller.execute(mutate)).rejects.toThrow();
+    const read=vi.fn(()=>42);
+    await expect(controller.readConfirmed(read)).rejects.toThrow('Exportação bloqueada');
+    expect(read).not.toHaveBeenCalled();
+    expect(controller.state).toBe('pending');
+  });
+  it('A2-EXP-02 falha de confirmação impede exportação', async () => {
+    const {controller,flush}=setup();
+    flush.mockRejectedValueOnce(new Error('quota'));
+    const read=vi.fn(()=>42);
+    await expect(controller.readConfirmed(read)).rejects.toThrow('quota');
+    expect(read).not.toHaveBeenCalled();
+    expect(controller.state).toBe('idle');
+  });
+  it('A2-EXP-03 mantém exclusividade durante leitura assíncrona', async () => {
+    const {controller,mutate}=setup();
+    let release!: (value:number)=>void;
+    const reading=controller.readConfirmed(()=>new Promise<number>(r=>{release=r;}));
+    await vi.waitFor(()=>expect(release).toBeDefined());
+    await expect(controller.execute(mutate)).rejects.toThrow('pendente');
+    release(42);
+    expect(await reading).toBe(42);
+    expect(controller.state).toBe('idle');
+  });
+  it('A2-EXP-04 modo memória não emite exportação confirmada', async () => {
+    const {controller,status}=setup();
+    status.mockReturnValue('memory_only');
+    const read=vi.fn(()=>42);
+    await expect(controller.readConfirmed(read)).rejects.toThrow('Persistência não confirmada');
+    expect(read).not.toHaveBeenCalled();
+  });
+});

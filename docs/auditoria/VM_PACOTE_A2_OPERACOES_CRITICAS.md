@@ -43,3 +43,6 @@ Baseline 5fe2e00187842a71812516e9ef7b1efdec814338: CI 48997877160 (342 testes) e
 - NC-008 (P0): exportações de relatório/evidências não possuem guarda explícita de estado crítico em StepReport; exportSqlite exige revisão de consistência e confirmação. Settings backup também requer revisão de erro e metadados.
 - RT-A2-001/004/008: evidência transacional genérica e domínio parcial; RT-A2-002/003: confirmação do controlador, UI específica pendente; RT-A2-005: trilha de auditoria ainda não verificada após falhas; RT-A2-006/007: recuperação e guarda qualificadas nos cenários testados; RT-A2-009: teste unitário; RT-A2-010: matriz parcial.
 Gate A2 não aprovado. Próximos: proteção exportação oficial, testes UI reais, auditoria de caminhos alternativos, atualização pós-recuperação, trilha e fechamento de NC. Sem merge.
+
+## A.2.7.5 — exportações, primeira correção
+Implementada janela readConfirmed com exclusividade local e confirmação prévia, exportSqlite protegido, StepReport com guarda e comparação parcial de entradas, ZIP recebe snapshot capturado dentro da janela. EXP-01 a 04 adicionados. CI pendente. Ainda requer qualificação de formatos reais, comparação integral de revisão/relatório/análises, demais chamadores, metadados de backup e cópia emergencial identificada. NC-008 permanece aberta.
