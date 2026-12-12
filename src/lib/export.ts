@@ -921,7 +921,7 @@ export function downloadReportHtml(
   report: ReportRecord,
   element: HTMLElement | null,
 ) {
-  if (!element) return;
+  if (!element) throw new Error('Visualização do relatório indisponível. Recarregue antes de exportar.');
   const html = buildReportHtmlString(report, element.innerHTML);
   downloadText(html, `${baseName(bundle)}-relatorio.html`, 'text/html;charset=utf-8');
 }
