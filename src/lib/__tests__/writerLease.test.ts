@@ -13,9 +13,8 @@ describe('A3 exclusive writer lease',()=>{
  it('rejects competing writer and permits acquisition after release',async()=>{
   const locks=manager(),first=await acquireWriterLease(locks);
   await expect(acquireWriterLease(locks)).rejects.toThrow('Outra aba');
-  first.release();
-  await Promise.resolve();
+  await first.release();
   const second=await acquireWriterLease(locks);
-  second.release();
+  await second.release();
  });
 });
