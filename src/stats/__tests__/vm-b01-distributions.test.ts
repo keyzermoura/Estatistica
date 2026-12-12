@@ -10,3 +10,16 @@ describe('VM-B01 SciPy 1.17.0 reference',()=>{
   it('B01-14 F CDF',()=>expect(fCdf(4,3,12)).toBeCloseTo(.9654096428443533,6));
   it('B01-15 F quantile',()=>expect(fInv(.975,3,12)).toBeCloseTo(4.474184809637748,6));
 });
+
+describe('VM-B01 SciPy tail quantiles',()=>{
+  const cases = [
+    [.001,-3.090232306167813,-4.785289628638334,.2102126026292192,.007793232230801916],
+    [.999,3.090232306167813,4.785289628638333,20.515005652432873,10.80420437772044],
+  ];
+  for (const [p,n,t,c,f] of cases) {
+    it('normal tail '+p,()=>expect(normalInv(p)).toBeCloseTo(n,6));
+    it('Student tail '+p,()=>expect(tInv(p,7)).toBeCloseTo(t,6));
+    it('chi-square tail '+p,()=>expect(chi2Inv(p,5)).toBeCloseTo(c,6));
+    it('F tail '+p,()=>expect(fInv(p,3,12)).toBeCloseTo(f,6));
+  }
+});
