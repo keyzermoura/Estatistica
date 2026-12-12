@@ -177,3 +177,25 @@ test('A2-E2E-09: browser download of complete evidence archive',async ({page})=>
  expect(result.magic).toEqual([80,75,3,4]);
  expect(result.measurements).toBe(3);
 });
+
+test('A3-E2E-01: exclusive writer lease across real tabs',async ({page,context})=>{
+ await page.goto('/');
+ const second=await context.newPage();
+ await second.goto('/');
+ const acquire=async (tab:Page)=>tab.evaluate(async()=>{
+  const path='/src/lib/writerLease.ts';
+  const {acquireWriterLease}=await import(/* @vite-ignore */ path) as typeof import('../src/lib/writerLease');
+  const state=window as Window & {a3Lease?:import('../src/lib/writerLease').WriterLease};
+  try {state.a3Lease=await acquireWriterLease(navigator.locks);return 'acquired';}
+  catch(error){return (error as Error).message;}
+ });
+ expect(await acquire(page)).toBe('acquired');
+ expect(await acquire(second)).toContain('Outra aba');
+ await page.evaluate(async()=>{
+  const state=window as Window & {a3Lease?:import('../src/lib/writerLease').WriterLease};
+  await state.a3Lease!.release();
+ });
+ expect(await acquire(second)).toBe('acquired');
+ await second.close();
+ await expect.poll(()=>acquire(page)).toBe('acquired');
+});
