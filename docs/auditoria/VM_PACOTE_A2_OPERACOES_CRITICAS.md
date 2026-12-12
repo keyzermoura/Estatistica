@@ -30,3 +30,6 @@ CI 48995651757: 336 testes aprovados. Adicionados A2-DB-03 a 08 usando controlad
 
 ## A.2.7.2 — navegador, bloco inicial
 CI 48996261252 aprovada: 37 arquivos, 342 testes, incluindo DB-03 a 08. Adicionados E2E-01/02/07 em Chromium com IndexedDB real e falha injetada em put, tabela de prova e recuperação pela interface. Workflow A2 executa também regressão A1 sem retries. Execução pendente. E2E-03 a 06 exigem fixtures institucionais e continuam pendentes; tabela de prova não qualifica aprovação, assinatura ou versionamento reais.
+
+## A.2.7.3 — operações de domínio
+CI 48997605951: 342 testes; 48997606368: 13 Chromium (10 A1, 3 A2), aprovados. Adicionados quatro testes de domínio E2E-03 a 06 com fixture sintética e repositório real, falha de put e rollback de análise. Não exercitam botões de aprovação/assinatura/versionamento; não comprovam ausência de toast prematuro nem qualificação estatística. Execução pendente.
