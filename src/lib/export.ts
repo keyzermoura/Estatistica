@@ -1,4 +1,4 @@
-import { appendEvidenceFiles } from './evidenceManifest';
+import { appendEvidenceFiles, verifyOfficialEvidence } from './evidenceManifest';
 /**
  * Exportações: XLSX/CSV, DOCX, PDF, pacote ZIP de evidências e banco SQLite.
  */
@@ -881,7 +881,12 @@ export async function buildEvidenceZip(
     'Arquivos e hashes SHA-256:',
   ];
   await appendEvidenceFiles(folder, files, manifestLines);
-  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  const reopened = await JSZip.loadAsync(bytes);
+  const verifiedFolder = reopened.folder(baseName(bundle));
+  if (!verifiedFolder) throw new Error('Pasta de evidências ausente.');
+  await verifyOfficialEvidence(verifiedFolder);
+  return bytes;
 }
 
 export function downloadEvidenceZip(bytes: Uint8Array, bundle: ValidationBundle) {

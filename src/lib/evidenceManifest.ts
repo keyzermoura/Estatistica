@@ -33,3 +33,12 @@ export async function verifyEvidenceFiles(folder: JSZip): Promise<void> {
     if (!file.dir && name !== 'MANIFESTO.txt' && !declared.has(name)) throw new Error('Arquivo não declarado: ' + name);
   });
 }
+
+export const REQUIRED_EVIDENCE_FILES = ['dados.csv','metodo.json','resultados.json','relatorio.docx','relatorio.pdf','banco.sqlite'] as const;
+export async function verifyOfficialEvidence(folder: JSZip): Promise<void> {
+  await verifyEvidenceFiles(folder);
+  for (const name of REQUIRED_EVIDENCE_FILES) {
+    const file = folder.file(name);
+    if (!file || !(await file.async('uint8array')).byteLength) throw new Error('Arquivo obrigatório ausente ou vazio: ' + name);
+  }
+}

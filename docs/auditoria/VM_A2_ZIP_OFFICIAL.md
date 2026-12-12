@@ -1,0 +1,2 @@
+# A2 — verificação oficial
+Integração de verifyOfficialEvidence após compactação e reabertura, antes de retornar bytes ao chamador. Seis arquivos existentes e não vazios exigidos, além da consistência do manifesto. Oito testes de contrato com ZIP real e pasta dedicada; conteúdo sintético, não valida formatos ou banco SQLite. CI pendente. Teste integral buildEvidenceZip e download real ainda pendentes. NC008 aberta.
