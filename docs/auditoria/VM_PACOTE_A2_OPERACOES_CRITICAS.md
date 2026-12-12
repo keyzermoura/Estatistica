@@ -33,3 +33,13 @@ CI 48996261252 aprovada: 37 arquivos, 342 testes, incluindo DB-03 a 08. Adiciona
 
 ## A.2.7.3 — operações de domínio
 CI 48997605951: 342 testes; 48997606368: 13 Chromium (10 A1, 3 A2), aprovados. Adicionados quatro testes de domínio E2E-03 a 06 com fixture sintética e repositório real, falha de put e rollback de análise. Não exercitam botões de aprovação/assinatura/versionamento; não comprovam ausência de toast prematuro nem qualificação estatística. Execução pendente.
+
+## A.2.7.4 — auditoria de completude, bloco 1
+Baseline 5fe2e00187842a71812516e9ef7b1efdec814338: CI 48997877160 (342 testes) e 48997877183 (17 Chromium, 10 A1 + 7 A2), aprovadas. Protocolo inicial A2 22/22 aprovado, sem equivalência a aceite integral.
+- NC-001/002/003: integração auditada em StepAudit; aprovação/versionamento qualificados no domínio, snapshot e mensagens UI ainda pendentes.
+- NC-004: encerrada por CI.
+- NC-005: rollback de análise aprovado no domínio; fluxo real e atualidade dos hashes pendentes.
+- NC-006/007: implementação Dashboard, testes específicos pendentes.
+- NC-008 (P0): exportações de relatório/evidências não possuem guarda explícita de estado crítico em StepReport; exportSqlite exige revisão de consistência e confirmação. Settings backup também requer revisão de erro e metadados.
+- RT-A2-001/004/008: evidência transacional genérica e domínio parcial; RT-A2-002/003: confirmação do controlador, UI específica pendente; RT-A2-005: trilha de auditoria ainda não verificada após falhas; RT-A2-006/007: recuperação e guarda qualificadas nos cenários testados; RT-A2-009: teste unitário; RT-A2-010: matriz parcial.
+Gate A2 não aprovado. Próximos: proteção exportação oficial, testes UI reais, auditoria de caminhos alternativos, atualização pós-recuperação, trilha e fechamento de NC. Sem merge.
