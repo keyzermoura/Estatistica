@@ -1,0 +1,2 @@
+# A2 — ZIP
+Removido fallback de exportSqlite; snapshot ausente ou vazio rejeitado antes da geração. Cópia defensiva dos bytes antes de awaits. Assinatura opcional preservada temporariamente para compatibilidade de compilação; contrato de execução obrigatório. Chamador StepReport fornece bytes dentro de readConfirmed. Inventário integral de chamadores e verificação de conteúdo/hashes pendentes. Dois testes negativos, CI pendente. NC008 aberta.

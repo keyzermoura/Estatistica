@@ -24,7 +24,7 @@ import {
 import type { ReportRecord, ValidationBundle } from './types';
 import type { ValidationAnalysis } from '../stats/analysis';
 import { fmt } from '../stats/distributions';
-import { exportSqlite } from './repository';
+
 import {
   buildDesignTemplateXlsx,
   buildMeasurementsXlsx,
@@ -822,6 +822,8 @@ export async function buildEvidenceZip(
   report: ReportRecord,
   confirmedSqlite?: Uint8Array,
 ): Promise<Uint8Array> {
+  if (!confirmedSqlite?.byteLength) throw new Error('Snapshot SQLite confirmado obrigatório para o pacote de evidências.');
+  const sqlite = confirmedSqlite.slice();
   const zip = new JSZip();
   const folder = zip.folder(baseName(bundle)) ?? zip;
   const csv = measurementsToCsv(bundle.measurements);
@@ -838,7 +840,7 @@ export async function buildEvidenceZip(
   );
   const docx = await buildReportDocx(bundle, analysis, report);
   const pdf = await buildReportPdf(bundle, analysis, report);
-  const sqlite = confirmedSqlite ?? await exportSqlite();
+
   const analysisJson = JSON.stringify(
     {
       generatedAt: analysis.generatedAt,
