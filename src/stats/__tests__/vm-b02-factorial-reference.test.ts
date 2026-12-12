@@ -44,3 +44,14 @@ describe('VM-B02 applicability guards',()=>{
     expect(r.dfError).toBe(0); expect(r.components).toBeNull(); expect(r.rows.slice(0,3).every(x=>x.f===null&&x.p===null)).toBe(true);
   });
 });
+
+describe('VM-B02 additional balanced design references',()=>{
+  it('B02-08 residual degrees of freedom for 4 x 2 x 2',()=>{
+    const observations=Array.from({length:4},(_,a)=>Array.from({length:2},(_,b)=>[0,1].map(r=>({a:String(a),b:String(b),value:10*a+2*b+r}))).flat()).flat();
+    const result=anovaTwoWay(observations);
+    expect(result.rows.map(x=>x.df)).toEqual([3,1,3,8,15]);
+    expect(result.rows[3].ss).toBeCloseTo(4,12);
+    expect(result.msError).toBeCloseTo(.5,12);
+    expect(result.totalSs).toBeCloseTo(2020,12);
+  });
+});
