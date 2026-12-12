@@ -25,6 +25,9 @@ function newController(): PersistenceController {
   });
 }
 let txDepth = 0;
+let mutationGuard: () => void = () => {};
+export function setMutationGuard(guard: () => void): void { mutationGuard = guard; }
+function assertMutationAllowed(): void { mutationGuard(); }
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
@@ -188,6 +191,7 @@ export function exportDatabase(): Uint8Array {
 }
 
 export async function importDatabase(bytes: Uint8Array): Promise<void> {
+  assertMutationAllowed();
   if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
   const next = new SQL.Database(bytes);
   next.run('PRAGMA foreign_keys = ON');
@@ -200,6 +204,7 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
 }
 
 export async function resetDatabase(): Promise<void> {
+  assertMutationAllowed();
   if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
   database = new SQL.Database();
   initializeSchema(database);
@@ -242,11 +247,13 @@ export function run(
   sql: string,
   params: Array<string | number | null | Uint8Array> = [],
 ): void {
+  assertMutationAllowed();
   db().run(sql, params as never);
   markDirty();
 }
 
 export function transaction<T>(fn: () => T): T {
+  assertMutationAllowed();
   const d = db();
   if (txDepth > 0) {
     const sp = `sp_${txDepth + 1}`;

@@ -1,3 +1,6 @@
+import { criticalDatabase } from '../criticalDatabase';
+import { importDatabase, resetDatabase } from '../db';
+import { CriticalOperations } from '../criticalOperations';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import initSqlJs from 'sql.js';
 import { initDb, setDatabaseForTests, run, flush, getPersistenceStatus, transaction, exportDatabase } from '../db';
@@ -109,4 +112,113 @@ describe('A.1 — integridade referencial após serialização', () => {
       } finally { db.close(); }
     });
   }
+});
+
+ describe('A.2 — integração transacional real', () => {
+  beforeEach(() => {
+    setDatabaseForTests(null);
+    vi.resetAllMocks();
+    storage.get.mockResolvedValue(undefined);
+    storage.set.mockResolvedValue(undefined);
+  });
+  afterEach(() => setDatabaseForTests(null));
+  it('A2-DB-01 rollback preserva conjunto anterior e snapshot', async () => {
+    const db = await initDb();
+    try {
+      run('CREATE TABLE a2_probe (value INTEGER)');
+      run('INSERT INTO a2_probe VALUES (1)');
+      await flush();
+      const count = storage.set.mock.calls.length;
+      const critical = new CriticalOperations({flush,status:getPersistenceStatus,transaction});
+      await expect(critical.execute(() => {
+        run('DELETE FROM a2_probe');
+        run('INSERT INTO a2_probe VALUES (2)');
+        throw new Error('falha intermediária');
+      })).rejects.toThrow('falha intermediária');
+      expect(db.exec('SELECT value FROM a2_probe')[0].values).toEqual([[1]]);
+      await flush();
+      expect(storage.set).toHaveBeenCalledTimes(count);
+      expect(critical.state).toBe('idle');
+    } finally { db.close(); }
+  });
+  it('A2-DB-02 recuperação persiste sem repetir mutação', async () => {
+    const db = await initDb();
+    try {
+      run('CREATE TABLE a2_probe (value INTEGER)');
+      await flush();
+      const critical = new CriticalOperations({flush,status:getPersistenceStatus,transaction});
+      storage.set.mockRejectedValueOnce(new Error('quota'));
+      await expect(critical.execute(() => run('INSERT INTO a2_probe VALUES (1)'))).rejects.toThrow('persistência pendente');
+      expect(critical.state).toBe('pending');
+      await critical.recover();
+      const SQL = await initSqlJs();
+      const snapshot = new SQL.Database(storage.set.mock.calls.at(-1)![1] as Uint8Array);
+      try { expect(snapshot.exec('SELECT value FROM a2_probe')[0].values).toEqual([[1]]); }
+      finally { snapshot.close(); }
+    } finally { db.close(); }
+  });
+});
+
+describe('A.2 — guarda compartilhada de mutações', () => {
+  beforeEach(() => {
+    setDatabaseForTests(null);
+    vi.resetAllMocks();
+    storage.get.mockResolvedValue(undefined);
+    storage.set.mockResolvedValue(undefined);
+  });
+  afterEach(async () => {
+    if (criticalDatabase.state === 'pending') {
+      storage.set.mockResolvedValue(undefined);
+      await criticalDatabase.recover();
+    }
+    setDatabaseForTests(null);
+  });
+  it('A2-DB-03 bloqueia mutações externas durante execução', async () => {
+    await initDb();
+    run('CREATE TABLE a2_guard (value INTEGER)');
+    await flush();
+    const operation = criticalDatabase.execute(() => run('INSERT INTO a2_guard VALUES (1)'));
+    expect(() => run('INSERT INTO a2_guard VALUES (2)')).toThrow('bloqueadas');
+    expect(() => transaction(() => 1)).toThrow('bloqueadas');
+    await operation;
+  });
+  async function pending() {
+    await initDb();
+    run('CREATE TABLE a2_guard (value INTEGER)');
+    await flush();
+    storage.set.mockRejectedValueOnce(new Error('quota'));
+    await expect(criticalDatabase.execute(() => run('INSERT INTO a2_guard VALUES (1)'))).rejects.toThrow('persistência pendente');
+  }
+  it('A2-DB-04 bloqueia mutações durante pendência', async () => {
+    await pending();
+    expect(() => run('INSERT INTO a2_guard VALUES (2)')).toThrow('bloqueadas');
+    expect(() => transaction(() => 1)).toThrow('bloqueadas');
+  });
+  it('A2-DB-05 bloqueia restauração durante pendência', async () => {
+    await pending();
+    await expect(importDatabase(exportDatabase())).rejects.toThrow('bloqueadas');
+  });
+  it('A2-DB-06 bloqueia reset durante pendência', async () => {
+    await pending();
+    await expect(resetDatabase()).rejects.toThrow('bloqueadas');
+    expect(storage.del).not.toHaveBeenCalled();
+  });
+  it('A2-DB-07 libera mutações após recuperação', async () => {
+    await pending();
+    await criticalDatabase.recover();
+    run('INSERT INTO a2_guard VALUES (2)');
+    await flush();
+    const SQL = await initSqlJs();
+    const snapshot = new SQL.Database(storage.set.mock.calls.at(-1)![1] as Uint8Array);
+    try { expect(snapshot.exec('SELECT value FROM a2_guard ORDER BY value')[0].values).toEqual([[1],[2]]); }
+    finally { snapshot.close(); }
+  });
+  it('A2-DB-08 mantém bloqueio após nova falha de recuperação', async () => {
+    await pending();
+    storage.set.mockRejectedValueOnce(new Error('quota'));
+    await expect(criticalDatabase.recover()).rejects.toThrow('quota');
+    expect(criticalDatabase.state).toBe('pending');
+    expect(() => run('INSERT INTO a2_guard VALUES (2)')).toThrow('bloqueadas');
+    await criticalDatabase.recover();
+  });
 });

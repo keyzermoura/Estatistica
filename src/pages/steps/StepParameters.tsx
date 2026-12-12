@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -69,7 +70,7 @@ export function StepParameters({ bundle, goTo, reload }: StepProps) {
     toast.push('Sugestão de parâmetros aplicada. Revise as justificativas.');
   };
 
-  const persist = (): boolean => {
+  const persist = async (): Promise<boolean> => {
     if (locked) return false;
     if (selectedCount === 0) {
       toast.push('Selecione ao menos um parâmetro para validar.', 'danger');
@@ -78,15 +79,17 @@ export function StepParameters({ bundle, goTo, reload }: StepProps) {
     setSaving(true);
     try {
       const actor = bundle.validation.responsible.trim() || 'sistema';
-      saveParameters(
-        bundle.validation.id,
-        parameters,
-        actor,
-        'Parâmetros e critérios salvos',
-      );
-      if (bundle.validation.status === 'draft') {
-        updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
-      }
+      await criticalDatabase.execute(() => {
+        saveParameters(
+          bundle.validation.id,
+          parameters,
+          actor,
+          'Parâmetros e critérios salvos',
+        );
+        if (bundle.validation.status === 'draft') {
+          updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
+        }
+      });
       toast.push('Parâmetros e critérios salvos.');
       reload();
       return true;
@@ -133,8 +136,8 @@ export function StepParameters({ bundle, goTo, reload }: StepProps) {
               <Save className="h-4 w-4" /> Salvar
             </Button>
             <Button
-              onClick={() => {
-                if (persist()) goTo(2);
+              onClick={async () => {
+                if (await persist()) goTo(2);
               }}
               disabled={locked}
               loading={saving}

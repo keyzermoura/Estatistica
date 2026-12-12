@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -652,7 +653,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     setItems((prev) => prev.filter((row) => row.id !== id));
   };
 
-  const saveUncertainty = () => {
+  const saveUncertainty = async () => {
     if (locked) return;
     if (items.some((item) => !item.source.trim())) {
       toast.push('Toda fonte de incerteza precisa de um nome.', 'danger');
@@ -670,10 +671,12 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         };
       });
       const actor = bundle.validation.responsible.trim() || 'sistema';
-      replaceUncertainty(bundle.validation.id, normalized, actor);
-      if (bundle.validation.status === 'draft') {
-        updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
-      }
+      await criticalDatabase.execute(() => {
+        replaceUncertainty(bundle.validation.id, normalized, actor);
+        if (bundle.validation.status === 'draft') {
+          updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
+        }
+      });
       toast.push('Orçamento de incerteza salvo.');
       reload();
     } catch (error) {
@@ -690,12 +693,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
     setFreezing(true);
     try {
-      clearAnalyses(bundle.validation.id);
-      for (const parameter of analysis.parameters) {
-        saveAnalysis({
+      const records = await Promise.all(analysis.parameters.map(async (parameter) => ({
           validationId: bundle.validation.id,
           parameterKey: parameter.key,
-          kind: 'auto',
+          kind: 'auto' as const,
           inputHash: await objectHash({
             measurements: bundle.measurements,
             parameter: parameter.key,
@@ -717,8 +718,11 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
             results: parameter.results,
             generatedAt: analysis.generatedAt,
           },
-        });
-      }
+      })));
+      await criticalDatabase.execute(() => {
+        clearAnalyses(bundle.validation.id);
+        for (const record of records) saveAnalysis(record);
+      });
       toast.push(`${analysis.parameters.length} resultado(s) congelado(s) no banco.`);
       reload();
     } catch (error) {
