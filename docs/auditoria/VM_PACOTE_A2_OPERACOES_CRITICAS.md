@@ -24,3 +24,6 @@ CI 48872746689: 37 arquivos, 334 testes aprovados. Dashboard protege criação p
 
 ## A.2.6 — bloqueio e recuperação
 CI 48873206675: 336 testes aprovados, incluindo A2-DB-01/02. Implementados observadores de estado, guarda de mutação em run/transaction/import/reset, autorização síncrona restrita à transação crítica e aviso global com recuperação sem replay. A guarda é local à instância; não resolve concorrência entre abas, operações de restore/reset já iniciadas ou acesso direto ao objeto SQLite. Revisão de atualização da interface após recuperação, testes específicos e CI pendentes.
+
+## A.2.7 — qualificação da guarda (bloco 1)
+CI 48995651757: 336 testes aprovados. Adicionados A2-DB-03 a 08 usando controlador compartilhado, SQLite real e armazenamento simulado: bloqueio durante execução/pendência, import/reset, liberação e nova falha. Execução pendente. Testes E2E e específicos de operações institucionais permanecem pendentes; não constitui aceite final.
