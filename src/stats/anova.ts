@@ -294,7 +294,7 @@ export function anovaTwoWay(
   const dfA = aN - 1;
   const dfB = bN - 1;
   const dfAB = dfA * dfB;
-  const dfE = data.length - aN * bN * n;
+  const dfE = data.length - cells.size;
   const msA = ssa / dfA;
   const msB = ssb / dfB;
   const msAB = ssab / dfAB;
