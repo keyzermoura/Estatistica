@@ -1,0 +1,2 @@
+# VM-B02 — GRR aninhado: estimandos
+CI anterior 49021313465 success. B02-13/14 caracterizam o contrato existente, não aprovam sua adequação universal. Dados B02-09: variâncias residual 2, amostra 7, operador aleatório 96. Aleatório: GRR 98, total 105. Fixo: GRR 2, total condicional 9; operador não estimável como componente populacional. Diferenças sistemáticas entre operadores fixos não desaparecem e devem ser avaliadas separadamente; não interpretar a redução de GRR como melhoria física. Critérios de aceitação e seleção de modelo não alterados. CI pendente.

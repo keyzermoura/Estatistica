@@ -1,0 +1,3 @@
+# VM-B02 — Homogeneidade
+CI anterior 49021532553 success. B02-15/16: três grupos n=3, variâncias amostrais iguais a 1, C=1/3, R=1. No segundo caso médias 2,12,22, SQ entre=600, QM entre=300, QM residual=1, F=300 (2,6). B02-17: variâncias todas nulas, testes de razão indefinidos. CI pendente.
+NC-B02-004 (proposta P0): grupos com n<2 são excluídos e o restante pode receber pass; avaliar bloqueio de decisão quando grupo planejado ausente. Não rejeição não prova homogeneidade/equivalência; revisar poder, margem prática, representatividade, multiplicidade e adequação do teste de Cochran desbalanceado. Nenhuma mudança de critério nesta entrega.
