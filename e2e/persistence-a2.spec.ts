@@ -106,3 +106,33 @@ for (const id of [3,4,5,6]) {
     expect(result).toEqual({rejected:true,state:id===6?'idle':'pending',ok:true});
   });
 }
+
+test('A2-E2E-08: complete evidence archive from persisted study',async ({page})=>{
+ await page.goto('/');
+ await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ const result=await page.evaluate(async()=>{
+  const dp='/src/lib/db.ts',cp='/src/lib/criticalDatabase.ts',rp='/src/lib/repository.ts',fp='/e2e/fixtures/a2-study.ts',ep='/src/lib/export.ts',ap='/src/stats/analysis.ts';
+  const db=await import(/* @vite-ignore */ dp) as typeof import('../src/lib/db');
+  const {criticalDatabase:c}=await import(/* @vite-ignore */ cp) as typeof import('../src/lib/criticalDatabase');
+  const r=await import(/* @vite-ignore */ rp) as typeof import('../src/lib/repository');
+  const f=await import(/* @vite-ignore */ fp) as typeof import('./fixtures/a2-study');
+  const e=await import(/* @vite-ignore */ ep) as typeof import('../src/lib/export');
+  const a=await import(/* @vite-ignore */ ap) as typeof import('../src/stats/analysis');
+  const v=await c.execute(()=>{
+   const m=r.saveMethod(f.makeMethod('a2-zip'));
+   const v=r.createValidation(m.id,'Evidence qualification','Ana');
+   r.replaceMeasurements(v.id,[1,2,3].map(i=>f.makeMeasurement(v.id,'zip-m'+i,i)),'Ana');
+   r.saveReport(f.makeDraftReport(v.id,v.version),'Ana');
+   return v;
+  });
+  return c.readConfirmed(async()=>{
+   const b=r.getBundle(v.id)!;
+   const analysis=a.analyzeValidation(b.parameters,b.measurements,b.method.criteria);
+   const bytes=await e.buildEvidenceZip(b,analysis,b.report!,db.exportDatabase());
+   return {length:bytes.length,magic:Array.from(bytes.slice(0,4)),measurements:b.measurements.length};
+  });
+ });
+ expect(result.length).toBeGreaterThan(0);
+ expect(result.magic).toEqual([80,75,3,4]);
+ expect(result.measurements).toBe(3);
+});
