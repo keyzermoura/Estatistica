@@ -1,0 +1,4 @@
+# VM-B02 — referência aninhada
+CI anterior 49000180705 success. Testes existentes nested.test.ts incluem Montgomery 14-1 e comparação interna ISO 5725; não substituir.
+B02-09: y=10a+4b+2r, a=0..2, b,r=0..1. Amostras subordinadas ao operador, r representa espécimes distintos em ensaio destrutivo. Média geral 13. SQ A=4*(100+0+100)=800; SQ B(A)=3*2*(4+4)=48; SQ E=6*(1+1)=12; total 860. GL 2,3,6,11; QM 400,16,2; F 25,8. EMS componentes A=(400-16)/4=96; B(A)=(16-2)/2=7; residual=2; total=105. B02-10 invariância à ordem. Tolerância 12 casas para caso inteiro exato. CI pendente.
+Limitação científica: residual de ensaio destrutivo pode incluir heterogeneidade entre espécimes; não equivale automaticamente à repetibilidade instrumental. Identidade, homogeneidade, amostragem e estimando devem ser qualificados no fluxo funcional. Não alterar critérios aprovados.
