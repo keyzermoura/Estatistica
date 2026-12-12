@@ -27,3 +27,6 @@ CI 48873206675: 336 testes aprovados, incluindo A2-DB-01/02. Implementados obser
 
 ## A.2.7 — qualificação da guarda (bloco 1)
 CI 48995651757: 336 testes aprovados. Adicionados A2-DB-03 a 08 usando controlador compartilhado, SQLite real e armazenamento simulado: bloqueio durante execução/pendência, import/reset, liberação e nova falha. Execução pendente. Testes E2E e específicos de operações institucionais permanecem pendentes; não constitui aceite final.
+
+## A.2.7.2 — navegador, bloco inicial
+CI 48996261252 aprovada: 37 arquivos, 342 testes, incluindo DB-03 a 08. Adicionados E2E-01/02/07 em Chromium com IndexedDB real e falha injetada em put, tabela de prova e recuperação pela interface. Workflow A2 executa também regressão A1 sem retries. Execução pendente. E2E-03 a 06 exigem fixtures institucionais e continuam pendentes; tabela de prova não qualifica aprovação, assinatura ou versionamento reais.
