@@ -1,2 +1,4 @@
 # VM-B01 — referências analíticas iniciais
 Cinco casos independentes por cálculo fechado, sem usar motor sob teste como oráculo. B01-01: soma 15, SS 10, variância 10/4, quartis 2/3/4. B01-02: três valores válidos, quatro excluídos, média 2 e variância 1. B01-03: CV indefinido com média zero. B01-04: x=0,1,2,3; y=2,2,4,8; resíduos 1,-1,-1,1 ortogonais ao intercepto e x; SSE=4, SSR=20, R²=20/24, gl=2. B01-05: Sxx=0, inclinação não estimável. Tolerância numérica inicial 12 casas decimais para exemplos pequenos exatos; não é critério metrológico. CI pendente. Comparações R/Python, distribuições e ANOVA ainda pendentes. Não constitui aceite VM-B.
+
+B01-06: grupos [1,2,3] e [4,5,6], SQ entre 13,5, SQ erro 4, F=13,5, gl=(1,4), p≈0,0213116411. B01-07: grupos [1,3] e [4,5,6], SQ entre 10,8, SQ erro 4, F=8,1. Gatilho CI ampliado para base A2. Execução pendente.

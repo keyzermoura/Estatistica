@@ -38,3 +38,23 @@ describe('VM-B01 independent analytical references', () => {
     expect(r.warnings.length).toBeGreaterThan(0);
   });
 });
+
+import { anovaOneWay } from '../anova';
+
+describe('VM-B01 ANOVA independent references', () => {
+  it('B01-06 balanced groups: exact sums and F', () => {
+    const r=anovaOneWay([{name:'A',values:[1,2,3]},{name:'B',values:[4,5,6]}]);
+    expect(r.rows[0].ss).toBeCloseTo(13.5,12);
+    expect(r.rows[1].ss).toBeCloseTo(4,12);
+    expect(r.rows[0].f).toBeCloseTo(13.5,12);
+    expect(r.dfError).toBe(4);
+    expect(r.rows[0].p).toBeCloseTo(0.0213116411287567,7);
+  });
+  it('B01-07 unequal group sizes: exact decomposition', () => {
+    const r=anovaOneWay([{name:'A',values:[1,3]},{name:'B',values:[4,5,6]}]);
+    expect(r.balanced).toBe(false);
+    expect(r.rows[0].ss).toBeCloseTo(10.8,12);
+    expect(r.rows[1].ss).toBeCloseTo(4,12);
+    expect(r.rows[0].f).toBeCloseTo(8.1,12);
+  });
+});
