@@ -1,3 +1,4 @@
+import { assertExportFresh } from '../../lib/exportFreshness';
 import { exportDatabase } from '../../lib/db';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useRef, useState } from 'react';
@@ -207,7 +208,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       if (!current) return;
       await criticalDatabase.readConfirmed(async () => {
       const fresh = getBundle(bundle.validation.id);
-      if (!fresh || JSON.stringify(fresh.report) !== JSON.stringify(current) || JSON.stringify(fresh.validation) !== JSON.stringify(bundle.validation) || JSON.stringify(fresh.analyses) !== JSON.stringify(bundle.analyses) || JSON.stringify(fresh.audit) !== JSON.stringify(bundle.audit) || JSON.stringify(fresh.versions) !== JSON.stringify(bundle.versions) || JSON.stringify(fresh.measurements) !== JSON.stringify(bundle.measurements) || JSON.stringify(fresh.parameters) !== JSON.stringify(bundle.parameters) || JSON.stringify(fresh.design) !== JSON.stringify(bundle.design) || JSON.stringify(fresh.method) !== JSON.stringify(bundle.method) || JSON.stringify(fresh.uncertainty) !== JSON.stringify(bundle.uncertainty)) throw new Error('Dados alterados. Recarregue o estudo antes de exportar.');
+      assertExportFresh(fresh, bundle, current);
       if (kind === 'docx') {
         const bytes = await buildReportDocx(bundle, analysis, current);
         downloadReportDocx(bytes, bundle);
