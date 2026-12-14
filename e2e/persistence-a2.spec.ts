@@ -265,7 +265,9 @@ for (const mode of ['tampered','quota','schema'] as const) {
     await expect(page.getByText(mode==='quota'?/A4 quota simulada/:/Versão real do esquema diverge do manifesto/).first()).toBeVisible();
    }finally{
     if(mode==='quota') await page.evaluate(()=>{
-     IDBObjectStore.prototype.put=(window as Window & {a4OriginalPut:typeof IDBObjectStore.prototype.put}).a4OriginalPut;
+     const original=(window as Window & {a4OriginalPut?:typeof IDBObjectStore.prototype.put}).a4OriginalPut;
+     if (!original) throw new Error('Função original IndexedDB ausente.');
+     IDBObjectStore.prototype.put=original;
     });
    }
   }
