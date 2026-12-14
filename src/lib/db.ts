@@ -10,7 +10,7 @@ import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { get, set } from 'idb-keyval';
 import { assertBackupIdentity } from './backupIdentity';
-import { initializeSchema } from './schema';
+import { initializeSchema, getSchemaVersion } from './schema';
 import { PersistenceController } from './persistenceController';
 
 import { acquireWriterLease, type WriterLease } from './writerLease';
@@ -196,12 +196,14 @@ export async function flush(): Promise<void> {
   await persist();
 }
 
+export function getActiveSchemaVersion(): number { return getSchemaVersion(db()); }
+
 export function exportDatabase(): Uint8Array {
   return db().export();
 }
 
 let replacing = false;
-async function replaceDatabase(bytes?: Uint8Array): Promise<void> {
+async function replaceDatabase(bytes?: Uint8Array, expectedSchema?: number): Promise<void> {
   assertMutationAllowed();
   if (replacing || txDepth !== 0) throw new Error('Substituição de banco em curso ou transação ativa.');
   if (!database || memoryOnly || !writerLease) throw new Error('Banco persistente exclusivo necessário.');
@@ -211,7 +213,10 @@ async function replaceDatabase(bytes?: Uint8Array): Promise<void> {
     await flush();
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     candidate = bytes ? new SQL.Database(bytes) : new SQL.Database();
-    if (bytes) assertBackupIdentity(candidate);
+    if (bytes) {
+      assertBackupIdentity(candidate);
+      if (expectedSchema !== undefined && getSchemaVersion(candidate) !== expectedSchema) throw new Error('Versão real do esquema diverge do manifesto.');
+    }
     candidate.run('PRAGMA foreign_keys = ON');
     initializeSchema(candidate);
     const integrity = candidate.exec('PRAGMA integrity_check');
@@ -230,9 +235,9 @@ async function replaceDatabase(bytes?: Uint8Array): Promise<void> {
   }
   listeners.forEach(listener => { try { listener(); } catch (error) { console.error(error); } });
 }
-export async function importDatabase(bytes: Uint8Array): Promise<void> {
+export async function importDatabase(bytes: Uint8Array, expectedSchema?: number): Promise<void> {
   if (!bytes.byteLength) throw new Error('Arquivo SQLite vazio.');
-  await replaceDatabase(bytes.slice());
+  await replaceDatabase(bytes.slice(), expectedSchema);
 }
 export async function resetDatabase(): Promise<void> {
   await replaceDatabase();

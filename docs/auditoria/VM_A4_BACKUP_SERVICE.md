@@ -1,0 +1,2 @@
+# VM-A4 — serviço de backup integrado
+Exportação via readConfirmed, snapshot SQLite e versão real do esquema. Restauração verifica ZIP/hash e compara versão declarada com real antes de migrar e persistir candidato. Interface ainda não conectada. Testes de integração, limites ZIP, proteção contra alterações durante leitura do arquivo antes da substituição e recuperação abrupta pendentes. CI anterior aprovado (49341515433 e 49341515937); novo CI pendente. Sem merge main.
