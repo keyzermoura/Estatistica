@@ -943,6 +943,13 @@ export function replaceMeasurements(
     ...normalizeMeasurement(measurement),
     validationId,
   }));
+  const previousLinks = new Map(before.map(m => [m.id, m.plannedRunId]));
+  for (const row of normalized) {
+    const previous = previousLinks.get(row.id);
+    if (previous && previous !== row.plannedRunId) {
+      throw new Error('A identidade da execução vinculada não pode ser alterada.');
+    }
+  }
   assertCollection(validationId, normalized);
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);

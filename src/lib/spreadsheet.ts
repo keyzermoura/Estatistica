@@ -11,6 +11,7 @@ import * as XLSX from 'xlsx';
 import { sha256 } from './utils';
 import type {
   DesignRecord,
+  DesignPlan,
   Measurement,
   MeasurementCondition,
   Method,
@@ -96,6 +97,20 @@ export function methodMetadataRows(method: Method) {
 export function measurementsToCsv(measurements: Measurement[]): string {
   const sheet = XLSX.utils.json_to_sheet(measurementRows(measurements));
   return XLSX.utils.sheet_to_csv(sheet, { FS: ';' });
+}
+
+// A mesma lista do plano alimenta a coleta, a prévia e o arquivo completo.
+export function physicalPlanCsv(plan: DesignPlan): string {
+  const meta = plan.physicalSchedule;
+  if (!meta || plan.runs.length !== meta.runs) throw new Error('Plano físico incompleto.');
+  const rows = plan.runs.map((r) => ({
+    Ordem: r.runOrder, 'ID da execução': r.plannedRunId, Dia: r.day,
+    Analista: r.analyst, Lote: r.lot, Amostra: r.sample, Parte: r.partId ?? '',
+    'Corpo de prova': r.specimen ?? '', 'Destrutivo (0/1)': r.destructive ? 1 : 0,
+    Réplica: r.replicate, Valor: '', Desenho: meta.destructive ? 'Aninhado' : 'Cruzado',
+    Semente: plan.input.seed, 'Bloco de sorteio': 'Dia × réplica', 'Algoritmo': meta.version,
+  }));
+  return XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows), { FS: ';', RS: '\r\n' });
 }
 
 export function buildMeasurementsXlsx(input: MeasurementWorkbookInput): Uint8Array {
@@ -275,7 +290,13 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
   const numeric = (v: unknown): number | null => {
     if (v === null || v === undefined || v === '') return null;
     if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-    const parsed = Number(String(v).trim().replace(',', '.').replace(/[^\d.+-eE]/g, ''));
+    const text = String(v).trim();
+    // Evite converter textos e códigos em números ou transformar células vazias em zero.
+    const normalizedNumber = /^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(text)
+      ? text.replace(/\./g, '').replace(',', '.')
+      : text.replace(',', '.');
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalizedNumber)) return null;
+    const parsed = Number(normalizedNumber);
     return Number.isFinite(parsed) ? parsed : null;
   };
   const text = (v: unknown): string => (v === null || v === undefined ? '' : String(v).trim());
@@ -343,7 +364,8 @@ export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): Import
   const workbook =
     isZip || isOle
       ? XLSX.read(bytes, { type: 'array' })
-      : XLSX.read(new TextDecoder('utf-8').decode(bytes), { type: 'string' });
+      // Sem raw, o leitor converte 37,25 em 3725 antes de o parser pt-BR receber o valor.
+      : XLSX.read(new TextDecoder('utf-8').decode(bytes), { type: 'string', raw: true });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) throw new Error('A planilha não possui abas.');
   const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], {
