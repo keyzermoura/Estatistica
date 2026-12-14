@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations]
+    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations, feat/vm-pe01-03-planejamento-experimental]
   workflow_dispatch:
 
 jobs:
@@ -26,6 +26,9 @@ jobs:
 
       - name: Typecheck
         run: npx tsc -b
+
+      - name: Reproduce exact PE-06 and PE-09 references
+        run: python3 scripts/vm_pe_referencias.py
 
       - name: Run tests
         run: npx vitest run

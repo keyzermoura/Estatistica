@@ -1,7 +1,7 @@
 name: VM A2 Browser Qualification
 on:
   pull_request:
-    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations]
+    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations, feat/vm-pe01-03-planejamento-experimental]
   workflow_dispatch:
 jobs:
   critical-browser:
