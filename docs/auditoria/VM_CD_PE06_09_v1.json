@@ -1,0 +1,77 @@
+{
+  "versao": "VM-CD-ref/1",
+  "X": {
+    "execucoes": 144,
+    "ids": 144,
+    "origens": 12,
+    "unidades": 12,
+    "sha256": "2799accb9c5c76cc69c8f529a132833226120aaad06455aed005ba64b4223f88"
+  },
+  "N": {
+    "execucoes": 144,
+    "ids": 144,
+    "origens": 24,
+    "unidades": 144,
+    "sha256": "7485a88221b1b4ade11c814fd81118a84ef4de9879908d87221a4275f36daa91"
+  },
+  "completo": {
+    "posto_aditivo": 3,
+    "posto_interacao": 4,
+    "B_menos_A_aditivo": true,
+    "B2_menos_A1_aditivo": true,
+    "media_B2_interacao": true,
+    "interacao": true
+  },
+  "sem_B2": {
+    "posto_aditivo": 3,
+    "posto_interacao": 3,
+    "B_menos_A_aditivo": true,
+    "B2_menos_A1_aditivo": true,
+    "media_B2_interacao": false,
+    "interacao": false
+  },
+  "operador_dia": {
+    "posto_aditivo": 2,
+    "posto_interacao": 2,
+    "B_menos_A_aditivo": false,
+    "B2_menos_A1_aditivo": true,
+    "media_B2_interacao": true,
+    "interacao": false
+  },
+  "operador_lote": {
+    "posto_aditivo": 2,
+    "posto_interacao": 2,
+    "B_menos_A_aditivo": false,
+    "B2_menos_A1_aditivo": true,
+    "media_B2_interacao": true,
+    "interacao": false
+  },
+  "posto_origem": [
+    2,
+    3
+  ],
+  "posto_unidade_erro": [
+    2,
+    1
+  ],
+  "momentos_regular": [
+    "16",
+    "2",
+    "7"
+  ],
+  "momentos_fronteira": [
+    "1",
+    "1",
+    "0"
+  ],
+  "momentos_negativo": [
+    "0",
+    "2",
+    "-1"
+  ],
+  "momentos_constante": [
+    "0",
+    "0",
+    "0"
+  ]
+}
