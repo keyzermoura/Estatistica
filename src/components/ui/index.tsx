@@ -589,12 +589,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ push }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2">
+      <div aria-live="polite" className="vm-notifications pointer-events-none fixed bottom-4 right-4 z-[60] flex w-full max-w-sm flex-col gap-2">
         {items.map((item) => (
           <div
             key={item.id}
             className={cn(
-              'pointer-events-auto flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-lift animate-fade-in',
+              'flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-lift animate-fade-in',
               item.tone === 'success' && 'border-emerald-200 bg-white text-emerald-900 dark:border-emerald-900 dark:bg-ink-900 dark:text-emerald-100',
               item.tone === 'danger' && 'border-rose-200 bg-white text-rose-900 dark:border-rose-900 dark:bg-ink-900 dark:text-rose-100',
               item.tone === 'info' && 'border-sky-200 bg-white text-sky-900 dark:border-sky-900 dark:bg-ink-900 dark:text-sky-100',

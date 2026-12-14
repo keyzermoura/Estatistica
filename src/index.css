@@ -128,3 +128,9 @@
     break-before: page;
   }
 }
+
+/* Deixar o rodapé e as ações dos diálogos livres de avisos temporários. */
+body:has([role="dialog"][aria-modal="true"]) .vm-notifications {
+  top: 1rem;
+  bottom: auto;
+}
