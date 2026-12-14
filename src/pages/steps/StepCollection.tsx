@@ -47,8 +47,8 @@ import { MeasurementRow, useVirtualTable } from './collection';
 const inputClass =
   'w-full rounded-lg border border-ink-200 bg-white px-2 py-1.5 text-xs text-ink-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:bg-ink-100 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100';
 
-function blankMeasurement(bundle: StepProps['bundle'], index: number): Measurement {
-  const run = bundle.design?.plan.runs[index];
+function blankMeasurement(bundle: StepProps['bundle'], index: number, fromPlan = false): Measurement {
+  const run = fromPlan || !bundle.design?.plan.physicalSchedule ? bundle.design?.plan.runs[index] : undefined;
   const destructiveFamily = bundle.method.family === 'physical-destructive';
   return {
     id: uid('m'),
@@ -288,7 +288,8 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         const matchSpecimen = (row.specimen ?? '').toLowerCase().includes(q);
         const matchNotes = (row.notes ?? '').toLowerCase().includes(q);
         const matchAnalyst = row.analyst.toLowerCase().includes(q);
-        if (!matchSample && !matchLot && !matchPart && !matchSpecimen && !matchNotes && !matchAnalyst) {
+        const matchRun = row.plannedRunId?.toLowerCase().includes(q);
+        if (!matchRun && !matchSample && !matchLot && !matchPart && !matchSpecimen && !matchNotes && !matchAnalyst) {
           return false;
         }
       }
@@ -408,7 +409,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push('Gere e salve um delineamento antes de preencher pelo plano.', 'danger');
       return;
     }
-    const rows = bundle.design.plan.runs.map((_, i) => blankMeasurement(bundle, i));
+    const rows = bundle.design.plan.runs.map((_, i) => blankMeasurement(bundle, i, true));
     setMeasurements(rows);
     setReferenceDrafts({});
     setPlanOpen(false);
@@ -941,6 +942,14 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
             </div>
           }
         />
+        {bundle.design?.plan.physicalSchedule && (
+          <div className="flex flex-wrap gap-2 px-4 pb-3 text-xs">
+            <strong data-testid="linked-count">
+              {new Set(measurements.map(row => row.plannedRunId).filter(Boolean)).size} de {bundle.design.plan.runs.length} execuções vinculadas
+            </strong>
+            <span>O ID aparece ao passar o cursor sobre a ordem. A busca aceita o ID da execução.</span>
+          </div>
+        )}
         {/* Barra de busca, filtros rápidos e controle da tabela */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-3 py-2 text-xs dark:border-ink-800 dark:bg-ink-950/30">
           <div className="flex flex-wrap items-center gap-2">
@@ -948,7 +957,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
               <Search className="pointer-events-none absolute left-2 top-2 h-3.5 w-3.5 text-ink-400" />
               <input
                 type="text"
-                placeholder="Buscar amostra, lote, analista..."
+                placeholder="Buscar amostra, lote, ID..."
                 className="w-48 rounded-lg border border-ink-200 bg-white py-1 pl-7 pr-2 text-xs text-ink-800 outline-none focus:border-brand-500 dark:border-ink-700 dark:bg-ink-900 dark:text-ink-100 sm:w-60"
                 value={filterSearch}
                 onChange={(e) => setFilterSearch(e.target.value)}
