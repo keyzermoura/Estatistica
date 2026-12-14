@@ -5,10 +5,20 @@ const MAX_ARCHIVE = 100*1024*1024;
 const MAX_DATABASE = 100*1024*1024;
 const MAX_MANIFEST = 64*1024;
 
+interface BoundedZipStream {
+ on(event:'data',callback:(chunk:Uint8Array)=>void): BoundedZipStream;
+ on(event:'error',callback:(error:Error)=>void): BoundedZipStream;
+ on(event:'end',callback:()=>void): BoundedZipStream;
+ pause():void;
+ resume():void;
+}
+
 function readBounded(file:JSZip.JSZipObject,limit:number):Promise<Uint8Array>{
  return new Promise((resolve,reject)=>{
   const chunks:Uint8Array[]=[];let size=0;let failed=false;
-  const stream=file.internalStream('uint8array');
+  const entry=file as JSZip.JSZipObject & {internalStream?:(type:'uint8array')=>BoundedZipStream};
+  if(typeof entry.internalStream!=='function'){reject(new Error('Leitura limitada de ZIP indisponível.'));return;}
+  const stream=entry.internalStream('uint8array');
   stream.on('data',(chunk:Uint8Array)=>{
    if(failed)return;
    size+=chunk.byteLength;
