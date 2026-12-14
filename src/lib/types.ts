@@ -405,6 +405,7 @@ export interface ReportDesignRisk {
 }
 
 export interface ReportContent {
+  configurationHash?: string;
   title: string;
   subtitle: string;
   laboratory: {

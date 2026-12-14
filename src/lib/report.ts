@@ -233,6 +233,7 @@ export async function composeReport(
         : configuredTitle
       : configuredTitle || `Relatório de Validação — ${bundle.method.name}`;
   const content: ReportContent = {
+    configurationHash: await objectHash(bundle.validation.reportConfig),
     title,
     subtitle: bundle.validation.title,
     laboratory: {
