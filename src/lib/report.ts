@@ -15,6 +15,7 @@ import {
   type ValidationBundle,
   type Verdict,
 } from './types';
+import { EXPANDED_MODEL_WARNING } from '../stats/physicalSchedule';
 import { evaluateDesignRisk } from '../stats/designRisk';
 import { fmt } from '../stats/distributions';
 import { attributeObservationsFrom } from '../stats/attribute-data';
@@ -146,7 +147,8 @@ export async function composeReport(
         })),
       }
     : null;
-  const designRiskAssessment = bundle.design
+  const expanded = analysis.descriptiveOnly || bundle.design?.plan.physicalSchedule?.expanded;
+  const designRiskAssessment = bundle.design && !expanded
     ? evaluateDesignRisk(bundle.design.input, bundle.method.family || 'analytical')
     : null;
   const reportDesignRisk: ReportDesignRisk | null = designRiskAssessment
@@ -258,7 +260,7 @@ export async function composeReport(
     dataSummary: dataSummary(bundle),
     parameterResults: analysis.parameters.map(parameterToReport),
     uncertainty: reportUncertainty,
-    conclusion: conclusionFor(analysis, bundle.method.validationType),
+    conclusion: expanded ? EXPANDED_MODEL_WARNING : conclusionFor(analysis, bundle.method.validationType),
     limitations: [...new Set(limitations)],
     assumptions: [
       ...new Set([
