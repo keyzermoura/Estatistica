@@ -218,6 +218,7 @@ export function buildDesignTemplateXlsx(
     })) ??
     Array.from({ length: 20 }, (_, i) => ({
       'Ordem': i + 1,
+      'ID da execução': '',
       'Nível': '',
       'Analista/Lab': '',
       'Dia': '',
@@ -240,8 +241,15 @@ export function buildDesignTemplateXlsx(
       'Texto': '',
       'Notas': '',
     }));
+  const physical = input.design?.plan.physicalSchedule;
   const sheet = XLSX.utils.json_to_sheet(rows.map(row => ({
     ...row, Fabricante: '', ...metadata(input, 'Modelo'),
+    ...(physical && input.validation && input.method ? {
+      Desenho: physical.destructive ? 'Aninhado' : 'Cruzado',
+      Semente: input.design?.seed,
+      'Bloco de sorteio': 'Dia × réplica',
+      Algoritmo: physical.version,
+    } : {}),
   })));
   XLSX.utils.book_append_sheet(workbook, sheet, 'Coleta');
   if (input.method) {

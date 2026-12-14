@@ -200,6 +200,10 @@ export function reviewSpreadsheet(
   }
   if (simulator && (vm || !['natureza', 'semente', 'specimen'].every((k) => keys.has(k))))
     review.errors.push('Cabeçalho do MétodoLab incompleto ou misturado com o do ValidaMétodo.');
+  if (simulator && (keys.has('destructive') || keys.has('partId') || keys.has('plannedRunId')))
+    review.errors.push(
+      'Use os campos Natureza e Corpo de prova do MétodoLab sem IDs locais adicionais.',
+    );
   if (!simulator && (keys.has('versaodosorteio') || simulatorCounts.some((k) => keys.has(k))))
     review.errors.push('Configuração sem o cabeçalho do MétodoLab.');
   if (
@@ -275,7 +279,8 @@ export function reviewSpreadsheet(
           throw new Error('Tipo de conteúdo desconhecido ou misturado.');
         review.content = get('conteudo');
       }
-      if (simulator || get('conteudo') === 'Plano') {
+      const plannedTemplate = get('conteudo') === 'Modelo' && design?.plan.physicalSchedule;
+      if (simulator || get('conteudo') === 'Plano' || plannedTemplate) {
         const schedule = {
           design: get('desenho'),
           seed: get('semente'),
@@ -322,12 +327,7 @@ export function reviewSpreadsheet(
         get('algoritmo') !== design?.plan.physicalSchedule?.version
       )
         throw new Error('Algoritmo diferente do plano salvo.');
-      if (
-        vm &&
-        (get('conteudo') === 'Plano' ||
-          (get('conteudo') === 'Modelo' && design?.plan.physicalSchedule)) &&
-        !get('plannedRunId')
-      )
+      if (vm && (get('conteudo') === 'Plano' || plannedTemplate) && !get('plannedRunId'))
         throw new Error('Falta o ID da execução do plano físico.');
       if (get('natureza') && !simulator) throw new Error('Natureza sem o cabeçalho do MétodoLab.');
       if (
@@ -375,7 +375,7 @@ export function reviewSpreadsheet(
       )
         throw new Error('Informe amostra, lote, dia e analista.');
       if (
-        (get('plannedRunId') || method.family === 'physical-destructive') &&
+        (get('plannedRunId') || (vm && physical) || method.family === 'physical-destructive') &&
         !simulator &&
         !get('destructive')
       )
@@ -396,8 +396,6 @@ export function reviewSpreadsheet(
         throw new Error(
           'Essa combinação de natureza e desenho do MétodoLab ainda não possui perfil de análise correspondente.',
         );
-      if (simulator && row.plannedRunId)
-        throw new Error('O arquivo do MétodoLab não admite vínculo automático por ID local.');
       if (row.plannedRunId && seen.has(row.plannedRunId))
         throw new Error('ID da execução duplicado.');
       if (

@@ -100,7 +100,9 @@ describe('PE-07 • conferência prévia, sem gravação parcial', () => {
         const out = reviewSpreadsheet(bytes, t);
         expect(out.errors).toEqual([]);
         expect(out.content).toBe('Resultados');
-        expect(out.rows).toEqual(measurements.map(({ id: _id, validationId: _validationId, ...row }) => row));
+        expect(out.rows).toEqual(
+          measurements.map(({ id: _id, validationId: _validationId, ...row }) => row),
+        );
       }
     });
   }
@@ -190,6 +192,27 @@ describe('PE-07 • conferência prévia, sem gravação parcial', () => {
     expect(
       reviewSpreadsheet(csv(destroyed + '\n' + destroyed.split('\n')[1]), n).errors.join(),
     ).toMatch(/já utilizado/);
+  });
+  it('conserva o sorteio do modelo, recusa semente trocada e admite um modelo avulso', () => {
+    const bytes = buildDesignTemplateXlsx(x);
+    expect(reviewSpreadsheet(bytes, x).schedule).toMatchObject({ seed: '4821', algorithm: 'PE-1' });
+    const changed = { ...x, design: { ...x.design, seed: 7 } };
+    expect(reviewSpreadsheet(bytes, changed).errors[0]).toMatch(/Semente/);
+    const loose = { ...x, design: null };
+    const sheet = readDataSheet(buildDesignTemplateXlsx(loose)).sheet;
+    const keys = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 })[0];
+    for (const [key, v] of Object.entries({
+      Parte: '0001',
+      'Destrutivo (0/1)': '0',
+      Réplica: '1',
+      Valor: '0,45',
+    })) {
+      sheet[XLSX.utils.encode_cell({ r: 1, c: keys.indexOf(key) })] = { t: 's', v };
+    }
+    const review = reviewSpreadsheet(workbook(sheet), loose);
+    expect(review.errors).toEqual([]);
+    expect(review.rows[0]).toMatchObject({ partId: '0001', value: 0.45 });
+    expect(review.rows[0].plannedRunId).toBeUndefined();
   });
   it('recusa fórmulas com valor em cache e preserva o código formatado como 0001', () => {
     const sheet = XLSX.utils.aoa_to_sheet([
