@@ -56,6 +56,28 @@ for (const destructive of [false, true]) {
     const reexported = page.waitForEvent('download');
     await csv.click();
     expect(await readFile(await (await reexported).path(), 'utf8')).toBe(file);
+    const comparison = page.getByTestId('pe04');
+    const summary = comparison.locator('summary');
+    await summary.press('Enter');
+    const examples = comparison.getByRole('button', { name: 'Exemplos X e N' });
+    await examples.press('Space');
+    await expect(examples).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('pe04-crossed')).toContainText('12 peças reutilizáveis');
+    await expect(page.getByTestId('pe04-nested')).toContainText('144 corpos de prova');
+    const reusable = comparison.getByLabel('A peça admite novas medições');
+    if (destructive) {
+      await expect(reusable).toBeDisabled();
+    } else {
+      await expect(page.getByTestId('pe04-mixed')).toContainText('Somente estudo');
+      await reusable.press('Space');
+    }
+    await expect(page.getByTestId('pe04-crossed')).toContainText('Inviável');
+    await expect(page.getByTestId('pe04-crossed')).toContainText('reuso');
+    await comparison.getByLabel('Há corpos equivalentes por origem').uncheck();
+    await expect(page.getByTestId('pe04-nested')).toContainText('Inviável');
+    await summary.press('Enter');
+    await expect(ids).toHaveText(planned.slice(0, 60));
+    await expect(csv).toBeEnabled();
     await page.getByRole('button', { name: 'Salvar e continuar' }).click();
     await page.getByRole('button', { name: 'Do plano' }).click();
     await page.getByRole('button', { name: /Preencher 144/ }).click();
