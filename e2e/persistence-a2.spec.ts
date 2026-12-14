@@ -225,3 +225,56 @@ test('A4-E2E-01: backup ZIP via interface, cancelamento e restauração',async (
  await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
  expect(await value()).toBe(42);
 });
+
+for (const mode of ['tampered','quota','schema'] as const) {
+ test('A4-E2E adverse: '+mode,async({page})=>{
+  await page.goto('/');
+  await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+  await page.goto('/#/settings');
+  const bytes=await page.evaluate(async(mode)=>{
+   const dp='/src/lib/db.ts',ap='/src/lib/backupArchive.ts';
+   const db=await import(/* @vite-ignore */ dp) as typeof import('../src/lib/db');
+   const a=await import(/* @vite-ignore */ ap) as typeof import('../src/lib/backupArchive');
+   db.run('CREATE TABLE a4_adverse (value INTEGER)');
+   db.run('INSERT INTO a4_adverse VALUES (42)');await db.flush();
+   const archive=await a.buildBackupArchive(db.exportDatabase(),{softwareVersion:'1.0.0',responsible:'Teste',schemaVersion:mode==='schema'?3:db.getActiveSchemaVersion()});
+   db.run('UPDATE a4_adverse SET value=99');await db.flush();
+   return Array.from(archive);
+  },mode);
+  let archive=Buffer.from(bytes);
+  if(mode==='tampered'){
+   const JSZip=(await import('jszip')).default;
+   const zip=await JSZip.loadAsync(archive);
+   const bank=await zip.file('banco.sqlite')!.async('uint8array');
+   bank[0]^=1;zip.file('banco.sqlite',bank);
+   archive=Buffer.from(await zip.generateAsync({type:'uint8array'}));
+  }
+  await page.locator('input[type=file][accept=".zip,application/zip"]').setInputFiles({name:'backup.zip',mimeType:'application/zip',buffer:archive});
+  if(mode==='tampered'){
+   await expect(page.getByText('Hash SHA-256 do backup divergente.',{exact:true})).toBeVisible();
+   await expect(page.getByText('Confirmar restauração de backup',{exact:true})).not.toBeVisible();
+  }else{
+   await expect(page.getByText('Confirmar restauração de backup',{exact:true})).toBeVisible();
+   if(mode==='quota') await page.evaluate(()=>{
+    const original=IDBObjectStore.prototype.put;
+    Object.assign(window,{a4OriginalPut:original});
+    IDBObjectStore.prototype.put=function(){throw new DOMException('A4 quota simulada','QuotaExceededError');};
+   });
+   try {
+    await page.getByRole('button',{name:'Restaurar e substituir dados',exact:true}).click();
+    await expect(page.getByText(mode==='quota'?/A4 quota simulada/:/Versão real do esquema diverge do manifesto/).first()).toBeVisible();
+   }finally{
+    if(mode==='quota') await page.evaluate(()=>{
+     IDBObjectStore.prototype.put=(window as Window & {a4OriginalPut:typeof IDBObjectStore.prototype.put}).a4OriginalPut;
+    });
+   }
+  }
+  await expect(page.getByText('Backup restaurado. Dados recarregados.',{exact:true})).not.toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+  expect(await page.evaluate(async()=>{
+   const path='/src/lib/db.ts';const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+   return db.row<{value:number}>('SELECT value FROM a4_adverse')?.value;
+  })).toBe(99);
+ });
+}

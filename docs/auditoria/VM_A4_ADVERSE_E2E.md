@@ -1,0 +1,2 @@
+# VM-A4 — cenários adversos de restauração
+Três testes Chromium: ZIP adulterado com CRC recalculado, falha simulada IndexedDB.put, divergência de versão declarada (3) e real (4). Todos devem rejeitar restauração e preservar valor 99 após reload. Dados sintéticos preparados via API interna; seleção e confirmação pela interface. CI anterior aprovado 49343910949/49343911243. Novos testes pendentes. Encerramento abrupto e limites de descompressão ainda pendentes. Sem merge main.
