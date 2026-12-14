@@ -87,6 +87,8 @@
 
 ## B.7.7 · Auditoria
 
+B7-54, B7-57 e B7-68 · Evidência parcial em [PR #23](https://github.com/keyzermoura/Estatistica/pull/23), commit 60d0094. O teste cobre falha de gravação da configuração e verificação do pacote pela tela. Limites e reprodução no [Roadmap Mestre](../ROADMAP_MESTRE.md). Sem encerramento.
+
 | ID | Achado histórico | Severidade | ME | Estado | Ação proposta |
 |---|---|---|---|---|---|
 | B7-51 | `verifyAuditChain()` aceita um registro sem `current_hash`: a verificação só compara o hash quando o campo está preenchido. Uma trilha incompleta pode, portanto, ser classificada como íntegra. | Crítica | 01 | V | Rejeitar elo ausente ou modificado |
