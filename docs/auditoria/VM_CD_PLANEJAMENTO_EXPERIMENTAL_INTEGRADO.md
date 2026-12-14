@@ -8,7 +8,7 @@
 
 Antes da coleta, o laboratório deve conseguir saber de quanto material precisa e quais perguntas o desenho permite responder. Depois da coleta, deve conseguir reconstruir a ordem prevista, identificar cada resultado e justificar os desvios e os limites da análise.
 
-O [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) implementa PE-01, PE-02 e PE-03 em branch isolada. A troca de arquivos e algumas salvaguardas antecipam partes de PE-07 e PE-08. A qualificação de um modelo de vários dias ou lotes continua pendente. A análise desses planos físicos permanece descritiva e o resultado conjunto fica **não avaliado**.
+O [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) implementa PE-01, PE-02 e PE-03 em branch isolada. O [PR #27](https://github.com/keyzermoura/Estatistica/pull/27), derivado do #24, acrescenta o comparador PE-04 e a conferência de coleta PE-07. [Dicionário VM-PE/1](https://github.com/keyzermoura/Estatistica/blob/28fc07151722a7e91a4b095e73a8eb6d6e4f0969/docs/auditoria/VM_CD_PE04_07_INTERCAMBIO.md) · [Referências VM-CD-ref/1](https://github.com/keyzermoura/Estatistica/blob/28fc07151722a7e91a4b095e73a8eb6d6e4f0969/docs/auditoria/VM_CD_PE06_09_REFERENCIAS.md). A reconciliação PE-08 permanece parcial. A qualificação de um modelo de vários dias ou lotes continua pendente. A análise desses planos físicos permanece descritiva e o resultado conjunto fica **não avaliado**.
 
 Este documento desdobra a proposta original em nove itens. Os critérios e casos adicionais abaixo são propostas de verificação. O [roadmap aprovado em 12/12](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) mantém suas oito macroentregas, prazos indicativos e decisões. Não há novo aceite, alteração dos critérios científicos, integração com LIMS ou liberação para uso institucional.
 
@@ -88,6 +88,6 @@ A [matriz](VM_CD_MATRIZ_PE.md) separa o que foi implementado, testado e proposto
 ## Ordem de trabalho
 
 1. Preservar o [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) como referência de engenharia. Repetir os casos da matriz na versão comum de ME-03.
-2. Preparar a comparação PE-04 e o dicionário de dados PE-07. Definir a reconciliação PE-08 antes de interpretar a coleta. Desenvolver a parte operacional de PE-05 com premissas explícitas.
-3. Preparar PE-06 e as referências PE-09 em paralelo **antes** de habilitar a inferência ampliada ou as previsões estatísticas de PE-05. O plano VM-B orienta os lotes aplicáveis, inclusive B02, B04 e B06.
+2. Revalidar a comparação PE-04 e a troca de arquivos PE-07 na versão comum. Definir a reconciliação PE-08 antes de interpretar a coleta. Desenvolver a parte operacional de PE-05 com premissas explícitas.
+3. Revisar os casos PE-06 e confrontar os modelos com referências PE-09 **antes** de habilitar a inferência ampliada ou as previsões estatísticas de PE-05. O plano VM-B orienta os lotes aplicáveis, inclusive B02, B04 e B06.
 4. Executar os casos do [plano por perfil](VM_CD_PLANO_QUALIFICACAO.md) até relatório, assinatura, aprovação, nova versão e auditoria. Documentar desvios e decisões separadas para G3 e G4. Um parecer de adequação do método não determina, por si só, a conformidade do item medido.

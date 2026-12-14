@@ -27,8 +27,8 @@ d687ea170cbe70452c426f963087fa7a0738a66e; PR20. ME-01 em execução; ME-04 e ME-
 | Itens | Situação em 14/12 | Próxima verificação |
 |---|---|---|
 | PE-01 a PE-03 | Sorteio, identidade e dimensionamento implementados no [PR #24](https://github.com/keyzermoura/Estatistica/pull/24), em revisão | Repetir na versão comum de ME-03 |
-| PE-04 a PE-06 | Comparação, simulação de recursos e estimabilidade especificadas | Preparar cenários e referências antes de ampliar a inferência |
-| PE-07 e PE-08 | Intercâmbio e reconciliação com cobertura parcial no PR #24 | Completar a identificação das linhas, os desvios e a proveniência por versão |
-| PE-09 | Qualificação independente proposta em conjunto com ME-04 | Fixar modelos, referências e tolerâncias aplicáveis antes de comparar resultados |
+| PE-04 e PE-05 | O [PR #27](https://github.com/keyzermoura/Estatistica/pull/27) implementa o comparador de desenhos físicos. Simulação de recursos em proposta | Conferir T04 na versão comum e preparar T05 com premissas operacionais |
+| PE-07 e PE-08 | [Dicionário VM-PE/1](https://github.com/keyzermoura/Estatistica/blob/28fc07151722a7e91a4b095e73a8eb6d6e4f0969/docs/auditoria/VM_CD_PE04_07_INTERCAMBIO.md) e prévia com balanço, unidade e origem no PR #27 | Revalidar por perfil. Reconciliar o plano integral e os desvios em T08 |
+| PE-06 e PE-09 | [Referências VM-CD-ref/1](https://github.com/keyzermoura/Estatistica/blob/28fc07151722a7e91a4b095e73a8eb6d6e4f0969/docs/auditoria/VM_CD_PE06_09_REFERENCIAS.md) e comparação de contagens e IDs | Rever os modelos de ME-04, os contrastes e as tolerâncias antes de ampliar a inferência |
 
-Manter as janelas e os critérios do plano aprovado. A execução de testes do PR #24 não concede aceite de G3 ou G4. O [plano de qualificação](VM_CD_PLANO_QUALIFICACAO.md) descreve os casos a verificar nos cinco perfis.
+Manter as janelas e os critérios do plano aprovado. A execução de testes dos PRs #24 e #27 não concede aceite de G3 ou G4. O [plano de qualificação](VM_CD_PLANO_QUALIFICACAO.md) descreve os casos a verificar nos cinco perfis.
