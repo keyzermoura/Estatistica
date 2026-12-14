@@ -31,6 +31,7 @@ test('cria validação de atributo, importa coleta e aplica o gabarito', async (
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: attributeWorkbook(),
   });
+  await page.getByRole('button', { name: 'Aplicar à coleta' }).click();
   await expect(page.getByText(/16 linha\(s\) importadas/)).toBeVisible();
 
   const gabarito = cardByHeading(page, 'Gabarito de referência');

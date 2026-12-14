@@ -48,7 +48,7 @@ function baseName(bundle: ValidationBundle): string {
 
 export function downloadMeasurementsCsv(bundle: ValidationBundle) {
   downloadText(
-    `\ufeff${measurementsToCsv(bundle.measurements)}`,
+    `\ufeff${measurementsToCsv(bundle.measurements, bundle)}`,
     `${baseName(bundle)}-dados.csv`,
     'text/csv;charset=utf-8',
   );
@@ -827,7 +827,7 @@ export async function buildEvidenceZip(
   const sqlite = confirmedSqlite.slice();
   const zip = new JSZip();
   const folder = zip.folder(baseName(bundle)) ?? zip;
-  const csv = measurementsToCsv(bundle.measurements);
+  const csv = measurementsToCsv(bundle.measurements, bundle);
   const methodJson = JSON.stringify(
     {
       ...methodMetadataRows(bundle.method)[0],

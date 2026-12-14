@@ -1,3 +1,5 @@
+import type { ImportSource } from './importReview';
+import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
 /**
  * Repositório: CRUD tipado, auditoria e versionamento.
@@ -901,34 +903,8 @@ function assertCollection(validationId: string, measurements: Measurement[]) {
   assertMeasurementIdentities(measurements, methodFamilyForValidation(validationId));
   if (!measurements.some((m) => m.plannedRunId)) return;
   const planned = new Map(getDesign(validationId)?.plan.runs.map((r) => [r.plannedRunId, r]));
-  // Um rótulo real pode substituir o código sintético, desde que a
-  // correspondência seja um para um em todas as leituras vinculadas.
-  const codes = new Map<string, string>();
-  const labels = new Map<string, string>();
-  function bind(field: string, code: string, label: string) {
-    const key = JSON.stringify([field, code]);
-    const value = JSON.stringify([field, label.trim()]);
-    if ((codes.has(key) && codes.get(key) !== value) ||
-        (labels.has(value) && labels.get(value) !== key)) {
-      throw new Error(`Identificação inconsistente de ${field} na coleta vinculada.`);
-    }
-    codes.set(key, value);
-    labels.set(value, key);
-  }
-  for (const m of measurements) {
-    if (!m.plannedRunId) continue;
-    const run = planned.get(m.plannedRunId);
-    if (!run) throw new Error(`Execução ${m.plannedRunId} ausente do delineamento salvo.`);
-    bind('analista', run.analyst, m.analyst);
-    bind('dia', run.day, m.day);
-    bind('lote', run.lot, m.lot);
-    bind('amostra', run.sample, JSON.stringify([m.lot.trim(), m.sample.trim()]));
-    if (run.partId) bind('peça', run.partId, m.partId ?? '');
-    if (m.destructive !== run.destructive || m.replicate !== run.replicate ||
-        !m.day.trim() || !m.analyst.trim() || !m.lot.trim() || !m.sample.trim()) {
-      throw new Error(`Linha ${m.runOrder} incompatível com a execução ${m.plannedRunId}. Confira natureza, réplica, dia, analista, lote e amostra.`);
-    }
-  }
+  const check = createLinkCheck(planned);
+  for (const m of measurements) check(m);
 }
 
 export function replaceMeasurements(
@@ -936,6 +912,7 @@ export function replaceMeasurements(
   measurements: Measurement[],
   actor = 'sistema',
   reason = '',
+  source?: ImportSource,
 ): Measurement[] {
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
@@ -943,6 +920,15 @@ export function replaceMeasurements(
     ...normalizeMeasurement(measurement),
     validationId,
   }));
+  const retained = new Set(normalized.map(m => m.id));
+  if (source && (
+    source.study !== validationId || source.version !== getValidation(validationId)?.version ||
+    !/^[0-9a-f]{64}$/.test(source.sha256) || source.accepted < 1 ||
+    source.accepted !== source.links.length || source.accepted + source.pending !== source.total ||
+    new Set(source.links.map(link => link.measurementId)).size !== source.accepted ||
+    new Set(source.links.map(link => link.line)).size !== source.accepted ||
+    !source.links.some(link => retained.has(link.measurementId))
+  )) throw new Error('Origem da importação inconsistente. Revise o arquivo ou limpe a tabela.');
   const previousLinks = new Map(before.map(m => [m.id, m.plannedRunId]));
   for (const row of normalized) {
     const previous = previousLinks.get(row.id);
@@ -995,7 +981,14 @@ export function replaceMeasurements(
       'replace',
       actor,
       { count: before.length, measurements: before },
-      { count: normalized.length, measurements: normalized },
+      {
+        count: normalized.length,
+        measurements: normalized,
+        ...(source ? { importSource: {
+          ...source,
+          retained: source.links.filter(link => retained.has(link.measurementId)).length,
+        } } : {}),
+      },
       reason,
     );
   });

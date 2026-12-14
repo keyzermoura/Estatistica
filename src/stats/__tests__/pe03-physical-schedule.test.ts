@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import references from '../../../docs/auditoria/VM_CD_PE06_09_v1.json';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DESIGN_INPUT, type DesignInput } from '../../lib/types';
 import {
@@ -39,6 +41,18 @@ describe.each(scenarios)(
     const plan = buildDesign(input, { profileId });
     const runs = plan.runs;
     const destructive = input.designType === 'nested_destructive';
+    it('PE-09 • confere todos os IDs e contagens com a enumeração independente v1', () => {
+      const ids = runs.map(r => r.plannedRunId).sort();
+      const expected = destructive ? references.N : references.X;
+      expect({
+        execucoes: runs.length,
+        ids: new Set(ids).size,
+        origens: new Set(runs.map(r => r.sample)).size,
+        unidades: new Set(runs.map(r => r.partId || r.specimen)).size,
+        sha256: createHash('sha256').update(ids.join('\n'), 'utf8').digest('hex'),
+      }).toEqual(expected);
+    });
+
     it('confere o produto cartesiano completo e o consumo físico', () => {
       expect(plan.physicalSchedule).toMatchObject({
         version: 'PE-1',

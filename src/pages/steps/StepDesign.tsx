@@ -25,6 +25,7 @@ import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
 import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
+import { PhysicalComparison } from '../../components/PhysicalComparison';
 import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
 import { StepShell } from '../../components/wizard';
@@ -412,6 +413,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
           </CardBody>
         </Card>
       )}
+      {isPhysical && <PhysicalComparison input={input} />}
       {draft?.expanded && <Alert tone="warning" title="Planejamento e coleta">{EXPANDED_MODEL_WARNING}</Alert>}
       {!isPhysical && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {attribute ? (
@@ -1077,7 +1079,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               <Badge tone="outline">semente {plan.input.seed}</Badge>
               {schedule && (
                 <Button variant="outline" size="sm" disabled={!!issue || stale}
-                  onClick={() => downloadText('\uFEFF' + physicalPlanCsv(plan),
+                  onClick={() => downloadText('\uFEFF' + physicalPlanCsv(plan, bundle),
                     `plano-${plan.input.designType}-${plan.input.seed}.csv`, 'text/csv;charset=utf-8')}>
                   <Download className="h-4 w-4" /> Exportar plano CSV
                 </Button>

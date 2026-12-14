@@ -23,6 +23,8 @@ import {
   updateMeasurement,
   verifyValidationAuditTrail,
 } from '../repository';
+import { reviewSpreadsheet, importSource } from '../importReview';
+import { computeBufferSha256, importedToMeasurements } from '../spreadsheet';
 import { composeReport } from '../report';
 import { EXPANDED_MODEL_WARNING } from '../../stats/physicalSchedule';
 import { seedSutureVerification } from '../seed';
@@ -162,6 +164,31 @@ describe('repositório e persistência SQLite', () => {
   afterEach(() => {
     setDatabaseForTests(null);
     db.close();
+  });
+
+  it('PE-07 registra arquivo, versão e linhas no mesmo evento e recusa origem inconsistente', async () => {
+    const method = saveMethod(makeMethod('pe7'));
+    const { id, version } = createValidation(method.id, 'Medidas fictícias', 'Ana');
+    const bundle = getBundle(id)!;
+    const buffer = new TextEncoder().encode('Amostra;Valor;Unidade\n01;1,25;mg/L\n02;;mg/L\n03;2;mg/L');
+    const sha256 = await computeBufferSha256(buffer);
+    const review = reviewSpreadsheet(buffer, bundle);
+    const rows = importedToMeasurements(review.rows, id);
+    const source = importSource(review, 'prévia.csv', sha256, bundle, rows);
+    replaceMeasurements(id, rows, 'Ana', 'Importação revisada', source);
+    const last = listAudit(id).find(e => e.entity === 'measurements' && e.action === 'replace');
+    expect(last?.after).toMatchObject({
+      count: 2, importSource: {
+        sha256, fileName: 'prévia.csv', contract: 'Legado', study: id, version, unit: 'mg/L',
+        total: 3, accepted: 2, pending: 1, retained: 2,
+        links: [{ line: 2, measurementId: rows[0].id }, { line: 4, measurementId: rows[1].id }],
+      },
+    });
+    for (const change of [{ study: 'outro' }, { version: version + 1 }, { sha256: '' }, { total: 4 }]) {
+      expect(() => replaceMeasurements(id, [rows[1]], 'Ana', '', { ...source, ...change })).toThrow(/Origem/);
+    }
+    expect(getBundle(id)?.measurements).toHaveLength(2);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
   it('PE-02 preserva a execução no SQLite e rejeita colisões sem apagar a coleta', () => {
