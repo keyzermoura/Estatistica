@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { attributeWorkbook, cardByHeading } from './helpers';
+import { attributeWorkbook, cardByHeading, declareTestOperator } from './helpers';
 
 test('cria validação de atributo, importa coleta e aplica o gabarito', async ({
   page,
 }) => {
-  await page.goto('/');
+  await declareTestOperator(page);
+  await page.getByRole('link', { name: 'Painel', exact: true }).click();
   await page
     .getByRole('main')
     .getByRole('button', { name: 'Nova validação' })
