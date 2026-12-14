@@ -11,6 +11,8 @@ import {
   METHOD_FAMILY_VALUES,
   type Method,
   type MethodFamily,
+  type RunRow,
+  type Measurement,
 } from './types';
 
 export interface MeasurementIdentity {
@@ -106,4 +108,39 @@ export function assertMeasurementIdentities(
     visible.push(`… e mais ${issues.length - visible.length} problema(s).`);
   }
   throw new Error(visible.join(' '));
+}
+
+
+type LinkedMeasurement = Pick<Measurement, 'plannedRunId' | 'day' | 'lot' | 'analyst' | 'sample' | 'partId' | 'destructive' | 'replicate' | 'runOrder'>;
+
+/** Mesma verificação na prévia de importação e na gravação, sem inferir vínculos. */
+export function createLinkCheck(planned: ReadonlyMap<string | undefined, RunRow>) {
+  // Um rótulo real pode substituir o código sintético, desde que a
+  // correspondência seja um para um em todas as leituras vinculadas.
+  const codes = new Map<string, string>();
+  const labels = new Map<string, string>();
+  function bind(field: string, code: string, label: string) {
+    const key = JSON.stringify([field, code]);
+    const value = JSON.stringify([field, label.trim()]);
+    if ((codes.has(key) && codes.get(key) !== value) ||
+        (labels.has(value) && labels.get(value) !== key)) {
+      throw new Error(`Identificação inconsistente de ${field} na coleta vinculada.`);
+    }
+    codes.set(key, value);
+    labels.set(value, key);
+  }
+  return (m: LinkedMeasurement) => {
+    if (!m.plannedRunId) return;
+    const run = planned.get(m.plannedRunId);
+    if (!run) throw new Error(`Execução ${m.plannedRunId} ausente do delineamento salvo.`);
+    bind('analista', run.analyst, m.analyst);
+    bind('dia', run.day, m.day);
+    bind('lote', run.lot, m.lot);
+    bind('amostra', run.sample, JSON.stringify([m.lot.trim(), m.sample.trim()]));
+    if (run.partId) bind('peça', run.partId, m.partId ?? '');
+    if (m.destructive !== run.destructive || m.replicate !== run.replicate ||
+        !m.day.trim() || !m.analyst.trim() || !m.lot.trim() || !m.sample.trim()) {
+      throw new Error(`Linha ${m.runOrder} incompatível com a execução ${m.plannedRunId}. Confira natureza, réplica, dia, analista, lote e amostra.`);
+    }
+  };
 }

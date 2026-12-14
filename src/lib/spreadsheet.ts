@@ -2,8 +2,8 @@
  * Planilhas de coleta (XLSX/CSV) e conversão para o modelo de dados.
  *
  * A importação é orientada por cabeçalho e mantém compatibilidade com
- * planilhas antigas: colunas desconhecidas são ignoradas e as novas colunas
- * assumem valores neutros quando ausentes. A primeira aba é sempre a de
+ * planilhas antigas. A tela usa a conferência estrita de importReview.ts.
+ * A leitura de compatibilidade é mantida para consumidores anteriores. A primeira aba é sempre a de
  * medições; uma aba "Método" é exportada como evidência e referência.
  */
 
@@ -15,16 +15,33 @@ import type {
   Measurement,
   MeasurementCondition,
   Method,
+  Validation,
 } from './types';
 
-export interface MeasurementWorkbookInput {
-  measurements: Measurement[];
+export const EXCHANGE_VERSION = 'VM-PE/1';
+
+export interface ExchangeContext {
+  validation?: Pick<Validation, 'id' | 'version'>;
   method?: Method;
+}
+
+function metadata(context: ExchangeContext, content: 'Plano' | 'Modelo' | 'Resultados') {
+  if (!context.validation || !context.method) return {};
+  return {
+    Contrato: EXCHANGE_VERSION, Conteúdo: content, Estudo: context.validation.id,
+    'Versão do estudo': context.validation.version, Família: context.method.family,
+    Unidade: context.method.unit.trim(),
+  };
+}
+
+export interface MeasurementWorkbookInput extends ExchangeContext {
+  measurements: Measurement[];
   design?: DesignRecord | null;
 }
 
 export interface ImportedRow {
   plannedRunId?: string;
+  manufacturer?: string;
   runOrder: number;
   level: string;
   analyst: string;
@@ -47,7 +64,7 @@ export interface ImportedRow {
 }
 
 /** Linhas de medição com os cabeçalhos em português usados nos exports. */
-export function measurementRows(measurements: Measurement[]) {
+export function measurementRows(measurements: Measurement[], context: ExchangeContext = {}) {
   return measurements.map((m) => ({
     'Ordem': m.runOrder,
     'ID da execução': m.plannedRunId ?? '',
@@ -72,6 +89,8 @@ export function measurementRows(measurements: Measurement[]) {
     'Categoria': m.category ?? '',
     'Texto': m.textValue,
     'Notas': m.notes,
+    'Fabricante': m.manufacturer ?? '',
+    ...metadata(context, 'Resultados'),
   }));
 }
 
@@ -94,13 +113,16 @@ export function methodMetadataRows(method: Method) {
   ];
 }
 
-export function measurementsToCsv(measurements: Measurement[]): string {
-  const sheet = XLSX.utils.json_to_sheet(measurementRows(measurements));
+export function measurementsToCsv(measurements: Measurement[], context: ExchangeContext = {}): string {
+  const rows = measurementRows(measurements, context).map(row =>
+    Object.fromEntries(Object.entries(row).map(([key,value]) =>
+      [key, typeof value === 'number' ? String(value) : value])));
+  const sheet = XLSX.utils.json_to_sheet(rows);
   return XLSX.utils.sheet_to_csv(sheet, { FS: ';' });
 }
 
 // A mesma lista do plano alimenta a coleta, a prévia e o arquivo completo.
-export function physicalPlanCsv(plan: DesignPlan): string {
+export function physicalPlanCsv(plan: DesignPlan, context: ExchangeContext = {}): string {
   const meta = plan.physicalSchedule;
   if (!meta || plan.runs.length !== meta.runs) throw new Error('Plano físico incompleto.');
   const rows = plan.runs.map((r) => ({
@@ -109,13 +131,14 @@ export function physicalPlanCsv(plan: DesignPlan): string {
     'Corpo de prova': r.specimen ?? '', 'Destrutivo (0/1)': r.destructive ? 1 : 0,
     Réplica: r.replicate, Valor: '', Desenho: meta.destructive ? 'Aninhado' : 'Cruzado',
     Semente: plan.input.seed, 'Bloco de sorteio': 'Dia × réplica', 'Algoritmo': meta.version,
+    ...metadata(context, 'Plano'),
   }));
   return XLSX.utils.sheet_to_csv(XLSX.utils.json_to_sheet(rows), { FS: ';', RS: '\r\n' });
 }
 
 export function buildMeasurementsXlsx(input: MeasurementWorkbookInput): Uint8Array {
   const workbook = XLSX.utils.book_new();
-  const dataSheet = XLSX.utils.json_to_sheet(measurementRows(input.measurements));
+  const dataSheet = XLSX.utils.json_to_sheet(measurementRows(input.measurements, input));
   XLSX.utils.book_append_sheet(workbook, dataSheet, 'Medições');
   if (input.method) {
     const methodSheet = XLSX.utils.json_to_sheet(methodMetadataRows(input.method));
@@ -139,6 +162,7 @@ export function buildMeasurementsXlsx(input: MeasurementWorkbookInput): Uint8Arr
           r.destructive === undefined ? '' : r.destructive ? 1 : 0,
         'Réplica': r.replicate,
         'Combinação': r.combination,
+        ...metadata(input, 'Plano'),
       })),
     );
     XLSX.utils.book_append_sheet(workbook, planSheet, 'Plano');
@@ -162,7 +186,7 @@ export function buildMeasurementsXlsx(input: MeasurementWorkbookInput): Uint8Arr
 }
 
 export function buildDesignTemplateXlsx(
-  input: Pick<MeasurementWorkbookInput, 'method' | 'design'>,
+  input: Pick<MeasurementWorkbookInput, 'method' | 'design' | 'validation'>,
 ): Uint8Array {
   const workbook = XLSX.utils.book_new();
   const rows =
@@ -216,7 +240,9 @@ export function buildDesignTemplateXlsx(
       'Texto': '',
       'Notas': '',
     }));
-  const sheet = XLSX.utils.json_to_sheet(rows);
+  const sheet = XLSX.utils.json_to_sheet(rows.map(row => ({
+    ...row, Fabricante: '', ...metadata(input, 'Modelo'),
+  })));
   XLSX.utils.book_append_sheet(workbook, sheet, 'Coleta');
   if (input.method) {
     XLSX.utils.book_append_sheet(
@@ -230,14 +256,15 @@ export function buildDesignTemplateXlsx(
   );
 }
 
-const normalizeHeader = (value: string): string =>
+export const normalizeHeader = (value: string): string =>
   value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 
-const HEADER_ALIASES: Record<string, string[]> = {
+export const HEADER_ALIASES: Record<string, string[]> = {
+  manufacturer: ['fabricante', 'manufacturer'],
   plannedRunId: ['iddaexecucao', 'idexecucao', 'plannedrunid'],
   runOrder: ['ordem', 'ordemexecucao', 'run', 'runorder', 'sequencia'],
   level: ['nivel', 'nivelconcentracao', 'concentracao', 'level', 'concentration'],
@@ -276,7 +303,7 @@ const HEADER_ALIASES: Record<string, string[]> = {
   notes: ['notas', 'notes', 'observacoes', 'observacao'],
 };
 
-function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow {
+export function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow {
   const normalized = new Map<string, unknown>();
   for (const [key, value] of Object.entries(raw)) {
     normalized.set(normalizeHeader(key), value);
@@ -352,11 +379,12 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
     category: text(pick('category')),
     textValue: text(pick('textValue')),
     notes: text(pick('notes')),
+    ...(text(pick('manufacturer')) ? { manufacturer: text(pick('manufacturer')) } : {}),
   };
 }
 
 /** Lê a primeira aba (Medições/Coleta) de um XLSX, XLS ou CSV. */
-export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): ImportedRow[] {
+export function readDataSheet(buffer: ArrayBuffer | Uint8Array) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   const isOle = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
@@ -368,7 +396,12 @@ export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): Import
       : XLSX.read(new TextDecoder('utf-8').decode(bytes), { type: 'string', raw: true });
   const sheetName = workbook.SheetNames[0];
   if (!sheetName) throw new Error('A planilha não possui abas.');
-  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], {
+  return {sheet: workbook.Sheets[sheetName], name:sheetName, format:isZip?'XLSX':isOle?'XLS':'CSV'};
+}
+
+export function parseSpreadsheetBuffer(buffer: ArrayBuffer | Uint8Array): ImportedRow[] {
+  const { sheet } = readDataSheet(buffer);
+  const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
     defval: '',
   });
   return raw

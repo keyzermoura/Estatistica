@@ -1079,7 +1079,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               <Badge tone="outline">semente {plan.input.seed}</Badge>
               {schedule && (
                 <Button variant="outline" size="sm" disabled={!!issue || stale}
-                  onClick={() => downloadText('\uFEFF' + physicalPlanCsv(plan),
+                  onClick={() => downloadText('\uFEFF' + physicalPlanCsv(plan, bundle),
                     `plano-${plan.input.designType}-${plan.input.seed}.csv`, 'text/csv;charset=utf-8')}>
                   <Download className="h-4 w-4" /> Exportar plano CSV
                 </Button>

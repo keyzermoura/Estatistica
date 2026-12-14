@@ -16,15 +16,14 @@ import {
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
 import { replaceMeasurements, updateValidation } from '../../lib/repository';
-import { assertMeasurementIdentities } from '../../lib/validation';
+import { importSource, type ImportSource, type Review } from '../../lib/importReview';
+import { ImportReviewDialog, type PendingFile } from './collection/ImportReviewDialog';
 import {
   computeBufferSha256,
   downloadDesignTemplate,
   downloadMeasurementsCsv,
   downloadMeasurementsXlsx,
   importedToMeasurements,
-  parseSpreadsheetBuffer,
-  validateImportBalance,
 } from '../../lib/export';
 import { parseNumber, uid } from '../../lib/utils';
 import { fmt } from '../../stats/distributions';
@@ -99,11 +98,16 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [bulkReference, setBulkReference] = useState(
     () => bundle.design?.input.levels?.[0] ?? '',
   );
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
   const [importAudit, setImportAudit] = useState<{
-    fileName: string;
-    sha256: string;
+    source: ImportSource;
     warnings: string[];
   } | null>(null);
+  const lastImport = bundle.audit.find((event) =>
+    event.entity === 'measurements' && event.action === 'replace' &&
+    (event.after as { importSource?: ImportSource } | null)?.importSource,
+  );
+  const savedSource = (lastImport?.after as { importSource?: ImportSource } | undefined)?.importSource;
   const fileInput = useRef<HTMLInputElement>(null);
   const tableContainerRef = useRef<HTMLDivElement>(null);
   const [filterSearch, setFilterSearch] = useState('');
@@ -114,6 +118,8 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
 
   useEffect(() => {
     setMeasurements(bundle.measurements);
+    setImportAudit(null);
+    setPendingFile(null);
     setReferenceDrafts({});
   }, [bundle.measurements]);
 
@@ -412,6 +418,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     const rows = bundle.design.plan.runs.map((_, i) => blankMeasurement(bundle, i, true));
     setMeasurements(rows);
     setReferenceDrafts({});
+    setImportAudit(null);
     setPlanOpen(false);
     toast.push(`${rows.length} linha(s) criadas a partir do plano. Preencha os valores e salve.`);
   };
@@ -421,32 +428,25 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setImporting(true);
     try {
       const buffer = await file.arrayBuffer();
-      const [fileSha256, rows] = await Promise.all([
-        computeBufferSha256(buffer),
-        Promise.resolve(parseSpreadsheetBuffer(buffer)),
-      ]);
-      if (!rows.length) {
-        toast.push('Nenhuma linha com valor ou texto foi encontrada na planilha.', 'danger');
-        return;
-      }
-      assertMeasurementIdentities(rows, bundle.method.family);
-      const balanceWarnings = validateImportBalance(rows, bundle.method.family);
-      setImportAudit({
-        fileName: file.name,
-        sha256: fileSha256,
-        warnings: balanceWarnings,
-      });
-      setMeasurements(importedToMeasurements(rows, bundle.validation.id));
-      setReferenceDrafts({});
-      toast.push(
-        `${rows.length} linha(s) importadas (SHA-256 ${fileSha256.slice(0, 12)}…). Revise e clique em salvar.`,
-      );
+      const sha256 = await computeBufferSha256(buffer);
+      setPendingFile({ fileName: file.name, sha256, buffer });
     } catch (error) {
       toast.push(error instanceof Error ? error.message : 'Falha ao importar planilha.', 'danger');
     } finally {
       setImporting(false);
       if (fileInput.current) fileInput.current.value = '';
     }
+  };
+
+  const applyImport = (review: Review) => {
+    if (!pendingFile || locked || review.errors.length || !review.rows.length) return;
+    const rows = importedToMeasurements(review.rows, bundle.validation.id);
+    const source = importSource(review, pendingFile.fileName, pendingFile.sha256, bundle, rows);
+    setImportAudit({ source, warnings: review.warnings });
+    setMeasurements(rows);
+    setReferenceDrafts({});
+    setPendingFile(null);
+    toast.push(`${rows.length} linha(s) importadas. Revise e clique em salvar.`);
   };
 
   const persist = async (): Promise<boolean> => {
@@ -463,7 +463,8 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           bundle.validation.id,
           normalized,
           actor,
-          'Coleta editada na interface',
+          importAudit ? 'Importação revisada na coleta' : 'Coleta editada na interface',
+          importAudit?.source,
         );
         if (bundle.validation.status === 'draft') {
           updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
@@ -647,7 +648,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       {importAudit ? (
         <Alert
           tone={importAudit.warnings.length ? 'warning' : 'success'}
-          title={`Arquivo importado: ${importAudit.fileName} · SHA-256 ${importAudit.sha256.slice(0, 16)}…`}
+          title={`Arquivo importado: ${importAudit.source.fileName} · SHA-256 ${importAudit.source.sha256.slice(0, 16)}…`}
         >
           {importAudit.warnings.length ? (
             <ul className="list-disc pl-4">
@@ -656,10 +657,20 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
               ))}
             </ul>
           ) : (
-            'Integridade SHA-256 registrada e balanceamento das réplicas verificado.'
+            'Referência ao arquivo pronta para gravação junto com a coleta.'
           )}
         </Alert>
       ) : null}
+
+      {savedSource && (
+        <details className="rounded-lg border border-ink-200 px-4 py-3 text-xs dark:border-ink-700">
+          <summary className="cursor-pointer font-medium">Última importação salva · {savedSource.fileName}</summary>
+          <p className="mt-2">
+            {savedSource.contract} · {savedSource.format} · {savedSource.sheet} · versão {savedSource.version} · {savedSource.accepted} de {savedSource.total} linhas aplicadas na prévia
+          </p>
+          <p className="break-all">SHA-256 do arquivo original · {savedSource.sha256}</p>
+        </details>
+      )}
 
       {quality.unbalanced ? (
         <Alert tone="warning" title="Desbalanceamento entre analistas/laboratórios">
@@ -1137,6 +1148,15 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         </CardBody>
       </Card>
 
+      {pendingFile && (
+        <ImportReviewDialog
+          {...pendingFile}
+          bundle={bundle}
+          existingCount={measurements.length}
+          onClose={() => setPendingFile(null)}
+          onConfirm={applyImport}
+        />
+      )}
       <Modal
         open={planOpen}
         onClose={() => setPlanOpen(false)}
@@ -1168,6 +1188,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
               variant="danger"
               onClick={() => {
                 setMeasurements([]);
+                setImportAudit(null);
                 setReferenceDrafts({});
                 setClearOpen(false);
                 toast.push('Tabela limpa. Clique em salvar para confirmar.');
