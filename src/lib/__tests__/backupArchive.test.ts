@@ -23,3 +23,9 @@ describe('A4 — arquivo ZIP',()=>{
  await expect(readBackupArchive(await zip.generateAsync({type:'uint8array'}),4)).rejects.toThrow('Estrutura');
  });
 });
+
+it('A4-Z05 rejeita manifesto comprimido com expansão excessiva',async()=>{
+ const zip=new JSZip();zip.file('banco.sqlite',new Uint8Array([1]));zip.file('manifesto.json',' '.repeat(65537));
+ const bytes=await zip.generateAsync({type:'uint8array',compression:'DEFLATE'});
+ await expect(readBackupArchive(bytes,4)).rejects.toThrow('Limite de descompressão');
+});
