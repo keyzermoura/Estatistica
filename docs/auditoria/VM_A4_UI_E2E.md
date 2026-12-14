@@ -1,0 +1,2 @@
+# VM-A4 — teste integrado de interface
+A4-E2E-01 usa tela de configurações, operador declarado, download real, seleção do ZIP, cancelamento, confirmação de restauração e reload. Sonda SQLite criada via API interna para verificar valor 42 → 99 → cancelamento preserva 99 → restauração 42 → reload 42. CI anterior aprovado 49343559009/49343559112; novo teste pendente. Ainda faltam adulteração, falha de armazenamento, interrupção abrupta e limites ZIP. Sem merge main.

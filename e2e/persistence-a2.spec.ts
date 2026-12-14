@@ -188,3 +188,40 @@ test('A3-E2E-01: exclusive writer across real tabs',async ({page,context})=>{
  await second.reload();
  await expect(second.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
 });
+
+test('A4-E2E-01: backup ZIP via interface, cancelamento e restauração',async ({page})=>{
+ await page.goto('/');
+ await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ await page.goto('/#/settings');
+ await page.getByLabel('Nome completo *',{exact:true}).fill('Operador A4');
+ await page.getByRole('button',{name:'Salvar configurações',exact:true}).first().click();
+ await page.evaluate(async()=>{
+  const path='/src/lib/db.ts'; const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  db.run('CREATE TABLE a4_ui_probe (value INTEGER)');db.run('INSERT INTO a4_ui_probe VALUES (42)');await db.flush();
+ });
+ const downloading=page.waitForEvent('download');
+ await page.getByRole('button',{name:'Exportar backup verificável (.zip)',exact:true}).click();
+ const download=await downloading;
+ expect(await download.failure()).toBeNull();
+ const file=await download.path();expect(file).toBeTruthy();
+ await page.evaluate(async()=>{
+  const path='/src/lib/db.ts';const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  db.run('UPDATE a4_ui_probe SET value=99');await db.flush();
+ });
+ const input=page.locator('input[type=file][accept=".zip,application/zip"]');
+ await input.setInputFiles(file!);
+ await expect(page.getByText('Confirmar restauração de backup',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+ const value=()=>page.evaluate(async()=>{
+  const path='/src/lib/db.ts';const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  return db.row<{value:number}>('SELECT value FROM a4_ui_probe')?.value;
+ });
+ expect(await value()).toBe(99);
+ await input.setInputFiles(file!);
+ await page.getByRole('button',{name:'Restaurar e substituir dados',exact:true}).click();
+ await expect(page.getByText('Backup restaurado. Dados recarregados.',{exact:true})).toBeVisible();
+ expect(await value()).toBe(42);
+ await page.reload();
+ await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ expect(await value()).toBe(42);
+});
