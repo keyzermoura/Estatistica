@@ -280,3 +280,28 @@ for (const mode of ['tampered','quota','schema'] as const) {
   })).toBe(99);
  });
 }
+
+test('A4-E2E-04: encerramento da aba com persistência pendente preserva último estado confirmado',async({page,context})=>{
+ await page.goto('/');
+ await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ const pending=await page.evaluate(async()=>{
+  const dp='/src/lib/db.ts',cp='/src/lib/criticalDatabase.ts';
+  const db=await import(/* @vite-ignore */ dp) as typeof import('../src/lib/db');
+  const {criticalDatabase:c}=await import(/* @vite-ignore */ cp) as typeof import('../src/lib/criticalDatabase');
+  db.run('CREATE TABLE a4_recovery (value INTEGER)');
+  db.run('INSERT INTO a4_recovery VALUES (42)');await db.flush();
+  IDBObjectStore.prototype.put=function(){throw new DOMException('A4 interruption fault','QuotaExceededError');};
+  let rejected=false;
+  try{await c.execute(()=>db.run('UPDATE a4_recovery SET value=99'));}catch{rejected=true;}
+  return {rejected,state:c.state,value:db.row<{value:number}>('SELECT value FROM a4_recovery')?.value};
+ });
+ expect(pending).toEqual({rejected:true,state:'pending',value:99});
+ await page.close({runBeforeUnload:false});
+ const reopened=await context.newPage();
+ await reopened.goto('/');
+ await expect(reopened.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ expect(await reopened.evaluate(async()=>{
+  const dp='/src/lib/db.ts';const db=await import(/* @vite-ignore */ dp) as typeof import('../src/lib/db');
+  return db.row<{value:number}>('SELECT value FROM a4_recovery')?.value;
+ })).toBe(42);
+});
