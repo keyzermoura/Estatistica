@@ -25,6 +25,7 @@ import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
 import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
+import { PhysicalResources } from '../../components/PhysicalResources';
 import { PhysicalComparison } from '../../components/PhysicalComparison';
 import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
@@ -414,6 +415,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </Card>
       )}
       {isPhysical && <PhysicalComparison input={input} />}
+      {isPhysical && <PhysicalResources key={input.designType} input={input} />}
       {draft?.expanded && <Alert tone="warning" title="Planejamento e coleta">{EXPANDED_MODEL_WARNING}</Alert>}
       {!isPhysical && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {attribute ? (
