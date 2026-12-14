@@ -241,3 +241,29 @@ describe('A.2 — guarda compartilhada de mutações', () => {
     await criticalDatabase.recover();
   });
 });
+
+ describe('A4 — substituição segura', () => {
+ beforeEach(() => {
+  setDatabaseForTests(null); vi.resetAllMocks();
+  lease.acquire.mockResolvedValue({release:lease.release});
+  lease.release.mockResolvedValue(undefined);
+  storage.get.mockResolvedValue(undefined); storage.set.mockResolvedValue(undefined);
+ });
+ afterEach(() => setDatabaseForTests(null));
+ it('A4-DB-01 reset com falha mantém banco anterior', async () => {
+  const db = await initDb();
+  run('CREATE TABLE a4_probe (value INTEGER)');
+  run('INSERT INTO a4_probe VALUES (42)');
+  await flush();
+  storage.set.mockRejectedValueOnce(new Error('quota'));
+  await expect(resetDatabase()).rejects.toThrow('quota');
+  expect(db.exec('SELECT value FROM a4_probe')[0].values).toEqual([[42]]);
+  expect(storage.del).not.toHaveBeenCalled();
+ });
+ it('A4-DB-02 importação inválida não sobrescreve armazenamento', async () => {
+  await initDb();
+  const count=storage.set.mock.calls.length;
+  await expect(importDatabase(new Uint8Array(512).fill(255))).rejects.toThrow();
+  expect(storage.set).toHaveBeenCalledTimes(count);
+ });
+});
