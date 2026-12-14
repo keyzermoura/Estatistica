@@ -30,7 +30,7 @@ import {
   downloadReportHtml,
   downloadReportPdf,
 } from '../../lib/export';
-import { formatDate, readFileAsDataUrl } from '../../lib/utils';
+import { formatDate, objectHash, readFileAsDataUrl } from '../../lib/utils';
 import { ReportPreview } from '../../components/ReportPreview';
 import { StepShell } from '../../components/wizard';
 import {
@@ -95,10 +95,12 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
 
   const patchConfig = (patch: Partial<typeof config>) => setConfig((prev) => ({ ...prev, ...patch }));
 
-  const persistConfig = (): boolean => {
+  const persistConfig = async (): Promise<boolean> => {
     if (locked) return false;
     try {
-      updateValidation({ ...bundle.validation, reportConfig: config }, actor, 'Configuração do relatório');
+      await criticalDatabase.execute(() =>
+        updateValidation({ ...bundle.validation, reportConfig: config }, actor, 'Configuração do relatório'),
+      );
       toast.push('Configuração do relatório salva.');
       reload();
       return true;
@@ -209,6 +211,11 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       await criticalDatabase.readConfirmed(async () => {
       const fresh = getBundle(bundle.validation.id);
       assertExportFresh(fresh, bundle, current);
+      const savedHash = await objectHash(bundle.validation.reportConfig);
+      if (savedHash !== await objectHash(config) ||
+          (current.content.configurationHash && current.content.configurationHash !== savedHash)) {
+        throw new Error('Configuração alterada. Gere uma nova prévia antes de exportar.');
+      }
       if (kind === 'docx') {
         const bytes = await buildReportDocx(bundle, analysis, current);
         downloadReportDocx(bytes, bundle);
