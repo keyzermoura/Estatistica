@@ -31,6 +31,10 @@ import {
   resetDatabase,
   type StoragePersistenceState,
 } from '../lib/db';
+import { exportVerifiedBackup, restoreVerifiedBackup } from '../lib/backupService';
+import { readBackupArchive } from '../lib/backupArchive';
+import { LATEST_SCHEMA_VERSION } from '../lib/schema';
+import type { BackupManifest } from '../lib/backupManifest';
 import { evaluateBackupReminder } from '../lib/backupReminder';
 import { seedIfEmpty } from '../lib/seed';
 import { downloadBytes, readFileAsDataUrl } from '../lib/utils';
@@ -57,6 +61,9 @@ export function Settings() {
   const [importing, setImporting] = useState(false);
   const [persistenceState, setPersistenceState] = useState<StoragePersistenceState>('unsupported');
   const [requestingPersistence, setRequestingPersistence] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [pendingBackup, setPendingBackup] = useState<{archive:Uint8Array;manifest:BackupManifest}|null>(null);
+  const zipInput = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
   const dbInput = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -103,6 +110,42 @@ export function Settings() {
     set('logoDataUrl', dataUrl);
   };
 
+  const downloadVerified = async () => {
+    setBackupBusy(true);
+    try {
+      const bytes = await exportVerifiedBackup('1.0.0', settings.userName ?? '');
+      downloadBytes(bytes, 'validametodo-backup-'+new Date().toISOString().slice(0,10)+'.zip', 'application/zip');
+      toast.push('Backup verificável preparado para download.', 'success');
+    } catch(error) { toast.push(error instanceof Error ? error.message : 'Falha no backup.', 'danger'); }
+    finally { setBackupBusy(false); }
+  };
+  const inspectBackup = async (file:File|null) => {
+    if (!file) return;
+    setBackupBusy(true);
+    setPendingBackup(null);
+    try {
+      if (file.size > 100*1024*1024) throw new Error('Backup ZIP excede 100 MiB.');
+      const archive = new Uint8Array(await file.arrayBuffer());
+      const verified = await readBackupArchive(archive,LATEST_SCHEMA_VERSION);
+      setPendingBackup({archive,manifest:verified.manifest});
+    } catch(error) { toast.push(error instanceof Error ? error.message : 'Backup inválido.', 'danger'); }
+    finally { setBackupBusy(false); if(zipInput.current) zipInput.current.value=''; }
+  };
+  const confirmBackup = async () => {
+    if(!pendingBackup || backupBusy) return;
+    setBackupBusy(true);
+    try {
+      await restoreVerifiedBackup(pendingBackup.archive);
+      setPendingBackup(null);
+      const reloaded=loadSettings();
+      setDraft(reloaded);
+      await updateSettings(reloaded);
+      bumpRefresh(); bumpData();
+      toast.push('Backup restaurado. Dados recarregados.', 'success');
+    } catch(error) { toast.push(error instanceof Error ? error.message : 'Falha na restauração.', 'danger'); }
+    finally { setBackupBusy(false); }
+  };
+
   const downloadDb = async () => {
     const bytes = await exportSqlite();
     const updated = recordBackupExport();
@@ -119,6 +162,7 @@ export function Settings() {
 
   const importDb = async (file: File | null) => {
     if (!file) return;
+    if (!window.confirm('Importar SQLite sem manifesto substituirá os dados atuais. Continuar?')) { if(dbInput.current) dbInput.current.value=''; return; }
     setImporting(true);
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -273,7 +317,14 @@ export function Settings() {
             </Alert>
 
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => void downloadDb()}>
+              <Button variant="outline" disabled={backupBusy || importing || !!pendingBackup} onClick={() => void downloadVerified()}>
+                <Download className="h-4 w-4" /> Exportar backup verificável (.zip)
+              </Button>
+              <input ref={zipInput} type="file" accept=".zip,application/zip" className="hidden" onChange={e=>void inspectBackup(e.target.files?.[0] ?? null)} />
+              <Button variant="outline" disabled={backupBusy || importing || !!pendingBackup} onClick={()=>zipInput.current?.click()}>
+                <Upload className="h-4 w-4" /> Verificar e restaurar backup (.zip)
+              </Button>
+              <Button variant="outline" disabled={backupBusy || importing || !!pendingBackup} onClick={() => void downloadDb()}>
                 <Download className="h-4 w-4" /> Exportar banco (.sqlite)
               </Button>
               <input
@@ -283,10 +334,10 @@ export function Settings() {
                 className="hidden"
                 onChange={(e) => void importDb(e.target.files?.[0] ?? null)}
               />
-              <Button variant="outline" loading={importing} onClick={() => dbInput.current?.click()}>
+              <Button variant="outline" disabled={backupBusy || !!pendingBackup} loading={importing} onClick={() => dbInput.current?.click()}>
                 <Upload className="h-4 w-4" /> Importar banco
               </Button>
-              <Button variant="danger" onClick={() => setResetOpen(true)}>
+              <Button variant="danger" disabled={backupBusy || importing || !!pendingBackup} onClick={() => setResetOpen(true)}>
                 <RotateCcw className="h-4 w-4" /> Reiniciar dados
               </Button>
             </div>
@@ -396,6 +447,15 @@ export function Settings() {
         </Card>
       </div>
 
+      <Modal open={!!pendingBackup} onClose={()=>{if(!backupBusy)setPendingBackup(null);}} title="Confirmar restauração de backup" description="O hash do arquivo foi verificado. A compatibilidade real do SQLite será conferida antes da substituição." footer={<><Button variant="ghost" disabled={backupBusy} onClick={()=>setPendingBackup(null)}>Cancelar</Button><Button variant="danger" loading={backupBusy} disabled={backupBusy} onClick={()=>void confirmBackup()}>Restaurar e substituir dados</Button></>}>
+        {pendingBackup && <div className="space-y-2 text-sm">
+          <p>Identificador: {pendingBackup.manifest.backupId}</p>
+          <p>Gerado em: {pendingBackup.manifest.createdAt}</p>
+          <p>Responsável declarado: {pendingBackup.manifest.responsible}</p>
+          <p>Esquema: {pendingBackup.manifest.schemaVersion}</p>
+          <Alert tone="danger" title="Substituição dos dados locais">Exporte uma cópia dos dados atuais antes de continuar. A integridade do hash não autentica a autoria.</Alert>
+        </div>}
+      </Modal>
       <Modal
         open={resetOpen}
         onClose={() => setResetOpen(false)}

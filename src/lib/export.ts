@@ -1,3 +1,4 @@
+import { appendEvidenceFiles, verifyOfficialEvidence } from './evidenceManifest';
 /**
  * Exportações: XLSX/CSV, DOCX, PDF, pacote ZIP de evidências e banco SQLite.
  */
@@ -24,7 +25,7 @@ import {
 import type { ReportRecord, ValidationBundle } from './types';
 import type { ValidationAnalysis } from '../stats/analysis';
 import { fmt } from '../stats/distributions';
-import { exportSqlite } from './repository';
+
 import {
   buildDesignTemplateXlsx,
   buildMeasurementsXlsx,
@@ -32,7 +33,7 @@ import {
   methodMetadataRows,
   parseSpreadsheetBuffer,
 } from './spreadsheet';
-import { downloadBlob, downloadText, downloadBytes, sha256, slugify } from './utils';
+import { downloadBlob, downloadText, downloadBytes, slugify } from './utils';
 import { VERDICT_LABELS } from './report';
 
 export { importedToMeasurements } from './spreadsheet';
@@ -820,7 +821,10 @@ export async function buildEvidenceZip(
   bundle: ValidationBundle,
   analysis: ValidationAnalysis,
   report: ReportRecord,
+  confirmedSqlite?: Uint8Array,
 ): Promise<Uint8Array> {
+  if (!confirmedSqlite?.byteLength) throw new Error('Snapshot SQLite confirmado obrigatório para o pacote de evidências.');
+  const sqlite = confirmedSqlite.slice();
   const zip = new JSZip();
   const folder = zip.folder(baseName(bundle)) ?? zip;
   const csv = measurementsToCsv(bundle.measurements);
@@ -837,7 +841,7 @@ export async function buildEvidenceZip(
   );
   const docx = await buildReportDocx(bundle, analysis, report);
   const pdf = await buildReportPdf(bundle, analysis, report);
-  const sqlite = await exportSqlite();
+
   const analysisJson = JSON.stringify(
     {
       generatedAt: analysis.generatedAt,
@@ -876,13 +880,12 @@ export async function buildEvidenceZip(
     '',
     'Arquivos e hashes SHA-256:',
   ];
-  for (const [name, content] of files) {
-    const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content;
-    folder.file(name, bytes);
-    manifestLines.push(`${await sha256(bytes)}  ${name}`);
-  }
-  folder.file('MANIFESTO.txt', manifestLines.join('\r\n'));
+  await appendEvidenceFiles(folder, files, manifestLines);
   const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  const reopened = await JSZip.loadAsync(bytes);
+  const verifiedFolder = reopened.folder(baseName(bundle));
+  if (!verifiedFolder) throw new Error('Pasta de evidências ausente.');
+  await verifyOfficialEvidence(verifiedFolder);
   return bytes;
 }
 
@@ -920,7 +923,7 @@ export function downloadReportHtml(
   report: ReportRecord,
   element: HTMLElement | null,
 ) {
-  if (!element) return;
+  if (!element) throw new Error('Visualização do relatório indisponível. Recarregue antes de exportar.');
   const html = buildReportHtmlString(report, element.innerHTML);
   downloadText(html, `${baseName(bundle)}-relatorio.html`, 'text/html;charset=utf-8');
 }

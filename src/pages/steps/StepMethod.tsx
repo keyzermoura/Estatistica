@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, FlaskConical, Plus, Save, Sparkles } from 'lucide-react';
 import type {
@@ -91,7 +92,7 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
     setCriteria([...methodCriteria, ...additions]);
   };
 
-  const persist = (): boolean => {
+  const persist = async (): Promise<boolean> => {
     if (locked) return false;
     if (!method.code.trim() || !method.name.trim()) {
       toast.push('Informe o código e o nome do método.', 'danger');
@@ -104,17 +105,19 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
     setSaving(true);
     try {
       const actor = validation.responsible.trim() || 'sistema';
-      saveMethod(method, actor);
-      updateValidation(
-        {
-          ...validation,
-          status: validation.status === 'draft' ? 'in_progress' : validation.status,
-          objective: validation.objective,
-          scope: validation.scope,
-        },
-        actor,
-        'Identificação do método e da validação',
-      );
+      await criticalDatabase.execute(() => {
+        saveMethod(method, actor);
+        updateValidation(
+          {
+            ...validation,
+            status: validation.status === 'draft' ? 'in_progress' : validation.status,
+            objective: validation.objective,
+            scope: validation.scope,
+          },
+          actor,
+          'Identificação do método e da validação',
+        );
+      });
       toast.push('Método e identificação salvos.');
       reload();
       return true;
@@ -155,8 +158,8 @@ export function StepMethod({ bundle, goTo, reload }: StepProps) {
               <Save className="h-4 w-4" /> Salvar
             </Button>
             <Button
-              onClick={() => {
-                if (persist()) goTo(1);
+              onClick={async () => {
+                if (await persist()) goTo(1);
               }}
               disabled={locked}
               loading={saving}

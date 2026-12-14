@@ -1,0 +1,2 @@
+# VM-A4 — contêiner ZIP verificável
+Implementados buildBackupArchive/readBackupArchive, dois arquivos banco.sqlite e manifesto.json, CRC32 e SHA-256, rejeição de nomes inesperados e caminhos normalizados. Quatro testes adicionados, CI pendente. Ainda não integrado à interface ou banco real. Limites de descompressão, entradas duplicadas no diretório ZIP, comparação esquema declarado/real, confirmação de persistência e recuperação abrupta pendentes. Não autentica autoria. Sem merge main.

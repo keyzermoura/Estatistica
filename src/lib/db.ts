@@ -8,9 +8,13 @@
 
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import { get, set, del } from 'idb-keyval';
-import { initializeSchema } from './schema';
+import { get, set } from 'idb-keyval';
+import { assertBackupIdentity } from './backupIdentity';
+import { initializeSchema, getSchemaVersion } from './schema';
 import { PersistenceController } from './persistenceController';
+
+import { acquireWriterLease, type WriterLease } from './writerLease';
+let writerLease: WriterLease | null = null;
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
 let SQL: SqlJsStatic | null = null;
@@ -25,6 +29,9 @@ function newController(): PersistenceController {
   });
 }
 let txDepth = 0;
+let mutationGuard: () => void = () => {};
+export function setMutationGuard(guard: () => void): void { mutationGuard = guard; }
+function assertMutationAllowed(): void { if (replacing) throw new Error('Alterações bloqueadas durante substituição do banco.'); mutationGuard(); }
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
@@ -108,6 +115,8 @@ export function setDatabaseForTests(next: Database | null): void {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  void writerLease?.release();
+  writerLease = null;
   database = next;
   controller = newController();
   memoryOnly = next !== null;
@@ -126,6 +135,7 @@ async function initializeDatabase(): Promise<Database> {
   setPersistenceStatus('saving');
   let candidate: Database | null = null;
   try {
+    writerLease = await acquireWriterLease(typeof navigator === 'undefined' ? undefined : navigator.locks);
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const persisted = await get<Uint8Array>(STORAGE_KEY);
     candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
@@ -142,6 +152,9 @@ async function initializeDatabase(): Promise<Database> {
     return database;
   } catch (error) {
     candidate?.close();
+    const lease = writerLease;
+    writerLease = null;
+    await lease?.release();
     setPersistenceStatus('error');
     throw error;
   }
@@ -183,31 +196,51 @@ export async function flush(): Promise<void> {
   await persist();
 }
 
+export function getActiveSchemaVersion(): number { return getSchemaVersion(db()); }
+
 export function exportDatabase(): Uint8Array {
   return db().export();
 }
 
-export async function importDatabase(bytes: Uint8Array): Promise<void> {
-  if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  const next = new SQL.Database(bytes);
-  next.run('PRAGMA foreign_keys = ON');
-  initializeSchema(next);
-  database = next;
-  txDepth = 0;
-  controller.mark();
-  await persist();
-  listeners.forEach((listener) => listener());
+let replacing = false;
+async function replaceDatabase(bytes?: Uint8Array, expectedSchema?: number): Promise<void> {
+  assertMutationAllowed();
+  if (replacing || txDepth !== 0) throw new Error('Substituição de banco em curso ou transação ativa.');
+  if (!database || memoryOnly || !writerLease) throw new Error('Banco persistente exclusivo necessário.');
+  replacing = true;
+  let candidate: Database | null = null;
+  try {
+    await flush();
+    if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    candidate = bytes ? new SQL.Database(bytes) : new SQL.Database();
+    if (bytes) {
+      assertBackupIdentity(candidate);
+      if (expectedSchema !== undefined && getSchemaVersion(candidate) !== expectedSchema) throw new Error('Versão real do esquema diverge do manifesto.');
+    }
+    candidate.run('PRAGMA foreign_keys = ON');
+    initializeSchema(candidate);
+    const integrity = candidate.exec('PRAGMA integrity_check');
+    if (integrity[0]?.values[0]?.[0] !== 'ok') throw new Error('Integridade SQLite inválida.');
+    if (candidate.exec('PRAGMA foreign_key_check').some(r => r.values.length)) throw new Error('Integridade referencial inválida.');
+    await set(STORAGE_KEY, candidate.export());
+    const previous = database;
+    database = candidate;
+    candidate = null;
+    controller = newController();
+    previous.close();
+    setPersistenceStatus('saved');
+  } finally {
+    candidate?.close();
+    replacing = false;
+  }
+  listeners.forEach(listener => { try { listener(); } catch (error) { console.error(error); } });
 }
-
+export async function importDatabase(bytes: Uint8Array, expectedSchema?: number): Promise<void> {
+  if (!bytes.byteLength) throw new Error('Arquivo SQLite vazio.');
+  await replaceDatabase(bytes.slice(), expectedSchema);
+}
 export async function resetDatabase(): Promise<void> {
-  if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  database = new SQL.Database();
-  initializeSchema(database);
-  await del(STORAGE_KEY);
-  txDepth = 0;
-  controller.mark();
-  await persist();
-  listeners.forEach((listener) => listener());
+  await replaceDatabase();
 }
 
 export function onDatabaseChange(listener: () => void): () => void {
@@ -242,11 +275,13 @@ export function run(
   sql: string,
   params: Array<string | number | null | Uint8Array> = [],
 ): void {
+  assertMutationAllowed();
   db().run(sql, params as never);
   markDirty();
 }
 
 export function transaction<T>(fn: () => T): T {
+  assertMutationAllowed();
   const d = db();
   if (txDepth > 0) {
     const sp = `sp_${txDepth + 1}`;

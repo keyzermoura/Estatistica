@@ -1,0 +1,3 @@
+# VM-A5 — segurança
+Auditoria 49375547753: cross-spawn crítica (dev, GHSA-ghv9-86vm-4v8m e outros), dompurify alta (produção, GHSA-hrxw-jjj6-2g2j), minimatch baixa (dev, GHSA-3924-r96c-gp9w). CI 49375547735 e Chromium 49375547784 aprovados.
+Candidato de correção em workflow isolado: dompurify ^3.5.0, cross-spawn ^7.1.1, minimatch somente faixa major 11 ^11.0.10. Versões propostas a partir das faixas afetadas; disponibilidade e compatibilidade dependem da resolução npm e testes. Sem --force, sem escrita automática no repositório. Artefato para revisão e integração posterior. Workflows existentes migrados para Node22 quando utilizavam Node20. Gate original permanece ativo. Nenhuma correção de dependência aplicada ao lockfile oficial neste ciclo. Sem merge main.

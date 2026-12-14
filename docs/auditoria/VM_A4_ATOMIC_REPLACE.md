@@ -1,0 +1,2 @@
+# VM-A4 — substituição segura do banco
+Reset e importação preparam candidato separado, confirmam flush anterior, verificam integridade SQLite e referencial e gravam em IndexedDB antes de trocar instância. Reset não exclui previamente a chave. Bloqueio de mutações durante substituição. Testes A4-DB-01/02 adicionados, CI pendente. Ainda necessários validação de identidade/schema do backup antes de migração, manifesto, recuperação após encerramento abrupto, auditoria de chamadas SQL de leitura, testes de sucesso e concorrência real. Sem merge main.

@@ -1,3 +1,6 @@
+import { assertExportFresh } from '../../lib/exportFreshness';
+import { exportDatabase } from '../../lib/db';
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -14,7 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ReportRecord, ReportSignature, Validation } from '../../lib/types';
-import { saveReport, signReport, updateValidation } from '../../lib/repository';
+import { getBundle, saveReport, signReport, updateValidation } from '../../lib/repository';
 import { composeReport } from '../../lib/report';
 import {
   buildEvidenceZip,
@@ -139,7 +142,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       record.approvedAt = null;
       record.status = 'draft';
       record.locked = false;
-      saveReport(record, actor);
+      await criticalDatabase.execute(() => saveReport(record, actor));
       setReport(record);
       toast.push('Prévia do relatório gerada e registrada.');
       reload();
@@ -176,14 +179,14 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const handleExecuteSignature = async (data: ElectronicSignatureData) => {
     if (!signatureModalRole) return;
     try {
-      const next = signReport(
+      const next = await criticalDatabase.execute(() => signReport(
         bundle.validation.id,
         signatureModalRole,
         data.name,
         data.roleTitle,
         data.meaning,
         data.name,
-      );
+      ));
       if (next) {
         setReport(next);
         setNames((prev) => ({ ...prev, [signatureModalRole]: data.name }));
@@ -200,8 +203,12 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const exportReport = async (kind: 'docx' | 'pdf' | 'zip' | 'html' | 'json' | 'xlsx') => {
     setBusy(kind);
     try {
+      if (criticalDatabase.state !== 'idle') throw new Error('Exportação bloqueada: operação crítica em curso ou pendente.');
       const current = await ensureReport();
       if (!current) return;
+      await criticalDatabase.readConfirmed(async () => {
+      const fresh = getBundle(bundle.validation.id);
+      assertExportFresh(fresh, bundle, current);
       if (kind === 'docx') {
         const bytes = await buildReportDocx(bundle, analysis, current);
         downloadReportDocx(bytes, bundle);
@@ -209,7 +216,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
         const bytes = await buildReportPdf(bundle, analysis, current);
         downloadReportPdf(bytes, bundle);
       } else if (kind === 'zip') {
-        await buildEvidenceZip(bundle, analysis, current).then((bytes) =>
+        await buildEvidenceZip(bundle, analysis, current, exportDatabase()).then((bytes) =>
           downloadEvidenceZip(bytes, bundle),
         );
       } else if (kind === 'html') {
@@ -219,6 +226,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       } else {
         downloadMeasurementsXlsx(bundle);
       }
+      });
       toast.push('Exportação concluída.');
     } catch (error) {
       toast.push(error instanceof Error ? error.message : 'Falha na exportação.', 'danger');

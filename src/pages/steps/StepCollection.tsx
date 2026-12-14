@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -468,7 +469,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     }
   };
 
-  const persist = (): boolean => {
+  const persist = async (): Promise<boolean> => {
     if (locked) return false;
     setSaving(true);
     try {
@@ -477,15 +478,17 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         ...row,
         runOrder: row.runOrder || index + 1,
       }));
-      replaceMeasurements(
-        bundle.validation.id,
-        normalized,
-        actor,
-        'Coleta editada na interface',
-      );
-      if (bundle.validation.status === 'draft') {
-        updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
-      }
+      await criticalDatabase.execute(() => {
+        replaceMeasurements(
+          bundle.validation.id,
+          normalized,
+          actor,
+          'Coleta editada na interface',
+        );
+        if (bundle.validation.status === 'draft') {
+          updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
+        }
+      });
       toast.push('Dados de coleta salvos.');
       reload();
       return true;
@@ -608,8 +611,8 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
               <Save className="h-4 w-4" /> Salvar dados
             </Button>
             <Button
-              onClick={() => {
-                if (persist()) goTo(4);
+              onClick={async () => {
+                if (await persist()) goTo(4);
               }}
               disabled={locked}
               loading={saving}

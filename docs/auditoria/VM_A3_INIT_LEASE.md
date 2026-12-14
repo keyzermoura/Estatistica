@@ -1,0 +1,2 @@
+# VM-A3 — exclusividade antes da inicialização
+Aquisição Web Locks antes de leitura IndexedDB e migração; falha impede abertura e escrita. Lease mantido durante vida do documento, liberado em falha de inicialização. Segunda aba bloqueada integralmente nesta etapa, modo leitura futura. Testes A3-DB-01 e A3-E2E-01 atualizados; execução CI pendente. Revisão persistida, transferência, BFCache, recuperação e integração ainda pendentes. Sem merge main.

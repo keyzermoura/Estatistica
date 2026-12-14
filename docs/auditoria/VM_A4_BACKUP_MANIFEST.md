@@ -1,0 +1,2 @@
+# VM-A4 — manifesto e SHA-256
+Módulo isolado para geração e verificação de manifesto v1, snapshot defensivo, UUID, data, versões, responsável, tamanho e SHA-256. Cinco testes adicionados, CI pendente. Hash verifica integridade dos bytes, não autentica manifesto ou responsável. Metadados fornecidos pelo chamador; integração deve extrair versão real do SQLite, confirmar persistência, comparar versão declarada e real, empacotar ZIP e vincular à interface. Revisão persistida ainda pendente. Sem merge main.

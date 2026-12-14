@@ -1,0 +1,2 @@
+# A3 — teste de exclusividade real
+A3-E2E-01 usa duas páginas no mesmo contexto Chromium e origem. Verifica aquisição, rejeição concorrente, transferência após release confirmado e recuperação após fechamento da segunda página. Exercita adaptador real, não integração db.ts. CI pendente. Correção anterior ainda em execução no momento da consulta. Sem proteção efetiva de persistência até integração.

@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -116,7 +117,7 @@ export function StepAudit({ bundle, analysis, goTo, reload }: StepProps) {
     },
   ];
 
-  const doApprove = () => {
+  const doApprove = async () => {
     if (!report) {
       toast.push('Gere o relatório da versão atual antes de aprovar.', 'danger');
       return;
@@ -132,7 +133,7 @@ export function StepAudit({ bundle, analysis, goTo, reload }: StepProps) {
     setBusy(true);
     try {
       const actor = validation.approver.trim() || 'aprovador';
-      approveValidation(validation.id, actor, reason.trim() || 'Aprovação da validação');
+      await criticalDatabase.execute(() => approveValidation(validation.id, actor, reason.trim() || 'Aprovação da validação'));
       toast.push('Validação aprovada, versionada e bloqueada.');
       setApproveOpen(false);
       reload();
@@ -143,14 +144,14 @@ export function StepAudit({ bundle, analysis, goTo, reload }: StepProps) {
     }
   };
 
-  const doNewVersion = () => {
+  const doNewVersion = async () => {
     if (!reason.trim()) {
       toast.push('Informe a justificativa da nova versão.', 'danger');
       return;
     }
     setBusy(true);
     try {
-      const next = newVersion(validation.id, reason.trim(), validation.responsible || 'sistema');
+      const next = await criticalDatabase.execute(() => newVersion(validation.id, reason.trim(), validation.responsible || 'sistema'));
       toast.push(`Nova versão ${next.version} aberta para edição.`);
       setVersionOpen(false);
       reload();
@@ -162,14 +163,14 @@ export function StepAudit({ bundle, analysis, goTo, reload }: StepProps) {
     }
   };
 
-  const snapshot = () => {
+  const snapshot = async () => {
     setBusy(true);
     try {
-      const version = createVersionSnapshot(
+      const version = await criticalDatabase.execute(() => createVersionSnapshot(
         validation.id,
         'Snapshot manual solicitado na auditoria',
         validation.responsible || 'sistema',
-      );
+      ));
       downloadText(
         version.snapshot,
         `${slugify(bundle.method.code || 'metodo')}-v${version.version}-snapshot.json`,

@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../lib/criticalDatabase';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -114,13 +115,13 @@ export function Dashboard() {
     if (!selectedMethod && methods.length) setSelectedMethod(methods[0].id);
   }, [methods, selectedMethod]);
 
-  const createFromTemplate = () => {
+  const createFromTemplate = async () => {
     if (!selectedTemplate) {
       toast.push('Selecione um template normativo.', 'danger');
       return;
     }
     try {
-      const { validation } = applyNormativeTemplate(selectedTemplate, 'usuario');
+      const { validation } = await criticalDatabase.execute(() => applyNormativeTemplate(selectedTemplate, 'usuario'));
       toast.push('Método e validação criados a partir do template normativo.');
       setNewOpen(false);
       bumpRefresh();
@@ -133,13 +134,13 @@ export function Dashboard() {
     }
   };
 
-  const createFromExisting = () => {
+  const createFromExisting = async () => {
     if (!selectedMethod) {
       toast.push('Selecione um método.', 'danger');
       return;
     }
     try {
-      const validation = createValidation(selectedMethod, title);
+      const validation = await criticalDatabase.execute(() => createValidation(selectedMethod, title));
       toast.push('Validação criada.');
       setNewOpen(false);
       bumpRefresh();
@@ -149,7 +150,7 @@ export function Dashboard() {
     }
   };
 
-  const createFromNewMethod = () => {
+  const createFromNewMethod = async () => {
     if (!form.code.trim() || !form.name.trim()) {
       toast.push('Informe código e nome do método.', 'danger');
       return;
@@ -180,8 +181,10 @@ export function Dashboard() {
         createdAt: now,
         updatedAt: now,
       };
-      saveMethod(method);
-      const validation = createValidation(id, title);
+      const validation = await criticalDatabase.execute(() => {
+        saveMethod(method);
+        return createValidation(id, title);
+      });
       toast.push('Método e validação criados.');
       setNewOpen(false);
       bumpRefresh();
@@ -314,9 +317,9 @@ export function Dashboard() {
                           variant="ghost"
                           size="icon"
                           title="Duplicar"
-                          onClick={() => {
+                          onClick={async () => {
                             try {
-                              const copy = duplicateValidation(validation.id);
+                              const copy = await criticalDatabase.execute(() => duplicateValidation(validation.id));
                               toast.push('Validação duplicada.');
                               bumpRefresh();
                               navigate(`/validation/${copy.id}`);
@@ -505,13 +508,17 @@ export function Dashboard() {
             <Button variant="ghost" onClick={() => setConfirmDelete(null)}>Cancelar</Button>
             <Button
               variant="danger"
-              onClick={() => {
+              onClick={async () => {
                 if (!confirmDelete) return;
-                deleteValidation(confirmDelete);
-                setConfirmDelete(null);
-                toast.push('Validação excluída.');
-                bumpRefresh();
-                reload();
+                try {
+                  await criticalDatabase.execute(() => deleteValidation(confirmDelete));
+                  setConfirmDelete(null);
+                  toast.push('Validação excluída.');
+                  bumpRefresh();
+                  reload();
+                } catch (error) {
+                  toast.push(error instanceof Error ? error.message : 'Falha ao excluir.', 'danger');
+                }
               }}
             >
               Excluir definitivamente

@@ -1,3 +1,4 @@
+import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -141,7 +142,15 @@ function useTitle() {
 export function Shell({ children }: { children?: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [glossaryOpen, setGlossaryOpen] = useState(false);
-  const { settings, updateSettings } = useApp();
+  const { settings, updateSettings, bumpRefresh } = useApp();
+  const [criticalState, setCriticalState] = useState(criticalDatabase.state);
+  const [recoveryError, setRecoveryError] = useState('');
+  useEffect(() => criticalDatabase.subscribe(setCriticalState), []);
+  const recoverCritical = async () => {
+    setRecoveryError('');
+    try { await criticalDatabase.recover(); bumpRefresh(); }
+    catch (error) { setRecoveryError(error instanceof Error ? error.message : 'Falha na recuperação.'); }
+  };
   const location = useLocation();
   const navigate = useNavigate();
   const title = useTitle();
@@ -260,7 +269,17 @@ export function Shell({ children }: { children?: ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children ?? <Outlet />}</main>
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {criticalState !== 'idle' && (
+            <section role="alert" className="mb-4 rounded-xl border border-amber-500 p-4">
+              <strong>{criticalState === 'pending' ? 'Persistência pendente' : 'Operação crítica em andamento'}</strong>
+              <p>Novas alterações estão bloqueadas. Não feche esta página enquanto a gravação não for confirmada.</p>
+              {criticalState === 'pending' && <Button onClick={recoverCritical}>Recuperar persistência sem repetir operação</Button>}
+              {recoveryError && <p>{recoveryError}</p>}
+            </section>
+          )}
+          {children ?? <Outlet />}
+        </main>
         <footer className="app-footer mx-auto w-full max-w-7xl px-4 pb-6 text-center text-[11px] text-ink-400 sm:px-6 lg:px-8">
           ValidaMétodo · os resultados são reproduzíveis a partir dos dados, das decisões registradas e dos hashes de auditoria.
         </footer>

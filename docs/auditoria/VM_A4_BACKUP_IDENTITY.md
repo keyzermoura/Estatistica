@@ -1,0 +1,2 @@
+# VM-A4 — identidade estrutural
+Antes de migrar arquivo importado, verificar tabelas mínimas e sequência de versões 1..N, N <= versão suportada. Arquivos legados sem histórico são rejeitados conservadoramente até fluxo de migração dedicado. Não constitui autenticação nem validação completa do esquema; manifesto e validação de colunas/constraints pendentes. Quatro testes adicionados; CI pendente. Sem merge main.
