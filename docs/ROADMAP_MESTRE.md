@@ -1,0 +1,59 @@
+# ValidaMétodo V1.0 · Roadmap Mestre
+
+**13/12/2026 · Em qualificação · Uso institucional pendente**
+
+[Registro dos 93 códigos B7](auditoria/REGISTRO_B7.md) · [Plano oficial aprovado em 12/12](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) · [Plano de produto anterior](PLANO_EXECUCAO_E_BENCHMARK.md)
+
+**Próxima atividade autorizada — ME-01.** Em branch isolada, executar o fluxo de exportação pela tela com dados fictícios. Capturar o download, reabrir o pacote, conferir manifesto e conteúdo contra a versão persistida. Repetir com dados alterados, persistência falha e caminhos alternativos de exportação. Exigir bloqueio de saída inválida, mensagem correta e auditoria coerente. Registrar evidência antes de propor o encerramento da NC008. Em paralelo, prosseguir com A3 e referências independentes de B02.
+
+## Painel de aceite
+
+O plano acelerado orienta a V1. As quatro ondas de produto continuam como referência de escopo. LIMS permanece suspenso até decisão de viabilidade. As semanas são indicativas. Todas as oito entregas são P0 no planejamento recuperado.
+
+**0/6 etapas de aceite integral documentadas.** A coluna percentual mede aceite formal de cada macroentrega, 0% enquanto pendente e 100% com decisão registrada. Não há pesos aprovados para estimar esforço concluído. A1 tem aprovação própria. O registro B7 cobre 89/93 descrições (95,7%) e mantém quatro lacunas abertas.
+
+| Entrega e semana | Frente e estado | Dependência para aceite | Evidência exigida | Aceite |
+|---|---|---|---|---|
+| ME-01 · S1 | F01 · A2 em qualificação | A1 aprovado | Operações críticas, falhas, exportações e auditoria verificadas, sem NC crítica | 0% |
+| ME-02 · S1–2 | F01 · A3 iniciado, A4 pendente | Persistência e operações críticas | Escrita concorrente, backup, restauração e recuperação sem perda ou sobrescrita | 0% |
+| ME-03 · S2–3 | F01/F04 · A5 pendente | ME-01/02, revisão dos PRs e AN-05 | G1, versão comum identificada e infraestrutura aprovada | 0% |
+| ME-04 · S1–5 | F02 · B01/B02 em execução | Referências independentes e versão comum para aceite | G2, B01–B06 reproduzidos com tolerâncias justificadas | 0% |
+| ME-05 · S3–6 | F03 · VM-C em preparação | G1 e resultados estatísticos aplicáveis | G3, fluxos completos da coleta à aprovação e histórico | 0% |
+| ME-06 · S3–6 | F03 · VM-D em preparação | G1, G2 e critérios por perfil | G4, mensurando, delineamento, incerteza e decisão rastreáveis | 0% |
+| ME-07 · S6–7 | F01–04 · VM-E pendente | G1–G4 | G5, versão candidata única, regressão completa e riscos residuais avaliados | 0% |
+| ME-08 · S8 | F04 e responsável · VM-F pendente | G5 e nenhuma NC crítica aberta | G6, parecer formal, restrições e escopo de uso aprovados | 0% |
+
+## Evidências e pendências
+
+- **A1/A2.** [Aprovação de A1 em 11/12 e inventário A2](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_PACOTE_A2_OPERACOES_CRITICAS.md). Conferir RT-A2-001 a 010 em salvar, excluir, assinar, aprovar, criar versão e exportar. O [teste do ZIP](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_A2_ZIP_DOWNLOAD.md) reabre sete entradas após chamada direta. Falta verificar o clique real e as alternativas. Relacionar B7-50 a 57 e 68.
+- **A3/A4.** [Duas abas no Chromium](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_A3_REAL_TABS.md) exercitam o adaptador. Integrar com db.ts e provar exclusividade, transferência e recuperação após fechamento. Em A4 testar cópia corrompida, restauração interrompida e retorno ao estado anterior. B7-69 a 73 e 78.
+- **A5.** Reconciliar os PRs em branch isolada. O [registro E-019](auditoria/REGISTRO_EXECUCAO_TESTES.md) especifica testes. Conferir execução dos lotes D01–D04, identidade de peça, analista e réplica. Manter D05 e C13 como decisões científicas separadas. Registrar diferenças entre o histórico e a versão candidata.
+- **VM-B.** [Plano B01–B06](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_B_PLANO_QUALIFICACAO.md) e [reprodução de 14 valores SciPy](https://github.com/keyzermoura/Estatistica/blob/ad8bd5b8691b80152207ce14c5a55ac46e219c05/docs/auditoria/VM_B_REFERENCIAS_REEXECUCAO.md). Em B02, revalidar NC-B02-001 e 003 corrigidas na branch. Permanecem abertas 002 (modelo e denominadores) e 004 (grupos incompletos). Para B03 exatidão, B04 incerteza e conformidade, B05 atributos e diagnósticos e B06 delineamento, fixar referências e tolerâncias antes da comparação. Cobrir ausências, desequilíbrio e fronteiras numéricas.
+- **VM-C/D.** [Plano de casos](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_CD_PLANO_QUALIFICACAO.md). Preparar fio cirúrgico destrutivo, dimensão repetida, método analítico quantitativo e atributo binário. Verificar aplicabilidade nos cinco perfis, unidades, amostragem, identidade, critérios versionados, dados brutos, cálculo, relatório, assinatura e auditoria.
+- **H01.** [Homologação](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_H01_PAGES.md) auxilia VM-C. Última tentativa relatada em conversa falhou na configuração do Pages. Confirmar origem isolada, permissões, execução do workflow, URL e teste de acesso antes de anunciar publicação. Usar dados fictícios.
+- **Regressão local de 13/12.** Somente main 7a9de9e, Windows, Node 24.21.0. Build e 314 testes unitários passaram. Chromium com um processo passou em 4/7. Reavaliar cadastro por atributo, título de configurações duplicado e painel de abas. ESLint apontou 2 erros e 93 avisos, Prettier sinalizou 139 arquivos. Repetir na versão comum.
+
+## Posição no GitHub em 13/12
+
+O plano partiu de d687ea1. A consulta ao GitHub confirmou os três PRs abertos. Homologação está 34 commits à frente da main e não contém as pontas dos PRs 21 e 22.
+
+| Referência | SHA | Destino ou finalidade |
+|---|---|---|
+| main | 7a9de9e | Base preservada |
+| [#20](https://github.com/keyzermoura/Estatistica/pull/20) fix/vm-critical-operations | 17fe8f0 | fix/vm-persistence-controller |
+| [#21](https://github.com/keyzermoura/Estatistica/pull/21) docs/vm-roadmap-accelerated | af070a8 | fix/vm-critical-operations |
+| [#22](https://github.com/keyzermoura/Estatistica/pull/22) test/vm-b01-independent-reference | ad8bd5b | fix/vm-critical-operations |
+| [preview/vm-homologacao](https://github.com/keyzermoura/Estatistica/commit/17deccc6b33640061a126f1430b0100ff3ab64b3) | 17deccc | Prévia para avaliação |
+
+## Como retomar e atualizar
+
+1. Consultar as referências remotas e comparar os SHAs com esta tabela. Ler o registro B7 e os relatórios da entrega em curso. O histórico das conversas “Continuar avaliação Estatistica” e “Retomar avaliação estatística” complementa as fontes do GitHub.
+2. F01 engenharia, F02 estatística e F03 funcional/metrologia registram por mudança o ID, SHA, ambiente, dados sintéticos, comando, resultado esperado e observado, limitações e link da evidência. F04 qualidade confere vínculos, duplicidades e riscos.
+3. Atualizar o registro B7 e a tabela abaixo no mesmo PR de documentação. Discriminar proposta, implementação, teste e aceite. Recalcular cobertura pelas descrições identificadas e aceite por decisão documentada. Preservar IDs antigos.
+4. Manter a main intacta. Mudanças científicas, de escopo e liberação institucional dependem de aprovação do responsável. Preparação paralela é permitida. Não encerrar uma NC com base apenas em build ou teste isolado.
+
+| Data | ID | Decisão e responsável | Evidência | Próximo controle |
+|---|---|---|---|---|
+| 11/12/2026 | A1 | Aprovado pelo responsável | [Inventário A2](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_PACOTE_A2_OPERACOES_CRITICAS.md) | Qualificar A2 |
+| 12/12/2026 | V1 | Plano acelerado aprovado pelo responsável | [Plano V1](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) | Relatório por macroentrega |
+| 13/12/2026 | B7 | Consolidação documental sem novo aceite | [Registro](auditoria/REGISTRO_B7.md) | Confirmar B7-07 a B7-10 e revalidar achados |
