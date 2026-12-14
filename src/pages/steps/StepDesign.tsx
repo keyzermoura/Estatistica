@@ -15,7 +15,6 @@ import { DEFAULT_DESIGN_INPUT } from '../../lib/types';
 import { getProfileForMethod } from '../../profiles/index';
 import {
   buildDesign,
-  rerandomize,
   sigmaFromRange,
   sigmaFromTolerance,
 } from '../../stats/design';
@@ -164,24 +163,30 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     };
   };
 
-  const recalculate = () => {
-    const normalized = normalizedInput();
-    setInput(normalized);
-    setPlan(buildDesign(normalized, { selected: selectedKeys, profileId: profile.id }));
-    setDirty(true);
-    toast.push('Plano recalculado. Salve para registrar esta versão.');
+  // Prévia, sorteio e gravação passam pelo mesmo gerador e pelos campos atuais.
+  const generate = (normalized: DesignInput): DesignPlan | null => {
+    try {
+      return buildDesign(normalized, { selected: selectedKeys, profileId: profile.id });
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Revise o delineamento.', 'danger');
+      return null;
+    }
   };
 
-  const applyOptimizedPatch = (patch: Partial<DesignInput>, scenarioTitle: string) => {
-    if (locked) return;
-    const normalized: DesignInput = { ...normalizedInput(), ...patch };
+  const preview = (patch: Partial<DesignInput>, message: string) => {
+    if (locked || saving) return;
+    const normalized = { ...normalizedInput(), ...patch };
+    const next = generate(normalized);
+    if (!next) return;
     setInput(normalized);
-    setPlan(buildDesign(normalized, { selected: selectedKeys, profileId: profile.id }));
+    setPlan(next);
     setDirty(true);
-    toast.push(
-      `Delineamento otimizado aplicado (${scenarioTitle}). Clique em Salvar para confirmar.`,
-    );
+    toast.push(message);
   };
+
+  const recalculate = () => preview({}, 'Plano recalculado. Salve para registrar esta versão.');
+  const applyOptimizedPatch = (patch: Partial<DesignInput>, scenarioTitle: string) =>
+    preview(patch, `Delineamento otimizado aplicado (${scenarioTitle}). Clique em Salvar para confirmar.`);
 
   const applyRangeSigma = () => {
     const divisor = profile.defaultAssumptions.sigmaFromRangeDivisor;
@@ -222,10 +227,10 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
   const persist = async (): Promise<boolean> => {
     if (locked) return false;
     const normalized = normalizedInput();
-    const nextPlan = buildDesign(normalized, {
-      selected: selectedKeys,
-      profileId: profile.id,
-    });
+    // Não reinterprete um plano salvo por outra versão ao simplesmente avançar.
+    if (bundle.design && !dirty) return true;
+    const nextPlan = generate(normalized);
+    if (!nextPlan) return false;
     setSaving(true);
     try {
       const actor = bundle.validation.responsible.trim() || 'sistema';
@@ -361,7 +366,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <ArrowLeft className="h-4 w-4" /> Voltar
           </Button>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={recalculate}>
+            <Button variant="outline" disabled={locked || saving} onClick={recalculate}>
               <RefreshCw className="h-4 w-4" /> Recalcular
             </Button>
             <Button variant="outline" onClick={persist} disabled={locked} loading={saving}>
@@ -405,7 +410,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             />
             <Stat
               label="Semente"
-              value={<span className="font-mono text-lg">{input.seed}</span>}
+              value={<span className="font-mono text-lg">{plan.input.seed}</span>}
               hint="reproduz códigos e ordem"
               icon={<Sparkles className="h-5 w-5" />}
               tone="warning"
@@ -416,7 +421,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <Stat label="Total recomendado" value={plan.recommended.total} hint="maior exigência entre parâmetros" icon={<Calculator className="h-5 w-5" />} />
             <Stat label="Execuções" value={plan.runs.length} hint="ordem aleatorizada" icon={<Dices className="h-5 w-5" />} tone="neutral" />
             <Stat label="Níveis" value={plan.recommended.levels} hint={levelsText || '—'} icon={<Beaker className="h-5 w-5" />} />
-            <Stat label="Semente" value={<span className="font-mono text-lg">{input.seed}</span>} hint="reproduz a ordem de execução" icon={<Sparkles className="h-5 w-5" />} tone="warning" />
+            <Stat label="Semente" value={<span className="font-mono text-lg">{plan.input.seed}</span>} hint="reproduz a ordem de execução" icon={<Sparkles className="h-5 w-5" />} tone="warning" />
           </>
         )}
         {input.designType === 'gage_rr' ? (
@@ -900,7 +905,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   </>
                 )}
               </div>
-              <Button variant="outline" size="sm" className="w-full" onClick={recalculate}>
+              <Button variant="outline" size="sm" className="w-full" disabled={locked || saving} onClick={recalculate}>
                 <RefreshCw className="h-3.5 w-3.5" /> Recalcular plano
               </Button>
             </CardBody>
@@ -971,13 +976,11 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <Button
               variant="outline"
               size="sm"
+              disabled={locked || saving}
               onClick={() => {
-                const nextSeed = Math.floor(Math.random() * 1_000_000);
-                const next = { ...plan, input: { ...plan.input, seed: nextSeed } };
-                setPlan(rerandomize(next, nextSeed, profile.id));
-                setInput((prev) => ({ ...prev, seed: nextSeed }));
-                setDirty(true);
-                toast.push(`Nova ordem aleatorizada com semente ${nextSeed}.`);
+                const draw = Math.floor(Math.random() * 1_000_000);
+                const seed = draw === input.seed ? (draw + 1) % 1_000_000 : draw;
+                preview({ seed }, `Nova ordem aleatorizada com semente ${seed}.`);
               }}
             >
               <Dices className="h-3.5 w-3.5" /> Realeatorizar

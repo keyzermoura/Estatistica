@@ -584,6 +584,7 @@ export function buildDesign(
       : undefined;
   return {
     input: { ...input },
+    ...(options.maxRuns !== undefined ? { runLimit: options.maxRuns } : {}),
     parameterPlans: plans,
     recommended: {
       total,
@@ -636,19 +637,13 @@ export function rerandomize(
   seed: number,
   profileId = DEFAULT_PROFILE_ID,
 ): DesignPlan {
-  const runs = shuffle(plan.runs, seed).map((r, i) => ({ ...r, runOrder: i + 1 }));
-  return {
-    ...plan,
-    input: { ...plan.input, seed },
-    runs,
-    summary: buildSummary(
-      plan.input,
-      plan.parameterPlans,
-      plan.recommended.total,
-      runs,
-      getProfile(profileId),
-    ),
-  };
+  // Sorteie sempre a partir das combinações originais. Embaralhar a prévia
+  // criaria dependência do histórico e destruiria os blocos de split-plot.
+  return buildDesign({ ...plan.input, seed }, {
+    selected: plan.parameterPlans.map(({ key }) => key),
+    profileId,
+    maxRuns: plan.runLimit,
+  });
 }
 
 /** Gera um vetor reprodutível de números uniformes (para simulações). */

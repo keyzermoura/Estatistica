@@ -261,6 +261,8 @@ export interface RunRow {
 }
 
 export interface DesignPlan {
+  /** Limite explícito de geração da lista, preservado em novos sorteios. */
+  runLimit?: number;
   input: DesignInput;
   parameterPlans: ParameterPlan[];
   recommended: {
