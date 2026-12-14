@@ -12,6 +12,9 @@ import { get, set, del } from 'idb-keyval';
 import { initializeSchema } from './schema';
 import { PersistenceController } from './persistenceController';
 
+import { acquireWriterLease, type WriterLease } from './writerLease';
+let writerLease: WriterLease | null = null;
+
 const STORAGE_KEY = 'validametodo.sqlite.v1';
 let SQL: SqlJsStatic | null = null;
 let database: Database | null = null;
@@ -111,6 +114,8 @@ export function setDatabaseForTests(next: Database | null): void {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
+  void writerLease?.release();
+  writerLease = null;
   database = next;
   controller = newController();
   memoryOnly = next !== null;
@@ -129,6 +134,7 @@ async function initializeDatabase(): Promise<Database> {
   setPersistenceStatus('saving');
   let candidate: Database | null = null;
   try {
+    writerLease = await acquireWriterLease(typeof navigator === 'undefined' ? undefined : navigator.locks);
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const persisted = await get<Uint8Array>(STORAGE_KEY);
     candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
@@ -145,6 +151,9 @@ async function initializeDatabase(): Promise<Database> {
     return database;
   } catch (error) {
     candidate?.close();
+    const lease = writerLease;
+    writerLease = null;
+    await lease?.release();
     setPersistenceStatus('error');
     throw error;
   }

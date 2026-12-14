@@ -5,6 +5,9 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import initSqlJs from 'sql.js';
 import { initDb, setDatabaseForTests, run, flush, getPersistenceStatus, transaction, exportDatabase } from '../db';
 
+const lease = vi.hoisted(() => ({ acquire: vi.fn(), release: vi.fn() }));
+vi.mock('../writerLease', () => ({ acquireWriterLease: lease.acquire }));
+
 const storage = vi.hoisted(() => ({
   get: vi.fn(), set: vi.fn(), del: vi.fn(),
 }));
@@ -18,10 +21,20 @@ describe('A.1 — integração SQLite com adaptador de armazenamento simulado', 
   beforeEach(() => {
     setDatabaseForTests(null);
     vi.resetAllMocks();
+    lease.acquire.mockResolvedValue({ release: lease.release });
+    lease.release.mockResolvedValue(undefined);
     storage.get.mockResolvedValue(undefined);
     storage.set.mockResolvedValue(undefined);
   });
   afterEach(() => setDatabaseForTests(null));
+
+  it('A3-DB-01 bloqueia acesso ao armazenamento sem exclusividade', async () => {
+    lease.acquire.mockRejectedValueOnce(new Error('Outra aba'));
+    await expect(initDb()).rejects.toThrow('Outra aba');
+    expect(storage.get).not.toHaveBeenCalled();
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(getPersistenceStatus()).toBe('error');
+  });
 
   it('compartilha inicialização concorrente', async () => {
     const [a,b] = await Promise.all([initDb(), initDb()]);
@@ -85,6 +98,8 @@ describe('A.1 — integridade referencial após serialização', () => {
   beforeEach(() => {
     setDatabaseForTests(null);
     vi.resetAllMocks();
+    lease.acquire.mockResolvedValue({ release: lease.release });
+    lease.release.mockResolvedValue(undefined);
     storage.get.mockResolvedValue(undefined);
     storage.set.mockResolvedValue(undefined);
   });
@@ -118,6 +133,8 @@ describe('A.1 — integridade referencial após serialização', () => {
   beforeEach(() => {
     setDatabaseForTests(null);
     vi.resetAllMocks();
+    lease.acquire.mockResolvedValue({ release: lease.release });
+    lease.release.mockResolvedValue(undefined);
     storage.get.mockResolvedValue(undefined);
     storage.set.mockResolvedValue(undefined);
   });
@@ -163,6 +180,8 @@ describe('A.2 — guarda compartilhada de mutações', () => {
   beforeEach(() => {
     setDatabaseForTests(null);
     vi.resetAllMocks();
+    lease.acquire.mockResolvedValue({ release: lease.release });
+    lease.release.mockResolvedValue(undefined);
     storage.get.mockResolvedValue(undefined);
     storage.set.mockResolvedValue(undefined);
   });
