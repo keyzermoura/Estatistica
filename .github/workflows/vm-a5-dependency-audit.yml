@@ -27,6 +27,9 @@ jobs:
           set -e
           node -e 'for (const f of ["audit-full.json","audit-production.json"]) {const a=JSON.parse(require("fs").readFileSync(f,"utf8"));if(a.error || !a.metadata?.vulnerabilities) throw Error("Audit unavailable: "+f);console.log(f, a.metadata.vulnerabilities)}'
           printf 'Full exit: %s\nProduction exit: %s\n' "$full" "$prod"
+      - name: Report affected packages and remediation
+        run: |
+          node -e 'for(const f of ["audit-full.json","audit-production.json"]){const a=require("./"+f);console.log(f);for(const [name,v] of Object.entries(a.vulnerabilities||{}))console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,via:v.via,fixAvailable:v.fixAvailable}))}'
       - name: Upload audit evidence
         if: always()
         uses: actions/upload-artifact@v4

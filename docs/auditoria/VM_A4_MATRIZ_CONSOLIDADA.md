@@ -10,7 +10,7 @@ Data: 2026-12-14. Gate não aprovado.
 | Interface e cancelamento | ecc3b40; Chromium 49343911243 | aprovado |
 | Adulteração, quota e esquema | 7a243ba; Chromium 49345779897 | aprovado |
 | Limite de expansão | de08a35; CI 49348498682 | aprovado |
-| Encerramento de aba | 7daed10; CI 49373701908 e Chromium 49373701927 | em execução na consulta |
+| Encerramento de aba | 7daed10; CI 49373701908 e Chromium 49373701927 | testes aprovados |
 ## Resíduos
 - Crash real durante transação IndexedDB não qualificado.
 - Entradas ZIP duplicadas, orçamento total de CPU/memória e autenticidade não resolvidos.
