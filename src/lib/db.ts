@@ -9,6 +9,7 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { get, set } from 'idb-keyval';
+import { assertBackupIdentity } from './backupIdentity';
 import { initializeSchema } from './schema';
 import { PersistenceController } from './persistenceController';
 
@@ -210,6 +211,7 @@ async function replaceDatabase(bytes?: Uint8Array): Promise<void> {
     await flush();
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     candidate = bytes ? new SQL.Database(bytes) : new SQL.Database();
+    if (bytes) assertBackupIdentity(candidate);
     candidate.run('PRAGMA foreign_keys = ON');
     initializeSchema(candidate);
     const integrity = candidate.exec('PRAGMA integrity_check');
