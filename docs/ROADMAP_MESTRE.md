@@ -1,8 +1,10 @@
 # ValidaMétodo V1.0 · Roadmap Mestre
 
-**13/12/2026 · Em qualificação · Uso institucional pendente**
+**14/12/2026 · Em qualificação · Uso institucional pendente**
 
 [Registro dos 93 códigos B7](auditoria/REGISTRO_B7.md) · [Plano oficial aprovado em 12/12](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) · [Plano de produto anterior](PLANO_EXECUCAO_E_BENCHMARK.md)
+
+**VM-C/D — Planejamento Experimental Integrado.** [Especificação PE-01 a PE-09](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_PLANEJAMENTO_EXPERIMENTAL_INTEGRADO.md) · [Matriz de rastreabilidade](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_MATRIZ_PE.md) · [Revisão do roadmap oficial · PR #25](https://github.com/keyzermoura/Estatistica/pull/25). A execução de engenharia do [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) está em revisão. Os aceites de ME-05 e ME-06 continuam pendentes.
 
 **Próxima atividade — ME-01.** Manter NC008 aberta. Alterar medições e critérios após gerar a prévia, conferir a trilha de auditoria e testar relatórios antigos sem configurationHash. Confirmar que o conteúdo exportado acompanha a versão persistida. Em paralelo, prosseguir com A3 e referências independentes de B02.
 
@@ -20,8 +22,8 @@ O plano acelerado orienta a V1. As quatro ondas de produto continuam como refer�
 | ME-02 · S1–2 | F01 · A3 iniciado, A4 pendente | Persistência e operações críticas | Escrita concorrente, backup, restauração e recuperação sem perda ou sobrescrita | 0% |
 | ME-03 · S2–3 | F01/F04 · A5 pendente | ME-01/02, revisão dos PRs e AN-05 | G1, versão comum identificada e infraestrutura aprovada | 0% |
 | ME-04 · S1–5 | F02 · B01/B02 em execução | Referências independentes e versão comum para aceite | G2, B01–B06 reproduzidos com tolerâncias justificadas | 0% |
-| ME-05 · S3–6 | F03 · VM-C em preparação | G1 e resultados estatísticos aplicáveis | G3, fluxos completos da coleta à aprovação e histórico | 0% |
-| ME-06 · S3–6 | F03 · VM-D em preparação | G1, G2 e critérios por perfil | G4, mensurando, delineamento, incerteza e decisão rastreáveis | 0% |
+| ME-05 · S3–6 | F03 · VM-C com fluxo físico em revisão | G1 e resultados estatísticos aplicáveis | G3, fluxos completos da coleta à aprovação e histórico | 0% |
+| ME-06 · S3–6 | F03 · VM-D com casos definidos para revisão | G1, G2 e critérios por perfil | G4, mensurando, delineamento, incerteza e decisão rastreáveis | 0% |
 | ME-07 · S6–7 | F01–04 · VM-E pendente | G1–G4 | G5, versão candidata única, regressão completa e riscos residuais avaliados | 0% |
 | ME-08 · S8 | F04 e responsável · VM-F pendente | G5 e nenhuma NC crítica aberta | G6, parecer formal, restrições e escopo de uso aprovados | 0% |
 
@@ -31,13 +33,27 @@ O plano acelerado orienta a V1. As quatro ondas de produto continuam como refer�
 - **A3/A4.** [Duas abas no Chromium](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_A3_REAL_TABS.md) exercitam o adaptador. Integrar com db.ts e provar exclusividade, transferência e recuperação após fechamento. Em A4 testar cópia corrompida, restauração interrompida e retorno ao estado anterior. B7-69 a 73 e 78.
 - **A5.** Reconciliar os PRs em branch isolada. O [registro E-019](auditoria/REGISTRO_EXECUCAO_TESTES.md) especifica testes. Conferir execução dos lotes D01–D04, identidade de peça, analista e réplica. Manter D05 e C13 como decisões científicas separadas. Registrar diferenças entre o histórico e a versão candidata.
 - **VM-B.** [Plano B01–B06](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_B_PLANO_QUALIFICACAO.md) e [reprodução de 14 valores SciPy](https://github.com/keyzermoura/Estatistica/blob/ad8bd5b8691b80152207ce14c5a55ac46e219c05/docs/auditoria/VM_B_REFERENCIAS_REEXECUCAO.md). Em B02, revalidar NC-B02-001 e 003 corrigidas na branch. Permanecem abertas 002 (modelo e denominadores) e 004 (grupos incompletos). Para B03 exatidão, B04 incerteza e conformidade, B05 atributos e diagnósticos e B06 delineamento, fixar referências e tolerâncias antes da comparação. Cobrir ausências, desequilíbrio e fronteiras numéricas.
-- **VM-C/D.** [Plano de casos](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_CD_PLANO_QUALIFICACAO.md). Preparar fio cirúrgico destrutivo, dimensão repetida, método analítico quantitativo e atributo binário. Verificar aplicabilidade nos cinco perfis, unidades, amostragem, identidade, critérios versionados, dados brutos, cálculo, relatório, assinatura e auditoria.
+- **VM-C/D.** O [plano de casos](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_PLANO_QUALIFICACAO.md) desdobra o [plano inicial](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_CD_PLANO_QUALIFICACAO.md) em fio cirúrgico destrutivo, dimensão repetida nos perfis dimensional e físico não destrutivo, método analítico quantitativo e atributo binário. Demonstrar o percurso completo por perfil na versão comum, incluindo critérios versionados, decisão aplicável, assinatura, histórico e auditoria.
 - **H01.** [Homologação](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_H01_PAGES.md) auxilia VM-C. Última tentativa relatada em conversa falhou na configuração do Pages. Confirmar origem isolada, permissões, execução do workflow, URL e teste de acesso antes de anunciar publicação. Usar dados fictícios.
 - **Regressão local de 13/12.** Somente main 7a9de9e, Windows, Node 24.21.0. Build e 314 testes unitários passaram. Chromium com um processo passou em 4/7. Reavaliar cadastro por atributo, título de configurações duplicado e painel de abas. ESLint apontou 2 erros e 93 avisos, Prettier sinalizou 139 arquivos. Repetir na versão comum.
 
-## Posição no GitHub em 13/12
+## ME-05 e ME-06 · Planejamento experimental
 
-O plano partiu de d687ea1. A consulta ao GitHub confirmou os três PRs abertos. Homologação está 34 commits à frente da main e não contém as pontas dos PRs 21 e 22.
+| Itens | Evidência na revisão do PR #24 | Trabalho que falta para qualificação |
+|---|---|---|
+| PE-01 a PE-03 | Sorteio reproduzível, hierarquia de unidades e contagem por dia, lote e réplica | Repetir T01 a T03 na versão comum de ME-03, com controles de autoria e recuperação |
+| PE-04 e PE-05 | Contagem e visualização de um plano por vez | Comparar desenhos e simular recursos sem alterar o estudo salvo. Condicionar precisão e poder ao modelo justificado |
+| PE-06 | Limite descritivo para planos físicos com vários dias ou lotes | Demonstrar estimabilidade, efeitos confundidos e componentes de variância com ME-04 B02 e B06 |
+| PE-07 e PE-08 | Integração parcial de CSV e coleta, vínculo e rejeição de colisões | Completar proveniência, balanço das linhas, substituições e avaliação do impacto de desvios |
+| PE-09 | Testes de engenharia e casos de referência operacionais | Executar comparação independente por estimando, com referência, tolerâncias e revisão documentadas |
+
+**Evidência de engenharia.** A [CI](https://github.com/keyzermoura/Estatistica/actions/runs/49186994174/job/151312908993) do [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) passou em 414 testes e o [Chromium](https://github.com/keyzermoura/Estatistica/actions/runs/49186994229/job/151312909175) passou em 29 testes sem repetição automática. Os dois casos físicos de 144 execuções usam, respectivamente, 12 peças reutilizáveis e 144 corpos de prova distintos. Cada fluxo de tela preencheu um resultado. A [matriz da revisão 377872c](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_MATRIZ_PE.md) inclui SHA, ambiente, comandos, resultado observado e limitações. O [registro B7](auditoria/REGISTRO_B7.md) mantém os achados abertos para revalidação.
+
+**Próxima atividade de F03.** Preparar a comparação de PE-04 com os casos X e N e o dicionário de dados de PE-07. F02 prepara os casos de estimabilidade PE-06 e as referências PE-09 antes de qualquer ampliação da inferência. F04 confere os vínculos. O resultado dos testes no PR #24 não altera o aceite de G3 ou G4. Permanecem separados o parecer sobre o método e uma eventual decisão sobre o item medido.
+
+## Posição no GitHub em 14/12
+
+O plano partiu de d687ea1. A tabela registra as referências verificadas antes do envio desta atualização documental. Os PRs #20 a #25 estavam abertos, cada qual na base indicada. A prévia continua em 17deccc. Os resultados das demais branches não são evidência de uma versão integrada.
 
 | Referência | SHA | Destino ou finalidade |
 |---|---|---|
@@ -45,6 +61,9 @@ O plano partiu de d687ea1. A consulta ao GitHub confirmou os três PRs abertos. 
 | [#20](https://github.com/keyzermoura/Estatistica/pull/20) fix/vm-critical-operations | 17fe8f0 | fix/vm-persistence-controller |
 | [#21](https://github.com/keyzermoura/Estatistica/pull/21) docs/vm-roadmap-accelerated | af070a8 | fix/vm-critical-operations |
 | [#22](https://github.com/keyzermoura/Estatistica/pull/22) test/vm-b01-independent-reference | ad8bd5b | fix/vm-critical-operations |
+| [#23](https://github.com/keyzermoura/Estatistica/pull/23) codex/nc008-interface | 60d0094 | preview/vm-homologacao |
+| [#24](https://github.com/keyzermoura/Estatistica/pull/24) feat/vm-pe01-03-planejamento-experimental | [74a188c](https://github.com/keyzermoura/Estatistica/commit/74a188ce2556d3f762f38abad4ab50c754eebab9) | fix/vm-critical-operations |
+| [#25](https://github.com/keyzermoura/Estatistica/pull/25) docs/vm-cd-planejamento-integrado | [377872c](https://github.com/keyzermoura/Estatistica/commit/377872c5e0113ca62839e520513cc1c63ce436b7) | docs/vm-roadmap-accelerated |
 | [preview/vm-homologacao](https://github.com/keyzermoura/Estatistica/commit/17deccc6b33640061a126f1430b0100ff3ab64b3) | 17deccc | Prévia para avaliação |
 
 ## Como retomar e atualizar
@@ -59,3 +78,4 @@ O plano partiu de d687ea1. A consulta ao GitHub confirmou os três PRs abertos. 
 | 11/12/2026 | A1 | Aprovado pelo responsável | [Inventário A2](https://github.com/keyzermoura/Estatistica/blob/17deccc6b33640061a126f1430b0100ff3ab64b3/docs/auditoria/VM_PACOTE_A2_OPERACOES_CRITICAS.md) | Qualificar A2 |
 | 12/12/2026 | V1 | Plano acelerado aprovado pelo responsável | [Plano V1](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) | Relatório por macroentrega |
 | 13/12/2026 | B7 | Consolidação documental sem novo aceite | [Registro](auditoria/REGISTRO_B7.md) | Confirmar B7-07 a B7-10 e revalidar achados |
+| 14/12/2026 | VM-C/D · ME-05 e ME-06 | F03/F04 · Registro técnico para revisão, sem decisão de aceite | [PR #24](https://github.com/keyzermoura/Estatistica/pull/24) e [PR #25](https://github.com/keyzermoura/Estatistica/pull/25) | Conferir T01 a T09 e registrar decisões separadas de G3 e G4 |

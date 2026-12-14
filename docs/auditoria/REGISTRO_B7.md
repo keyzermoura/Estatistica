@@ -1,9 +1,23 @@
-# Registro B7 · 13/12/2026
+# Registro B7 · 14/12/2026
 
 [Roadmap Mestre](../ROADMAP_MESTRE.md) · Fonte histórica interna, conversa “Continuar avaliação Estatistica”, seções B.7.1 a B.7.11. As descrições retratam a inspeção original e precisam ser verificadas na versão candidata. A sequência encontrada salta de 06 para 11. Confirmar com o responsável se há outra fonte ou se a numeração foi reservada.
 
 89 descrições em 93 posições (95,7% de cobertura documental). **V** indica revalidação pendente, **L** lacuna de origem e **S** integração suspensa. O traço indica severidade a confirmar. As ações e a alocação por entrega são propostas para revisão. Os registros de encerramento devem incluir SHA, evidência e aprovação conforme o roadmap. B7-54 e B7-68 compartilham o cenário de falha. Preservar ambos e verificar a propagação até a tela.
 
+## Vínculos com VM-C/D em 14/12/2026
+
+O [pacote PE-01 a PE-09](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_PLANEJAMENTO_EXPERIMENTAL_INTEGRADO.md) e a [matriz de testes](https://github.com/keyzermoura/Estatistica/blob/377872c5e0113ca62839e520513cc1c63ce436b7/docs/auditoria/VM_CD_MATRIZ_PE.md) pertencem à proposta documental do [PR #25](https://github.com/keyzermoura/Estatistica/pull/25). A referência de implementação é o [PR #24](https://github.com/keyzermoura/Estatistica/pull/24), revisão [74a188c](https://github.com/keyzermoura/Estatistica/commit/74a188ce2556d3f762f38abad4ab50c754eebab9). As relações abaixo orientam a revalidação. Preservam os IDs, a severidade, a alocação e o estado dos 93 registros.
+
+| Achados históricos | Evidência disponível | Limite e próximo teste |
+|---|---|---|
+| Sorteio · B7-66 | PE-01 reconstrói a sequência por semente. Os casos de tela comparam o arquivo integral após reabertura | T01 deve repetir na versão comum e incluir gravação interrompida com B7-68 |
+| Identidade · B7-06 e B7-62 | PE-02 e PE-03 vinculam IDs, distinguem origens e rejeitam colisões e reuso destrutivo | T02, T03 e T06 devem cobrir códigos locais, hierarquia real e separação dos efeitos estimáveis |
+| Valores · B7-58 e B7-59 | PE-07 parcial. A [leitura CSV](https://github.com/keyzermoura/Estatistica/blob/74a188ce2556d3f762f38abad4ab50c754eebab9/src/lib/__tests__/pe02-import.test.ts) preserva 37,25 e o código 001 | T07 deve provar rejeição explícita de número ambíguo ou inválido, sem perda silenciosa |
+| Origem · B7-60, B7-61, B7-63 e B7-67 | Há importação e indicação de vínculo. A contagem de vínculos não demonstra completude ou cadeia de origem | T07 e T08 devem conciliar linhas recusadas e faltantes, hash, operador, instrumento, versão e horário |
+| Reprodução · B7-64 e B7-65 | PE-08 parcial. A ordem e o vínculo podem ser reproduzidos nos casos testados | T08 e T09 devem verificar validade da análise após mudanças e reprodução independente do resultado |
+| Metrologia · B7-02 a B7-05, B7-33 a B7-35 e B7-37 a B7-49 | PE-03 restringe a inferência conjunta nos planos físicos com vários dias ou lotes | T06 e T09 devem qualificar o modelo, o orçamento, a unidade e a decisão por perfil. A proteção descritiva não resolve esses achados |
+
+A contagem documental permanece em 89 descrições localizadas e quatro lacunas de origem, B7-07 a B7-10. A aprovação de um pacote exige registro próprio no [Roadmap Mestre](../ROADMAP_MESTRE.md).
 
 ## B.7.1 · Precisão
 
