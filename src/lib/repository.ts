@@ -196,6 +196,7 @@ function mapMeasurement(r: Row): Measurement {
     id: str(r.id),
     validationId: str(r.validation_id),
     runOrder: num(r.run_order),
+    ...(r.planned_run_id ? { plannedRunId: str(r.planned_run_id) } : {}),
     level: str(r.level),
     analyst: str(r.analyst),
     day: str(r.day),
@@ -233,6 +234,7 @@ type NormalizedMeasurement = Measurement & {
 function normalizeMeasurement(measurement: Measurement): NormalizedMeasurement {
   return {
     ...measurement,
+    plannedRunId: measurement.plannedRunId?.trim() || undefined,
     partId: measurement.partId ?? '',
     specimen: measurement.specimen ?? '',
     destructive: measurement.destructive === true,
@@ -852,6 +854,16 @@ export function getDesign(validationId: string): DesignRecord | null {
 export function saveDesign(design: DesignRecord, actor = 'sistema', reason = ''): DesignRecord {
   assertUnlocked(design.validationId);
   const before = getDesign(design.validationId);
+  if (before) {
+    const linked = listMeasurements(design.validationId).filter((m) => m.plannedRunId);
+    if (linked.length) {
+      const sequence = (record: DesignRecord) => record.plan.runs.map((run) => run.plannedRunId);
+      if (before.seed !== design.seed ||
+          JSON.stringify(sequence(before)) !== JSON.stringify(sequence(design))) {
+        throw new Error('Há medições vinculadas. Preserve o sorteio e a estrutura deste plano ou crie outro estudo.');
+      }
+    }
+  }
   transaction(() => {
     run('DELETE FROM designs WHERE validation_id = ?', [design.validationId]);
     run(
@@ -884,6 +896,41 @@ export function listMeasurements(validationId: string): Measurement[] {
   ]).map(mapMeasurement);
 }
 
+/** Os códigos de campo podem mudar. O vínculo nunca é inferido pela posição. */
+function assertCollection(validationId: string, measurements: Measurement[]) {
+  assertMeasurementIdentities(measurements, methodFamilyForValidation(validationId));
+  if (!measurements.some((m) => m.plannedRunId)) return;
+  const planned = new Map(getDesign(validationId)?.plan.runs.map((r) => [r.plannedRunId, r]));
+  // Um rótulo real pode substituir o código sintético, desde que a
+  // correspondência seja um para um em todas as leituras vinculadas.
+  const codes = new Map<string, string>();
+  const labels = new Map<string, string>();
+  function bind(field: string, code: string, label: string) {
+    const key = JSON.stringify([field, code]);
+    const value = JSON.stringify([field, label.trim()]);
+    if ((codes.has(key) && codes.get(key) !== value) ||
+        (labels.has(value) && labels.get(value) !== key)) {
+      throw new Error(`Identificação inconsistente de ${field} na coleta vinculada.`);
+    }
+    codes.set(key, value);
+    labels.set(value, key);
+  }
+  for (const m of measurements) {
+    if (!m.plannedRunId) continue;
+    const run = planned.get(m.plannedRunId);
+    if (!run) throw new Error(`Execução ${m.plannedRunId} ausente do delineamento salvo.`);
+    bind('analista', run.analyst, m.analyst);
+    bind('dia', run.day, m.day);
+    bind('lote', run.lot, m.lot);
+    bind('amostra', run.sample, JSON.stringify([m.lot.trim(), m.sample.trim()]));
+    if (run.partId) bind('peça', run.partId, m.partId ?? '');
+    if (m.destructive !== run.destructive || m.replicate !== run.replicate ||
+        !m.day.trim() || !m.analyst.trim() || !m.lot.trim() || !m.sample.trim()) {
+      throw new Error(`Linha ${m.runOrder} incompatível com a execução ${m.plannedRunId}. Confira natureza, réplica, dia, analista, lote e amostra.`);
+    }
+  }
+}
+
 export function replaceMeasurements(
   validationId: string,
   measurements: Measurement[],
@@ -896,13 +943,13 @@ export function replaceMeasurements(
     ...normalizeMeasurement(measurement),
     validationId,
   }));
-  assertMeasurementIdentities(normalized, methodFamilyForValidation(validationId));
+  assertCollection(validationId, normalized);
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
       run(
-        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           m.id,
           validationId,
@@ -926,6 +973,7 @@ export function replaceMeasurements(
           m.textValue,
           m.notes,
           m.manufacturer,
+          m.plannedRunId ?? null,
         ],
       );
     }
@@ -951,11 +999,11 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  assertCollection(next.validationId, [...listMeasurements(next.validationId), next]);
   transaction(() => {
     run(
-      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         next.id,
         next.validationId,
@@ -979,6 +1027,7 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.plannedRunId ?? null,
       ],
     );
     invalidateCurrentReportIfSigned(
@@ -995,10 +1044,14 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
   const next = normalizeMeasurement(measurement);
-  assertMeasurementIdentities([next], methodFamilyForValidation(measurement.validationId));
+  if (!before || before.validation_id !== next.validationId) throw new Error('Medição não encontrada nesta validação.');
+  if (before.planned_run_id && before.planned_run_id !== next.plannedRunId) {
+    throw new Error('A identidade da execução vinculada não pode ser alterada.');
+  }
+  assertCollection(next.validationId, [...listMeasurements(next.validationId).filter((m) => m.id !== next.id), next]);
   transaction(() => {
     run(
-      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?
+      `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, planned_run_id=?
        WHERE id=?`,
       [
         next.runOrder,
@@ -1021,6 +1074,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
         next.textValue,
         next.notes,
         next.manufacturer,
+        next.plannedRunId ?? null,
         next.id,
       ],
     );

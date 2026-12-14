@@ -23,6 +23,7 @@ export interface MeasurementWorkbookInput {
 }
 
 export interface ImportedRow {
+  plannedRunId?: string;
   runOrder: number;
   level: string;
   analyst: string;
@@ -48,6 +49,7 @@ export interface ImportedRow {
 export function measurementRows(measurements: Measurement[]) {
   return measurements.map((m) => ({
     'Ordem': m.runOrder,
+    'ID da execução': m.plannedRunId ?? '',
     'Nível': m.level,
     'Analista/Lab': m.analyst,
     'Dia': m.day,
@@ -109,6 +111,7 @@ export function buildMeasurementsXlsx(input: MeasurementWorkbookInput): Uint8Arr
     const planSheet = XLSX.utils.json_to_sheet(
       design.plan.runs.map((r) => ({
         'Ordem': r.runOrder,
+        'ID da execução': r.plannedRunId ?? '',
         'Nível': r.level,
         'Analista': r.analyst,
         'Dia': r.day,
@@ -150,6 +153,7 @@ export function buildDesignTemplateXlsx(
   const rows =
     input.design?.plan.runs.map((r) => ({
       'Ordem': r.runOrder,
+      'ID da execução': r.plannedRunId ?? '',
       'Nível': r.level,
       'Analista/Lab': r.analyst,
       'Dia': r.day,
@@ -219,6 +223,7 @@ const normalizeHeader = (value: string): string =>
     .replace(/[^a-z0-9]/g, '');
 
 const HEADER_ALIASES: Record<string, string[]> = {
+  plannedRunId: ['iddaexecucao', 'idexecucao', 'plannedrunid'],
   runOrder: ['ordem', 'ordemexecucao', 'run', 'runorder', 'sequencia'],
   level: ['nivel', 'nivelconcentracao', 'concentracao', 'level', 'concentration'],
   analyst: ['analista', 'analistalab', 'laboratorio', 'lab', 'analyst', 'operador', 'operator', 'avaliador'],
@@ -229,7 +234,7 @@ const HEADER_ALIASES: Record<string, string[]> = {
   partId: ['parte', 'partid', 'peca', 'idpeca', 'identificacaopeca', 'part', 'componente'],
   specimen: ['corpodeprova', 'specimen', 'especime', 'provete', 'exemplar', 'cp', 'corpoprova', 'knot'],
   destructive: ['destrutivo', 'destrutivo01', 'destructive', 'ensaiodestrutivo'],
-  replicate: ['replica', 'replicate', 'rep'],
+  replicate: ['replica', 'replicate', 'rep', 'repeticao'],
   value: ['valor', 'resultado', 'value', 'resposta', 'response', 'medicao', 'forca', 'force', 'load', 'peakload', 'peakforce', 'maxforce', 'tensile', 'leitura', 'reading', 'area'],
   referenceValue: ['referencia', 'reference', 'valoreferencia', 'nominal', 'fortificado', 'valornominal', 'padrao', 'target', 'crm'],
   refValue: [
@@ -281,6 +286,21 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
     return ['1', 'sim', 's', 'true', 'verdadeiro', 'yes', 'y', 'x'].includes(value);
   };
   const explicitOrder = numeric(pick('runOrder'));
+  const plannedRunId = text(pick('plannedRunId'));
+  const nature = normalizeHeader(text(normalized.get('natureza')));
+  const fromSimulator = normalized.has('versaodosorteio') && normalized.has('desenho');
+  const destructive = fromSimulator && nature
+    ? nature === 'destrutivo'
+    : booleanish(pick('destructive'));
+  const unit = text(pick('specimen'));
+  const repeat = numeric(pick('replicate'));
+  if ((plannedRunId || fromSimulator) &&
+      (repeat === null || !Number.isSafeInteger(repeat) || repeat < 1)) {
+    throw new Error(`Linha ${index + 1}: informe uma réplica inteira positiva.`);
+  }
+  if (fromSimulator && !['destrutivo', 'naodestrutivo'].includes(nature)) {
+    throw new Error(`Linha ${index + 1}: natureza do ensaio desconhecida.`);
+  }
   const temperature = numeric(pick('temperature'));
   const humidity = numeric(pick('humidity'));
   const testSpeed = numeric(pick('testSpeed'));
@@ -298,10 +318,11 @@ function mapImportRow(raw: Record<string, unknown>, index: number): ImportedRow 
     equipment: text(pick('equipment')),
     lot: text(pick('lot')),
     sample: text(pick('sample')),
-    partId: text(pick('partId')),
-    specimen: text(pick('specimen')),
-    destructive: booleanish(pick('destructive')),
-    replicate: numeric(pick('replicate')) ?? 1,
+    ...(plannedRunId ? { plannedRunId } : {}),
+    partId: text(pick('partId')) || (fromSimulator && !destructive ? unit : ''),
+    specimen: fromSimulator && !destructive ? '' : unit,
+    destructive,
+    replicate: repeat ?? 1,
     value: numeric(pick('value')),
     referenceValue: numeric(pick('referenceValue')),
     refValue: numeric(pick('refValue')),

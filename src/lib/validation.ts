@@ -14,6 +14,7 @@ import {
 } from './types';
 
 export interface MeasurementIdentity {
+  plannedRunId?: string;
   runOrder?: number;
   partId?: string | null;
   specimen?: string | null;
@@ -63,6 +64,8 @@ export function validateMeasurementIdentities(
   const issues: string[] = [];
   const requiresPart =
     family === 'dimensional' || family === 'physical-nondestructive';
+  const linked = new Set<string>();
+  const consumed = new Set<string>();
   rows.forEach((row, index) => {
     const line = Number.isFinite(row.runOrder) ? Number(row.runOrder) : index + 1;
     if (requiresPart && !String(row.partId ?? '').trim()) {
@@ -71,6 +74,16 @@ export function validateMeasurementIdentities(
       );
     }
     const destructive = row.destructive === true || Number(row.destructive) === 1;
+    const link = row.plannedRunId?.trim();
+    if (link) {
+      if (linked.has(link)) issues.push(`Linha ${line}: execução planejada ${link} duplicada.`);
+      linked.add(link);
+    }
+    const cp = row.specimen?.trim();
+    if (cp && (destructive || family === 'physical-destructive')) {
+      if (consumed.has(cp)) issues.push(`Linha ${line}: corpo de prova ${cp} já utilizado.`);
+      consumed.add(cp);
+    }
     if (destructive && !String(row.specimen ?? '').trim()) {
       issues.push(
         `Linha ${line}: medições destrutivas exigem a identificação do corpo de prova (specimen).`,

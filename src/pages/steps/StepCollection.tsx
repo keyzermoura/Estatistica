@@ -54,6 +54,7 @@ function blankMeasurement(bundle: StepProps['bundle'], index: number): Measureme
     id: uid('m'),
     validationId: bundle.validation.id,
     runOrder: run?.runOrder ?? index + 1,
+    plannedRunId: run?.plannedRunId,
     level: run?.level ?? '',
     analyst: run?.analyst ?? '',
     day: run?.day ?? '',
@@ -407,29 +408,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
       toast.push('Gere e salve um delineamento antes de preencher pelo plano.', 'danger');
       return;
     }
-    const rows = bundle.design.plan.runs.map((run) => ({
-      id: uid('m'),
-      validationId: bundle.validation.id,
-      runOrder: run.runOrder,
-      level: run.level,
-      analyst: run.analyst,
-      day: run.day,
-      equipment: run.equipment,
-      lot: run.lot,
-      sample: run.sample,
-      partId: run.partId ?? '',
-      specimen: run.specimen ?? '',
-      destructive: run.destructive ?? physicalDestructive,
-      condition: null,
-      refValue: null,
-      refUncertainty: null,
-      category: '',
-      replicate: run.replicate,
-      value: null,
-      referenceValue: null,
-      textValue: '',
-      notes: '',
-    }));
+    const rows = bundle.design.plan.runs.map((_, i) => blankMeasurement(bundle, i));
     setMeasurements(rows);
     setReferenceDrafts({});
     setPlanOpen(false);

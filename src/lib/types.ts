@@ -240,6 +240,8 @@ export interface PowerPoint {
 }
 
 export interface RunRow {
+  /** Identidade dentro do plano. A posição no sorteio é runOrder. */
+  plannedRunId?: string;
   runOrder: number;
   level: string;
   analyst: string;
@@ -310,6 +312,8 @@ export interface MeasurementCondition {
 }
 
 export interface Measurement {
+  /** Vínculo com a execução, ausente em medições avulsas e históricas. */
+  plannedRunId?: string;
   id: string;
   validationId: string;
   runOrder: number;

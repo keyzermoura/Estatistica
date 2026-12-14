@@ -20,6 +20,7 @@ import {
   saveReport,
   signReport,
   updateValidation,
+  updateMeasurement,
   verifyValidationAuditTrail,
 } from '../repository';
 import { composeReport } from '../report';
@@ -160,6 +161,30 @@ describe('repositório e persistência SQLite', () => {
   afterEach(() => {
     setDatabaseForTests(null);
     db.close();
+  });
+
+  it('PE-02 preserva a execução no SQLite e rejeita colisões sem apagar a coleta', () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    run.plannedRunId = 'v1-fio-01';
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    expect(getBundle(id)?.measurements[0].plannedRunId).toBe(run.plannedRunId);
+    const second = { ...first, id: 'm2', runOrder: 2 };
+    expect(() => addMeasurement({ ...second, plannedRunId: undefined })).toThrow(/já utilizado/);
+    expect(() => addMeasurement({ ...second, specimen: 'CP-002' })).toThrow(/duplicada/);
+    expect(() => replaceMeasurements(id, [{ ...second, plannedRunId: 'ausente' }])).toThrow(/ausente/);
+    expect(() => saveDesign({ ...design, seed: input.seed + 1 })).toThrow(/vinculadas/);
+    expect(() => updateMeasurement({ ...first, plannedRunId: undefined })).toThrow(/identidade/);
+    updateMeasurement({ ...first, value: 41.7 });
+    expect(getBundle(id)?.measurements).toMatchObject([{ id: 'm1', value: 41.7, plannedRunId: run.plannedRunId }]);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
   it('suporta transações aninhadas com SAVEPOINT em rollback parcial e total', () => {
