@@ -1,0 +1,2 @@
+# VM-A5 — auditoria de dependências
+Workflow dedicado Node 22, instalação lockfile sem scripts, npm audit completo e produção, JSON como evidência, bloqueio do job por alta/crítica em produção ou auditoria indisponível. Não altera lockfile nem dependências; não configura proteção de branch. Achados de desenvolvimento serão triados separadamente. Política técnica provisória, sem aprovação de release. Evidência inicial pendente. Sem merge main.
