@@ -262,7 +262,25 @@ export interface RunRow {
   factorValues: Record<string, string>;
 }
 
+export interface PhysicalSchedule {
+  version: 'PE-1';
+  blocking: 'day-replicate';
+  destructive: boolean;
+  origins: number;
+  units: number;
+  runs: number;
+  runsPerDay: number;
+  days: number;
+  lots: number;
+  samples: number;
+  analysts: number;
+  repeats: number;
+  expanded: boolean;
+}
+
 export interface DesignPlan {
+  /** Ausente em planos históricos e nos demais delineamentos. */
+  physicalSchedule?: PhysicalSchedule;
   /** Limite explícito de geração da lista, preservado em novos sorteios. */
   runLimit?: number;
   input: DesignInput;

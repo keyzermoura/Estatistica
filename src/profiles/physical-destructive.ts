@@ -124,7 +124,7 @@ const DESIGN_TEMPLATES: DesignTemplate[] = [
       nSamples: 10,
       nReplicates: 3,
       nLevels: 5,
-      nDays: 3,
+      nDays: 1,
     },
   },
 ];

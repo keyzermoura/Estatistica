@@ -251,6 +251,7 @@ describe('perfis físicos (destrutivo e não destrutivo)', () => {
       {
         ...DEFAULT_DESIGN_INPUT,
         designType: 'nested_destructive',
+        nDays: 1,
         nAnalysts: 3,
         nSamples: 5,
         nReplicates: 3,
