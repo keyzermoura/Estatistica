@@ -1,0 +1,37 @@
+name: VM A5 Remediation Candidate
+on:
+  pull_request:
+    branches: [fix/vm-persistence-controller]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Resolve compatible security updates
+        run: |
+          npm pkg set 'overrides.dompurify=^3.5.0' 'overrides.cross-spawn=^7.1.1' 'overrides.minimatch@11=^11.0.10'
+          npm install --package-lock-only --ignore-scripts
+          npm ci --ignore-scripts
+      - name: Audit candidate
+        run: npm audit --audit-level=low
+      - name: Verify candidate
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Upload candidate for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vm-a5-remediation-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 14
