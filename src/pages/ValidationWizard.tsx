@@ -1,3 +1,4 @@
+import { PhysicalImpactPanel } from './steps/PhysicalImpactPanel';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, FlaskConical, Lock } from 'lucide-react';
@@ -205,7 +206,8 @@ export function ValidationWizard() {
             <Card>
               <CardBody className="space-y-4">
                 <h2 className="text-lg font-semibold">Resumo descritivo por dia</h2>
-                <p role="status">{EXPANDED_MODEL_WARNING}</p>
+                <p role="status">{analysis.warnings[0] || EXPANDED_MODEL_WARNING}</p>
+                <PhysicalImpactPanel bundle={bundle} />
                 <p>Resultados numéricos de precisão registrados — {analysis.nUsed}.
                   {bundle.design && ` ${bundle.design.plan.runs.length} execuções planejadas.`}</p>
                 {analysis.qc.byDay.length > 0 && (
