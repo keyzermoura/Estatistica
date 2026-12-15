@@ -87,6 +87,23 @@ for (const destructive of [false, true]) {
       planned[0],
     );
     await page.locator('[data-col="value"]').first().fill('12');
+    if (destructive) {
+      await page.getByRole('button', { name: 'Salvar dados' }).click();
+      await expect(page.getByText('Dados de coleta salvos.')).toBeVisible();
+      await page.getByText('Desvios por execução e histórico da coleta').click();
+      await page.getByTestId('pe08-run').selectOption({ index: 2 });
+      await page.getByLabel('Situação do corpo').selectOption({ label: 'Perda' });
+      await page.getByLabel('Responsável pela baixa').fill('Ana');
+      const retire = page.getByRole('button', { name: 'Registrar baixa' });
+      await expect(retire).toBeDisabled();
+      await page.getByLabel('Motivo da baixa').fill('Perda durante montagem');
+      page.once('dialog', dialog => dialog.accept());
+      await retire.click();
+      await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
+      await page.reload();
+      await page.getByText('Desvios por execução e histórico da coleta').click();
+      await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
+    }
     await page.getByRole('button', { name: 'Salvar e analisar' }).click();
     await expect(page.getByRole('heading', { name: 'Resumo descritivo por dia' })).toBeVisible();
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();

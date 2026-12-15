@@ -96,6 +96,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [justification, setJustification] = useState<Reasons>({});
   const [selected, setSelected] = useState('');
   const [status, setStatus] = useState<Disposition['status']>(dispositions[0]);
+  const [retiredBy, setRetiredBy] = useState(bundle.validation.responsible);
   const [motive, setMotive] = useState('');
   const chosen = measurements.find(m => m.id === selected);
   const savedRow = bundle.measurements.find(m => m.id === selected);
@@ -107,7 +108,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     setSaving(true);
     try {
       await criticalDatabase.execute(() => retireSpecimen(bundle.validation.id, savedRow.id,
-        code, status, motive, bundle.validation.responsible.trim()));
+        code, status, motive, retiredBy.trim()));
       reload();
       toast.push('Baixa registrada na trilha do estudo.');
     } catch (error) {
@@ -1004,7 +1005,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           <summary>Desvios por execução e histórico da coleta</summary>
           <fieldset disabled={locked || saving} className="my-2 grid gap-2">
             <label>Execução
-              <select className="block w-full rounded border p-2" value={selected}
+              <select data-testid="pe08-run" className="block w-full rounded border p-2" value={selected}
                 onChange={e => { setSelected(e.target.value); setMotive(''); }}>
                 <option value="">Selecione uma linha</option>
                 {measurements.map(m => <option key={m.id} value={m.id}>
@@ -1025,10 +1026,12 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
                 onChange={e => setStatus(e.target.value as Disposition['status'])}>
                 {dispositions.map(item => <option key={item}>{item}</option>)}
               </select>
+              <input aria-label="Responsável pela baixa" placeholder="Responsável pela baixa"
+                value={retiredBy} onChange={e => setRetiredBy(e.target.value)} />
               <input aria-label="Motivo da baixa" placeholder="Motivo da baixa" value={motive}
                 onChange={e => setMotive(e.target.value)} />
               <button type="button" className="rounded border p-2 disabled:opacity-50" onClick={retire}
-                disabled={!unchanged || !savedRow?.specimen || savedRow.value !== null || !motive.trim()}>
+                disabled={!unchanged || !savedRow?.specimen || savedRow.value !== null || !retiredBy.trim() || !motive.trim()}>
                 Registrar baixa
               </button>
             </div>}
