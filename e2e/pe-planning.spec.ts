@@ -105,6 +105,8 @@ for (const destructive of [false, true]) {
       await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
     }
     await page.getByRole('button', { name: 'Salvar e analisar' }).click();
+    await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144 execuções');
+    await expect(page.getByTestId('pe08-impact')).toContainText('Sem GL');
     await expect(page.getByRole('heading', { name: 'Resumo descritivo por dia' })).toBeVisible();
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();
     await expect(
