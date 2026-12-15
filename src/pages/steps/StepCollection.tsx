@@ -1,4 +1,4 @@
-import { physicalBalance, type Replacement } from '../../lib/physicalReconciliation';
+import { physicalBalance, dispositions, executionKey, type Disposition, type Reasons, type Replacement } from '../../lib/physicalReconciliation';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -16,7 +16,7 @@ import {
   Upload,
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
-import { replaceMeasurements, updateValidation } from '../../lib/repository';
+import { retireSpecimen, replaceMeasurements, updateValidation } from '../../lib/repository';
 import { importSource, type ImportSource, type Review } from '../../lib/importReview';
 import { ImportReviewDialog, type PendingFile } from './collection/ImportReviewDialog';
 import {
@@ -93,7 +93,27 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [measurements, setMeasurements] = useState<Measurement[]>(bundle.measurements);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [justification, setJustification] = useState('');
+  const [justification, setJustification] = useState<Reasons>({});
+  const [selected, setSelected] = useState('');
+  const [status, setStatus] = useState<Disposition['status']>(dispositions[0]);
+  const [motive, setMotive] = useState('');
+  const chosen = measurements.find(m => m.id === selected);
+  const savedRow = bundle.measurements.find(m => m.id === selected);
+  const unchanged = measurements === bundle.measurements;
+  const retire = async () => {
+    if (locked || saving || !unchanged || !savedRow?.specimen || !motive.trim()) return;
+    const code = savedRow.specimen.trim();
+    if (!window.confirm(status + ' · ' + code + '. O código ficará indisponível neste estudo. Confirmar?')) return;
+    setSaving(true);
+    try {
+      await criticalDatabase.execute(() => retireSpecimen(bundle.validation.id, savedRow.id,
+        code, status, motive, bundle.validation.responsible.trim()));
+      reload();
+      toast.push('Baixa registrada na trilha do estudo.');
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Falha ao registrar baixa.', 'danger');
+    } finally { setSaving(false); }
+  };
   const savedBalance = useMemo(() => bundle.design?.plan.physicalSchedule
     ? physicalBalance(bundle.design.plan.runs, bundle.measurements) : null,
     [bundle.design, bundle.measurements]);
@@ -122,7 +142,9 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [jumpToRow, setJumpToRow] = useState('');
 
   useEffect(() => {
-    setJustification('');
+    setJustification({});
+    setSelected('');
+    setMotive('');
     setMeasurements(bundle.measurements);
     setImportAudit(null);
     setPendingFile(null);
@@ -978,23 +1000,61 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
             <p>Sem valor: {savedBalance.pending.join(', ') || '—'}</p>
           </details>
         </section>}
-        {bundle.method.family === 'physical-destructive' && <section className="px-4 pb-3 text-sm">
-          <label>Justificativa da substituição de corpo de prova
-            <textarea className="block w-full rounded border bg-transparent p-2" disabled={locked || saving}
-              value={justification} onChange={e => setJustification(e.target.value)}
-              placeholder="Se houver troca, identifique a execução, o motivo e o impacto a revisar." />
-          </label>
-          <details>
-            <summary>Histórico de substituições</summary>
-            {bundle.audit.filter(e => e.entity === 'measurements').map(e => {
-              const data = e.after as { replacements?: Replacement[]; justification?: string } | null;
-              return data?.replacements?.map((change, i) => <p key={e.id + '-' + i}>
-                {e.timestamp} · {e.actor} · {change.run} · {change.from} → {change.to} ·
-                Ordem {change.order} · {change.equipment} · {data.justification} · Impacto sujeito a revisão
-              </p>);
-            })}
-          </details>
-        </section>}
+        {physical && <details className="px-4 pb-3 text-sm">
+          <summary>Desvios por execução e histórico da coleta</summary>
+          <fieldset disabled={locked || saving} className="my-2 grid gap-2">
+            <label>Execução
+              <select className="block w-full rounded border p-2" value={selected}
+                onChange={e => { setSelected(e.target.value); setMotive(''); }}>
+                <option value="">Selecione uma linha</option>
+                {measurements.map(m => <option key={m.id} value={m.id}>
+                  {m.runOrder} · {m.plannedRunId || m.id} · {m.specimen || m.sample}
+                </option>)}
+              </select>
+            </label>
+            {chosen && <label>Justificativa da troca ou mudança de analista, dia, lote ou ordem
+              <textarea className="block w-full rounded border bg-transparent p-2"
+                value={justification[executionKey(chosen)] || ''}
+                onChange={e => setJustification({ ...justification, [executionKey(chosen)]: e.target.value })} />
+              Grave com “Salvar dados”. A justificativa vale para esta execução.
+            </label>}
+            {physicalDestructive && chosen && <div className="grid gap-2">
+              <strong>Baixa de corpo sem resultado</strong>
+              <p>Salve primeiro a coleta. A baixa é registrada separadamente e impede o uso do código neste estudo.</p>
+              <select aria-label="Situação do corpo" value={status}
+                onChange={e => setStatus(e.target.value as Disposition['status'])}>
+                {dispositions.map(item => <option key={item}>{item}</option>)}
+              </select>
+              <input aria-label="Motivo da baixa" placeholder="Motivo da baixa" value={motive}
+                onChange={e => setMotive(e.target.value)} />
+              <button type="button" className="rounded border p-2 disabled:opacity-50" onClick={retire}
+                disabled={!unchanged || !savedRow?.specimen || savedRow.value !== null || !motive.trim()}>
+                Registrar baixa
+              </button>
+            </div>}
+          </fieldset>
+          <strong>Histórico · impacto sujeito a revisão</strong>
+          {bundle.audit.map(e => {
+            const stamp = e.timestamp + ' · ' + e.actor + ' · ';
+            if (e.entity === 'specimen' && e.action === 'retire') {
+              const item = e.after as Disposition;
+              return <p key={e.id}>{stamp}{item.key} · {item.specimen} · {item.status} · {e.reason}</p>;
+            }
+            if (e.entity === 'analyses' && e.action === 'invalidate')
+              return <p key={e.id}>{stamp}Análises arquivadas · {e.reason}. Recalcule antes de usar.</p>;
+            if (e.entity !== 'measurements') return null;
+            const data = e.after as { replacements?: Replacement[]; justification?: string;
+              deviations?: { key: string; field: 'analyst' | 'day' | 'lot' | 'runOrder';
+              from: string | number; to: string | number; reason: string }[] } | null;
+            return <div key={e.id}>
+              {data?.replacements?.map((d, i) => <p key={i}>{stamp}{d.run} · {d.from} → {d.to} ·
+                Ordem {d.order} · {d.equipment} · {d.reason || data.justification}</p>)}
+              {data?.deviations?.map((d, i) => <p key={'d' + i}>{stamp}{d.key} ·
+                {{ analyst: 'Analista', day: 'Dia', lot: 'Lote', runOrder: 'Ordem' }[d.field]} ·
+                {d.from} → {d.to} · {d.reason}</p>)}
+            </div>;
+          })}
+        </details>}
         {/* Barra de busca, filtros rápidos e controle da tabela */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-3 py-2 text-xs dark:border-ink-800 dark:bg-ink-950/30">
           <div className="flex flex-wrap items-center gap-2">

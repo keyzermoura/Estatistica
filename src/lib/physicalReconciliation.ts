@@ -10,6 +10,8 @@ export function physicalBalance(plan: { plannedRunId?: string }[], data: Measure
 
 export type Replacement = {
   run: string;
+  key: string;
+  reason?: string;
   from: string;
   to: string;
   equipment: string;
@@ -17,7 +19,8 @@ export type Replacement = {
 };
 
 // Eventos em ordem de gravação. Uma reserva sem valor não comprova consumo.
-export function checkConsumption(events: AuditLog[], current: Measurement[], next: Measurement[]) {
+export function checkConsumption(events: AuditLog[], current: Measurement[], next: Measurement[], retiring = false) {
+  const retired = new Set<string>();
   const used = new Map<string, string>();
   const last = new Map<string, string>();
   function record(m: Measurement) {
@@ -28,7 +31,11 @@ export function checkConsumption(events: AuditLog[], current: Measurement[], nex
     last.set(key, cp);
   }
   for (const event of events) {
-    if (event.entity === 'measurements') {
+    if (event.entity === 'specimen' && event.action === 'retire') {
+      const item = event.after as Disposition;
+      retired.add(item.specimen);
+      last.set(item.key, item.specimen);
+    } else if (event.entity === 'measurements') {
       const batch = event.after as { measurements?: Measurement[] } | null;
       batch?.measurements?.forEach(record);
     } else if (event.entity === 'measurement' && event.after) {
@@ -42,13 +49,51 @@ export function checkConsumption(events: AuditLog[], current: Measurement[], nex
     if (!cp) continue;
     const key = row.plannedRunId ? 'run:' + row.plannedRunId : 'row:' + row.id;
     const previous = last.get(key);
+    if (retiring && (retired.has(cp) || used.has(cp))) throw new Error('Corpo já consumido ou baixado.');
+    if (retired.has(cp) && (previous !== cp || Number.isFinite(row.value))) {
+      throw new Error('Corpo de prova indisponível por consumo, perda ou descarte: ' + cp);
+    }
     if (used.has(cp) && (used.get(cp) !== key || previous !== cp)) {
       throw new Error('Corpo de prova já consumido neste estudo: ' + cp);
     }
     if (previous && previous !== cp && Number.isFinite(row.value)) {
-      replacements.push({ run: row.plannedRunId || row.id, from: previous, to: cp,
+      replacements.push({ key, run: row.plannedRunId || row.id, from: previous, to: cp,
         equipment: row.equipment, order: row.runOrder });
     }
   }
   return replacements;
+}
+
+export const dispositions = ['Consumo sem resultado', 'Perda', 'Descarte'] as const;
+export function executionKey(m: Measurement) {
+  return m.plannedRunId ? 'run:' + m.plannedRunId : 'row:' + m.id;
+}
+export type Disposition = {
+  key: string;
+  specimen: string;
+  status: typeof dispositions[number];
+  equipment: string;
+  order: number;
+};
+export const tracked = ['analyst', 'day', 'lot', 'runOrder'] as const;
+export type Reasons = Record<string, string>;
+
+export function factorChanges(events: AuditLog[], current: Measurement[], next: Measurement[]) {
+  const previous = new Map<string, Measurement>();
+  function remember(m: Measurement) {
+    if (m.plannedRunId) previous.set(m.plannedRunId, m);
+  }
+  for (const event of events) {
+    if (event.entity === 'measurements') {
+      (event.after as { measurements?: Measurement[] } | null)?.measurements?.forEach(remember);
+    } else if (event.entity === 'measurement' && event.after) remember(event.after as Measurement);
+  }
+  current.forEach(remember);
+  return next.flatMap(m => {
+    const old = m.plannedRunId && previous.get(m.plannedRunId);
+    if (!old) return [];
+    return tracked.filter(field => old[field] !== m[field]).map(field => ({
+      key: executionKey(m), field, from: old[field], to: m[field], equipment: m.equipment,
+    }));
+  });
 }
