@@ -9,11 +9,14 @@
  *   1 — schema inicial (métodos analíticos, medições, análises, auditoria).
  *   2 — famílias de método, tolerâncias, resolução, mensurando e campos de
  *       medição para dimensionais/físicos/atributo.
+ *   3 — encadeamento da auditoria.
+ *   4 — fabricante.
+ *   5 — vínculo opcional entre medição e execução planejada.
  */
 
 import type { Database } from 'sql.js';
 
-export const LATEST_SCHEMA_VERSION = 4;
+export const LATEST_SCHEMA_VERSION = 5;
 
 export const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -104,6 +107,7 @@ CREATE TABLE IF NOT EXISTS measurements (
   text_value TEXT DEFAULT '',
   notes TEXT DEFAULT '',
   manufacturer TEXT DEFAULT '',
+  planned_run_id TEXT,
   FOREIGN KEY(validation_id) REFERENCES validations(id)
 );
 
@@ -317,6 +321,13 @@ const MIGRATIONS: Migration[] = [
     description: 'Suporte a fabricante em medições (ANOVA mista aninhada-cruzada)',
     up: (db, addedColumns) => {
       addColumnIfMissing(db, 'measurements', 'manufacturer', "TEXT DEFAULT ''", addedColumns);
+    },
+  },
+  {
+    version: 5,
+    description: 'Identidade da execução planejada, independente da ordem',
+    up: (db, addedColumns) => {
+      addColumnIfMissing(db, 'measurements', 'planned_run_id', 'TEXT', addedColumns);
     },
   },
 ];

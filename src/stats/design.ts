@@ -16,6 +16,10 @@ import type {
 import { DEFAULT_PROFILE_ID, getProfile } from '../profiles/index';
 import type { MethodProfile } from '../profiles/types';
 import { mulberry32, shuffle } from './distributions';
+import {
+  EXPANDED_MODEL_WARNING, isPhysicalDesign, physicalInputIssue,
+  physicalRuns, physicalSchedule, physicalSummary,
+} from './physicalSchedule';
 import { NESTED_DESTRUCTIVE_WARNING } from './nested';
 import {
   meanCIPrecision,
@@ -182,60 +186,9 @@ function buildRuns(input: DesignInput, total: number): { runs: RunRow[]; warning
       }
       break;
     }
-    case 'nested_destructive': {
-      const destructiveOperators = Math.max(2, Math.round(input.nAnalysts));
-      const destructiveSamples = Math.max(1, Math.round(input.nSamples));
-      let specimenIndex = 1;
-      for (let o = 1; o <= destructiveOperators; o++) {
-        for (let s = 1; s <= destructiveSamples; s++) {
-          for (let r = 1; r <= reps; r++) {
-            const specimen = `CP-${String(specimenIndex).padStart(3, '0')}`;
-            specimenIndex++;
-            push(
-              `Operador Op${o} · amostra A${s} · corpo de prova ${specimen}`,
-              {
-                lote: 'Lote',
-                operador: `Op${o}`,
-                amostra: `A${s}`,
-                corpo_de_prova: specimen,
-              },
-              '',
-              {
-                analyst: `Op${o}`,
-                lot: 'Lote',
-                sample: `A${s}`,
-                replicate: r,
-                specimen,
-                destructive: true,
-              },
-            );
-          }
-        }
-      }
-      break;
-    }
-    case 'gage_rr': {
-      const parts = Math.max(2, Math.round(input.nSamples));
-      for (let p = 1; p <= parts; p++) {
-        for (let a = 1; a <= analysts; a++) {
-          for (let r = 1; r <= reps; r++) {
-            push(
-              `Peça P${p} · operador Op${a} · réplica ${r}`,
-              { peca: `P${p}`, operador: `Op${a}`, replica: String(r) },
-              '',
-              {
-                analyst: `Op${a}`,
-                sample: `P${p}`,
-                partId: `P${p}`,
-                replicate: r,
-                destructive: false,
-              },
-            );
-          }
-        }
-      }
-      break;
-    }
+    case 'nested_destructive':
+    case 'gage_rr':
+      return { runs: physicalRuns(physicalSchedule(input), input.seed), warnings };
     case 'attribute_agreement': {
       const raters = Math.max(2, Math.round(input.nAnalysts));
       const samples = Math.max(2, Math.round(input.nSamples));
@@ -345,7 +298,7 @@ function buildSummary(
       ? 'Concordância de atributo'
       : input.designType === 'gage_rr'
         ? 'Gage R&R cruzado'
-        : input.designType.toUpperCase();
+        : input.designType === 'nested_destructive' ? 'Aninhado destrutivo' : input.designType.toUpperCase();
   const parts = [
     input.designType === 'attribute_agreement'
       ? `Delineamento de concordância de atributo com ${total} classificações recomendadas`
@@ -367,21 +320,11 @@ function buildSummary(
       `${Math.max(2, input.nLabs)} laboratórios × ${Math.max(2, input.nReplicates)} réplicas × ${input.levels.length} níveis`,
     );
   }
-  if (input.designType === 'nested_destructive') {
-    const operators = Math.max(2, Math.round(input.nAnalysts));
-    const samples = Math.max(1, Math.round(input.nSamples));
-    const replicates = Math.max(2, Math.round(input.nReplicates));
-    parts.push(
-      `${operators} operadores × ${samples} amostras × ${replicates} corpos de prova = ${operators * samples * replicates} corpos de prova a retirar do lote`,
-    );
-  }
-  if (input.designType === 'gage_rr') {
-    const partsCount = Math.max(2, Math.round(input.nSamples));
-    const operators = Math.max(2, Math.round(input.nAnalysts));
-    const replicates = Math.max(2, Math.round(input.nReplicates));
-    parts.push(
-      `${partsCount} peças × ${operators} operadores × ${replicates} réplicas = ${partsCount * operators * replicates} medições, com peças reutilizadas`,
-    );
+  if (isPhysicalDesign(input)) {
+    const schedule = physicalSchedule(input);
+    if (schedule.expanded) parts.splice(0, parts.length, `${designLabel} · planejamento operacional, semente ${input.seed}`);
+    parts.push(physicalSummary(schedule), 'Sorteio PE-1 por dia e rodada de réplica');
+    if (schedule.expanded) parts.push(EXPANDED_MODEL_WARNING.replace(/\.$/, ''));
   }
   if (input.designType === 'attribute_agreement') {
     const raters = Math.max(2, Math.round(input.nAnalysts));
@@ -402,6 +345,9 @@ export function buildDesign(
   input: DesignInput,
   options: DesignBuildOptions = {},
 ): DesignPlan {
+  const issue = physicalInputIssue(input, options.maxRuns);
+  if (issue) throw new RangeError(issue);
+  const schedule = isPhysicalDesign(input) ? physicalSchedule(input) : undefined;
   const profile = getProfile(options.profileId ?? DEFAULT_PROFILE_ID);
   const selected =
     options.selected && options.selected.length
@@ -409,7 +355,7 @@ export function buildDesign(
       : profile.parameters
           .filter((parameter) => parameter.defaultSelected)
           .map((parameter) => parameter.key);
-  const plans = selected.map((key) =>
+  const plans = (schedule?.expanded ? [] : selected).map((key) =>
     sampleResultToParameterPlan(
       key,
       planForParameter(key, {
@@ -439,16 +385,17 @@ export function buildDesign(
       ? Math.round(input.manualTotal)
       : calculatedTotal;
   const { runs, warnings } = buildRuns(input, total);
-  const capped = runs.slice(0, options.maxRuns ?? 2000);
+  const capped = schedule ? runs : runs.slice(0, options.maxRuns ?? 2000);
   if (capped.length < runs.length) {
     warnings.push(`Lista de execuções limitada a ${capped.length} linhas para desempenho.`);
   }
   const powerCurve =
-    input.designType === 'attribute_agreement'
+    input.designType === 'attribute_agreement' || schedule?.expanded
       ? []
       : buildPowerCurve(input, Math.max(total, input.nReplicates * 10));
-  const assumptions =
-    input.designType === 'attribute_agreement'
+  const assumptions = schedule?.expanded
+    ? ['Planejamento logístico balanceado. O total de execuções não representa observações independentes.']
+    : input.designType === 'attribute_agreement'
       ? [
           `Confiança de ${(input.confidence * 100).toFixed(1)}% para os intervalos de κ`,
           'Classificações independentes; avaliadores não conhecem a referência durante o estudo',
@@ -460,10 +407,10 @@ export function buildDesign(
           `Confiança de ${(input.confidence * 100).toFixed(1)}% e poder de ${(input.power * 100).toFixed(0)}%`,
           `σ assumido = ${input.sigma}${input.sigma === 0.5 ? ' (padrão; substitua por dado piloto)' : ''}`,
           `Efeito mínimo detectável = ${input.effect}; margem = ${input.margin}`,
-          'Observações independentes; aleatorização executada na ordem gerada',
+          schedule ? 'Considere a dependência entre leituras da mesma unidade ou origem.' : 'Observações independentes; aleatorização executada na ordem gerada',
           'Dados faltantes serão tratados por análise de casos completos, com registro do n efetivo',
         ];
-  if (input.designType !== 'attribute_agreement' && input.sigma === 0.5) {
+  if (!schedule?.expanded && input.designType !== 'attribute_agreement' && input.sigma === 0.5) {
     warnings.push('σ = 0,5 é apenas um valor inicial. Use o desvio-padrão piloto do método.');
   }
   if (input.designType === 'iso5725' && Math.max(2, input.nLabs) < 6) {
@@ -483,7 +430,7 @@ export function buildDesign(
       'Ensaio destrutivo: cada corpo de prova é medido uma única vez e é consumido pelo ensaio',
     );
     assumptions.push(
-      'Amostras do mesmo lote são homogêneas; a repetibilidade inclui a variação entre corpos de prova',
+      'Verifique a homogeneidade do material de cada origem. A dispersão inclui a variação entre corpos de prova.',
     );
   }
   if (input.designType === 'gage_rr') {
@@ -568,32 +515,30 @@ export function buildDesign(
   if (input.designType !== 'attribute_agreement' && Math.max(2, input.nReplicates) < 2) {
     warnings.push('Menos de 2 réplicas impede estimar repetibilidade.');
   }
-  const specimenConsumption =
-    input.designType === 'nested_destructive'
-      ? (() => {
-          const operators = Math.max(2, Math.round(input.nAnalysts));
-          const samples = Math.max(1, Math.round(input.nSamples));
-          const replicates = Math.max(2, Math.round(input.nReplicates));
-          return {
-            operators,
-            samplesPerOperator: samples,
-            replicates,
-            total: operators * samples * replicates,
-          };
-        })()
-      : undefined;
+  if (schedule) {
+    assumptions.push('PE-1 · ordem sorteada dentro de cada dia e rodada. A identificação do material é independente da semente.');
+    if (schedule.expanded) warnings.push(EXPANDED_MODEL_WARNING);
+  }
+  const specimenConsumption = schedule?.destructive ? {
+    operators: schedule.analysts,
+    samplesPerOperator: schedule.samples * schedule.lots,
+    replicates: schedule.repeats * schedule.days,
+    total: schedule.units,
+  } : undefined;
   return {
     input: { ...input },
+    ...(schedule ? { physicalSchedule: schedule } : {}),
+    ...(options.maxRuns !== undefined ? { runLimit: options.maxRuns } : {}),
     parameterPlans: plans,
     recommended: {
-      total,
+      total: schedule?.expanded ? schedule.runs : total,
       analysts: Math.max(2, Math.round(input.nAnalysts)),
-      days: Math.max(2, Math.round(input.nDays)),
+      days: schedule?.days ?? Math.max(2, Math.round(input.nDays)),
       equipments: Math.max(1, Math.round(input.nEquipments)),
       replicates: Math.max(2, Math.round(input.nReplicates)),
       labs: Math.max(2, Math.round(input.nLabs)),
       levels: Math.max(2, input.levels.length || input.nLevels),
-      samples:
+      samples: schedule ? schedule.samples * schedule.lots :
         input.designType === 'nested_destructive'
           ? Math.max(1, Math.round(input.nSamples))
           : Math.max(2, Math.round(input.nSamples)),
@@ -636,19 +581,13 @@ export function rerandomize(
   seed: number,
   profileId = DEFAULT_PROFILE_ID,
 ): DesignPlan {
-  const runs = shuffle(plan.runs, seed).map((r, i) => ({ ...r, runOrder: i + 1 }));
-  return {
-    ...plan,
-    input: { ...plan.input, seed },
-    runs,
-    summary: buildSummary(
-      plan.input,
-      plan.parameterPlans,
-      plan.recommended.total,
-      runs,
-      getProfile(profileId),
-    ),
-  };
+  // Sorteie sempre a partir das combinações originais. Embaralhar a prévia
+  // criaria dependência do histórico e destruiria os blocos de split-plot.
+  return buildDesign({ ...plan.input, seed }, {
+    selected: plan.parameterPlans.map(({ key }) => key),
+    profileId,
+    maxRuns: plan.runLimit,
+  });
 }
 
 /** Gera um vetor reprodutível de números uniformes (para simulações). */

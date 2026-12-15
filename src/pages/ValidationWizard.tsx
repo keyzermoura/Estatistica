@@ -4,6 +4,7 @@ import { ArrowLeft, FlaskConical, Lock } from 'lucide-react';
 import type { ValidationBundle } from '../lib/types';
 import { STATUS_LABELS } from '../lib/types';
 import { getBundle, setValidationStep } from '../lib/repository';
+import { EXPANDED_MODEL_WARNING } from '../stats/physicalSchedule';
 import { analyzeValidation } from '../stats/analysis';
 import { getProfileForMethod } from '../profiles/index';
 import { useApp } from '../lib/app-context';
@@ -101,6 +102,7 @@ export function ValidationWizard() {
         confidence: bundle.design?.input.confidence ?? 0.95,
         margin: bundle.design?.input.margin,
         plans: bundle.design?.plan.parameterPlans,
+        physicalSchedule: bundle.design?.plan.physicalSchedule,
         uncertaintyItems: bundle.uncertainty,
         rangeMin: bundle.method.rangeMin,
         rangeMax: bundle.method.rangeMax,
@@ -149,10 +151,10 @@ export function ValidationWizard() {
     setCurrentStep(nextStep);
     if (!bundle.validation.locked) {
       setValidationStep(bundle.validation.id, nextStep);
-      setBundle({
-        ...bundle,
-        validation: { ...bundle.validation, currentStep: nextStep },
-      });
+      setBundle(current => current && ({
+        ...current,
+        validation: { ...current.validation, currentStep: nextStep },
+      }));
     }
     navigate(`/validation/${bundle.validation.id}/${nextStep}`);
   };
@@ -194,10 +196,31 @@ export function ValidationWizard() {
       case 1:
         return <StepParameters {...componentProps} />;
       case 2:
-        return <StepDesign {...componentProps} />;
+        return <StepDesign key={bundle.validation.id} {...componentProps} />;
       case 3:
         return <StepCollection {...componentProps} />;
       case 4:
+        if (analysis.descriptiveOnly) {
+          return (
+            <Card>
+              <CardBody className="space-y-4">
+                <h2 className="text-lg font-semibold">Resumo descritivo por dia</h2>
+                <p role="status">{EXPANDED_MODEL_WARNING}</p>
+                <p>Resultados numéricos de precisão registrados — {analysis.nUsed}.
+                  {bundle.design && ` ${bundle.design.plan.runs.length} execuções planejadas.`}</p>
+                {analysis.qc.byDay.length > 0 && (
+                  <table className="w-full text-left text-sm">
+                    <thead><tr><th>Dia</th><th>Resultados</th><th>Média ({method.unit})</th></tr></thead>
+                    <tbody>{analysis.qc.byDay.map(({ group, stats }) => (
+                      <tr key={group}><td>{group}</td><td>{stats.n}</td><td>{stats.mean?.toLocaleString('pt-BR', {maximumSignificantDigits: 8}) ?? '—'}</td></tr>
+                    ))}</tbody>
+                  </table>
+                )}
+                <Button variant="outline" onClick={() => goTo(3)}>Voltar à coleta</Button>
+              </CardBody>
+            </Card>
+          );
+        }
         return <StepAnalysis {...componentProps} />;
       case 5:
         return <StepReport {...componentProps} />;

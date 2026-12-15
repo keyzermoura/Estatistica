@@ -41,6 +41,7 @@ export const MeasurementRow = React.memo(function MeasurementRow({
         <input
           type="number"
           data-col="runOrder"
+          title={row.plannedRunId}
           data-row={idx}
           onKeyDown={(e) => onKeyDown(e, 'runOrder', idx)}
           className={`${inputClass} w-16`}

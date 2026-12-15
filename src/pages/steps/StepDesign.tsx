@@ -1,11 +1,12 @@
 import { criticalDatabase } from '../../lib/criticalDatabase';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Beaker,
   Calculator,
   Dices,
+  Download,
   RefreshCw,
   Save,
   Sparkles,
@@ -15,7 +16,6 @@ import { DEFAULT_DESIGN_INPUT } from '../../lib/types';
 import { getProfileForMethod } from '../../profiles/index';
 import {
   buildDesign,
-  rerandomize,
   sigmaFromRange,
   sigmaFromTolerance,
 } from '../../stats/design';
@@ -43,7 +43,11 @@ import {
   Textarea,
   useToast,
 } from '../../components/ui';
-import { nowIso, uid } from '../../lib/utils';
+import { downloadText, nowIso, uid } from '../../lib/utils';
+import { physicalPlanCsv } from '../../lib/spreadsheet';
+import {
+  EXPANDED_MODEL_WARNING, isPhysicalDesign, physicalInputIssue, physicalSchedule,
+} from '../../stats/physicalSchedule';
 import type { StepProps } from './types';
 
 function parseList(value: string): string[] {
@@ -100,33 +104,25 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
 
-  useEffect(() => {
-    const nextInput = storedInput();
-    setInput(nextInput);
-    setLevelsText(nextInput.levels.join(', '));
-    setFactorsText(nextInput.factors.join(', '));
-    setPlan(
-      bundle.design?.plan ??
-        buildDesign(nextInput, {
-          selected: bundle.parameters
-            .filter((parameter) => parameter.selected)
-            .map((parameter) => parameter.key),
-          profileId: profile.id,
-        }),
-    );
-    setDirty(false);
-    // O perfil define os pressupostos iniciais; suas instâncias são estáveis.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bundle.design, bundle.parameters]);
-
+  // A tela é remontada ao trocar de estudo. Recarregar o bundle após a
+  // navegação não deve redefinir o rascunho nem substituir a semente inicial.
   const selectedKeys = useMemo(
     () => bundle.parameters.filter((parameter) => parameter.selected).map((parameter) => parameter.key),
     [bundle.parameters],
   );
 
+  const isPhysical = isPhysicalDesign(input);
+  const issue = physicalInputIssue(input);
+  const draft = isPhysical && !issue ? physicalSchedule(input) : null;
+  const schedule = plan.physicalSchedule;
+  const showModel = !issue && !draft?.expanded;
+  const stale = dirty && (input.designType !== plan.input.designType ||
+    ['nDays', 'nLots', 'nSamples', 'nAnalysts', 'nReplicates', 'seed'].some(
+      key => input[key as keyof DesignInput] !== plan.input[key as keyof DesignInput]
+    ));
   const riskAssessment = useMemo(
     () =>
-      evaluateDesignRisk(
+      !showModel ? null : evaluateDesignRisk(
         {
           ...input,
           levels: parseList(levelsText),
@@ -134,7 +130,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         },
         profile.id,
       ),
-    [input, levelsText, factorsText, profile.id],
+    [input, levelsText, factorsText, profile.id, showModel],
   );
 
   const update = <K extends keyof DesignInput>(key: K, value: DesignInput[K]) => {
@@ -164,24 +160,30 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     };
   };
 
-  const recalculate = () => {
-    const normalized = normalizedInput();
-    setInput(normalized);
-    setPlan(buildDesign(normalized, { selected: selectedKeys, profileId: profile.id }));
-    setDirty(true);
-    toast.push('Plano recalculado. Salve para registrar esta versão.');
+  // Prévia, sorteio e gravação passam pelo mesmo gerador e pelos campos atuais.
+  const generate = (normalized: DesignInput): DesignPlan | null => {
+    try {
+      return buildDesign(normalized, { selected: selectedKeys, profileId: profile.id });
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Revise o delineamento.', 'danger');
+      return null;
+    }
   };
 
-  const applyOptimizedPatch = (patch: Partial<DesignInput>, scenarioTitle: string) => {
-    if (locked) return;
-    const normalized: DesignInput = { ...normalizedInput(), ...patch };
+  const preview = (patch: Partial<DesignInput>, message: string) => {
+    if (locked || saving) return;
+    const normalized = { ...normalizedInput(), ...patch };
+    const next = generate(normalized);
+    if (!next) return;
     setInput(normalized);
-    setPlan(buildDesign(normalized, { selected: selectedKeys, profileId: profile.id }));
+    setPlan(next);
     setDirty(true);
-    toast.push(
-      `Delineamento otimizado aplicado (${scenarioTitle}). Clique em Salvar para confirmar.`,
-    );
+    toast.push(message);
   };
+
+  const recalculate = () => preview({}, 'Plano recalculado. Salve para registrar esta versão.');
+  const applyOptimizedPatch = (patch: Partial<DesignInput>, scenarioTitle: string) =>
+    preview(patch, `Delineamento otimizado aplicado (${scenarioTitle}). Clique em Salvar para confirmar.`);
 
   const applyRangeSigma = () => {
     const divisor = profile.defaultAssumptions.sigmaFromRangeDivisor;
@@ -222,10 +224,14 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
   const persist = async (): Promise<boolean> => {
     if (locked) return false;
     const normalized = normalizedInput();
-    const nextPlan = buildDesign(normalized, {
-      selected: selectedKeys,
-      profileId: profile.id,
-    });
+    // Não reinterprete um plano salvo por outra versão ao simplesmente avançar.
+    if (bundle.design && !dirty) return true;
+    if (bundle.design && isPhysical && !schedule) {
+      toast.push('Recalcule e confira o novo plano antes de substituir o delineamento histórico.', 'info');
+      return false;
+    }
+    const nextPlan = generate(normalized);
+    if (!nextPlan) return false;
     setSaving(true);
     try {
       const actor = bundle.validation.responsible.trim() || 'sistema';
@@ -280,7 +286,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
           <>
             <p>
               O delineamento recomendado é o <strong>Gage R&amp;R cruzado</strong>: as mesmas peças
-              são medidas por todos os operadores, com réplicas independentes e ordem
+              são medidas por todos os operadores, com reposicionamento entre réplicas e ordem
               aleatorizada pela semente.
             </p>
             <p className="mt-1">
@@ -307,20 +313,20 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
           <>
             <p>
               O delineamento recomendado é o <strong>estudo aninhado destrutivo</strong>:
-              operadores medem amostras do mesmo lote e cada corpo de prova é consumido uma
-              única vez. O modelo é Operador &gt; Amostra(Operador) &gt; Corpo de prova.
+              cada operador recebe amostras exclusivas de cada lote. Cada réplica diária
+              consome um corpo de prova da amostra atribuída ao operador.
             </p>
             <p className="mt-1">
-              O padrão é <strong>3 operadores × 10 amostras × 3 corpos de prova</strong> = 90
-              corpos de prova. A repetibilidade inclui a variação entre corpos de prova; a
-              homogeneidade do lote é um pressuposto crítico.
+              Em um dia e um lote, <strong>3 operadores × 10 amostras × 3 réplicas</strong>
+              exigem 90 corpos de prova. Verifique a homogeneidade do material, pois sua
+              variação entre corpos de prova pode se confundir com o erro de medição.
             </p>
           </>
         ) : physicalNonDestructive ? (
           <>
             <p>
               O delineamento recomendado é o <strong>Gage R&amp;R cruzado</strong>: as mesmas
-              peças são medidas por todos os operadores, com réplicas independentes e ordem
+              peças são medidas por todos os operadores, com reposicionamento entre réplicas e ordem
               aleatorizada pela semente. Não há consumo de corpos de prova.
             </p>
             <p className="mt-1">
@@ -344,7 +350,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
       aside={
         <div className="flex flex-wrap gap-2">
           <Badge tone="brand">
-            {plan.recommended.total} {attribute ? 'classificações' : 'medições'}
+            {schedule?.expanded ? "Plano operacional" : plan.recommended.total} {schedule?.expanded ? "" : attribute ? 'classificações' : 'medições'}
           </Badge>
           <Badge tone="outline">{plan.runs.length} execuções</Badge>
           {plan.specimenConsumption ? (
@@ -361,7 +367,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <ArrowLeft className="h-4 w-4" /> Voltar
           </Button>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={recalculate}>
+            <Button variant="outline" disabled={locked || saving} onClick={recalculate}>
               <RefreshCw className="h-4 w-4" /> Recalcular
             </Button>
             <Button variant="outline" onClick={persist} disabled={locked} loading={saving}>
@@ -380,7 +386,34 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      {issue && <Alert tone="danger" title="Revise os parâmetros">{issue}</Alert>}
+      {isPhysical && !schedule && bundle.design && (
+        <Alert tone="warning" title="Delineamento histórico">
+          A ordem salva foi preservada. Confira dias e lotes antes de recalcular. Os novos planos
+          incluem cada dia e lote na contagem e vinculam as execuções às medições.
+        </Alert>
+      )}
+      {stale && <Alert tone="warning" title="Parâmetros alterados">Recalcule para atualizar a sequência exibida.</Alert>}
+      {draft && (
+        <Card>
+          <CardHeader title="Distribuição do material" description="Estimativa operacional com os parâmetros atuais, sem reservas para perdas." />
+          <CardBody>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-live="polite" data-testid="physical-counts">
+              <Stat label="Amostras de origem" value={draft.origins} hint={draft.destructive ? 'exclusivas por analista e lote' : 'compartilhadas entre analistas'} />
+              <Stat label={draft.destructive ? 'Corpos de prova' : 'Peças reutilizáveis'} value={draft.units} hint={draft.destructive ? 'uma peça por execução' : 'a mesma peça em todos os dias'} />
+              <Stat label="Execuções por dia" value={draft.runsPerDay} hint={`${draft.analysts} analistas × ${draft.lots} ${draft.lots === 1 ? 'lote' : 'lotes'} × ${draft.samples} amostras × ${draft.repeats} réplicas`} />
+              <Stat label="Execuções no estudo" value={draft.runs} hint={`${draft.days} ${draft.days === 1 ? 'dia' : 'dias'} × ${draft.runsPerDay} execuções`} />
+            </div>
+            <p className="mt-3 text-sm">A ordem é sorteada dentro de cada dia e rodada de réplica.
+              A semente altera a sequência e preserva a identidade das unidades.</p>
+            <p className="mt-2 text-sm">{draft.destructive
+              ? 'Reserve material homogêneo de cada origem para todos os dias. A variação entre corpos de prova pode se confundir com a repetibilidade.'
+              : 'Verifique se as peças permanecem estáveis entre leituras. Reposicione cada peça e controle efeitos de memória e desgaste.'}</p>
+          </CardBody>
+        </Card>
+      )}
+      {draft?.expanded && <Alert tone="warning" title="Planejamento e coleta">{EXPANDED_MODEL_WARNING}</Alert>}
+      {!isPhysical && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {attribute ? (
           <>
             <Stat
@@ -405,7 +438,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             />
             <Stat
               label="Semente"
-              value={<span className="font-mono text-lg">{input.seed}</span>}
+              value={<span className="font-mono text-lg">{plan.input.seed}</span>}
               hint="reproduz códigos e ordem"
               icon={<Sparkles className="h-5 w-5" />}
               tone="warning"
@@ -416,38 +449,10 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <Stat label="Total recomendado" value={plan.recommended.total} hint="maior exigência entre parâmetros" icon={<Calculator className="h-5 w-5" />} />
             <Stat label="Execuções" value={plan.runs.length} hint="ordem aleatorizada" icon={<Dices className="h-5 w-5" />} tone="neutral" />
             <Stat label="Níveis" value={plan.recommended.levels} hint={levelsText || '—'} icon={<Beaker className="h-5 w-5" />} />
-            <Stat label="Semente" value={<span className="font-mono text-lg">{input.seed}</span>} hint="reproduz a ordem de execução" icon={<Sparkles className="h-5 w-5" />} tone="warning" />
+            <Stat label="Semente" value={<span className="font-mono text-lg">{plan.input.seed}</span>} hint="reproduz a ordem de execução" icon={<Sparkles className="h-5 w-5" />} tone="warning" />
           </>
         )}
-        {input.designType === 'gage_rr' ? (
-          <Stat
-            label="Peças"
-            value={plan.recommended.samples}
-            hint={`${plan.recommended.analysts} operadores · ${plan.recommended.replicates} réplicas`}
-            icon={<Beaker className="h-5 w-5" />}
-            tone="neutral"
-          />
-        ) : null}
-        {plan.specimenConsumption ? (
-          <Stat
-            label="Corpos de prova"
-            value={plan.specimenConsumption.total}
-            hint="total a retirar do lote"
-            icon={<Beaker className="h-5 w-5" />}
-            tone="neutral"
-          />
-        ) : null}
-      </div>
-
-      {plan.specimenConsumption ? (
-        <Alert tone="info" title="Ensaio destrutivo: consumo de corpos de prova">
-          Este plano consome <strong>{plan.specimenConsumption.total}</strong> corpos de prova
-          ({plan.specimenConsumption.operators} operadores ×{' '}
-          {plan.specimenConsumption.samplesPerOperator} amostras ×{' '}
-          {plan.specimenConsumption.replicates} corpos de prova por amostra). Identifique cada
-          corpo de prova antes da coleta; o mesmo corpo não pode ser medido duas vezes.
-        </Alert>
-      ) : null}
+      </div>}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -456,7 +461,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             description="Os padrões são recomendações; qualquer alteração fica registrada."
             icon={<Calculator className="h-4 w-4" />}
             action={
-              attribute ? undefined : (
+              attribute || draft?.expanded ? undefined : (
                 <div className="flex flex-wrap gap-1.5">
                   <Button variant="outline" size="sm" onClick={applyRangeSigma}>
                     σ = faixa/{profile.defaultAssumptions.sigmaFromRangeDivisor}
@@ -507,7 +512,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               </Select>
             </Field>
             <Input label="Semente" type="number" value={input.seed} disabled={locked} onChange={(e) => update('seed', Number(e.target.value))} />
-            <div className="sm:col-span-2 lg:col-span-3">
+            {riskAssessment && <div className="sm:col-span-2 lg:col-span-3">
               <LiveDecisionImpact
                 title={
                   profile.designTemplates.find((t) => t.designType === input.designType)?.label ??
@@ -556,8 +561,8 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                           : 'degrees_of_freedom'
                 }
               />
-            </div>
-            <Input
+            </div>}
+            {!draft?.expanded && <Input
               label={
                 <span className="inline-flex items-center gap-1">
                   <span>Confiança</span>
@@ -572,7 +577,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               disabled={locked}
               onChange={(e) => update('confidence', Number(e.target.value))}
               hint={attribute ? 'Usada nos intervalos de κ.' : undefined}
-            />
+            />}
             {attribute ? (
               <>
                 <Input label="Avaliadores" type="number" min="2" value={input.nAnalysts} disabled={locked} onChange={(e) => update('nAnalysts', Number(e.target.value))} hint="AIAG MSA recomenda pelo menos 3." />
@@ -620,6 +625,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               </>
             ) : (
               <>
+                {(!isPhysical || (input.nDays <= 1 && input.nLots <= 1)) && <>
                 <Input
                   label={
                     <span className="inline-flex items-center gap-1">
@@ -718,6 +724,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   disabled={locked}
                   onChange={(e) => update('nLevels', Number(e.target.value))}
                 />
+                </>}
                 <Input
                   label={
                     <span className="inline-flex items-center gap-1">
@@ -726,7 +733,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                     </span>
                   }
                   type="number"
-                  min="1"
+                  min={isPhysical ? 2 : 1}
                   value={input.nAnalysts}
                   disabled={locked}
                   onChange={(e) => update('nAnalysts', Number(e.target.value))}
@@ -745,12 +752,12 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   disabled={locked}
                   onChange={(e) => update('nDays', Number(e.target.value))}
                 />
-                <Input label="Equipamentos" type="number" min="1" value={input.nEquipments} disabled={locked} onChange={(e) => update('nEquipments', Number(e.target.value))} />
+                {!isPhysical && <Input label="Equipamentos" type="number" min="1" value={input.nEquipments} disabled={locked} onChange={(e) => update('nEquipments', Number(e.target.value))} />}
                 <Input label="Lotes" type="number" min="1" value={input.nLots} disabled={locked} onChange={(e) => update('nLots', Number(e.target.value))} />
                 <Input
                   label={
                     <span className="inline-flex items-center gap-1">
-                      <span>{physicalDestructive ? 'Corpos de prova por amostra' : 'Réplicas'}</span>
+                      <span>{isPhysical ? 'Réplicas por amostra e dia' : 'Réplicas'}</span>
                       <HelpTerm topic={physicalDestructive ? 'nested_destructive' : 'degrees_of_freedom'} />
                     </span>
                   }
@@ -761,15 +768,15 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   onChange={(e) => update('nReplicates', Number(e.target.value))}
                   hint={physicalDestructive ? 'Cada corpo de prova é consumido uma única vez.' : undefined}
                 />
-                <Input label="Laboratórios" type="number" min="2" value={input.nLabs} disabled={locked} onChange={(e) => update('nLabs', Number(e.target.value))} />
+                {!isPhysical && <Input label="Laboratórios" type="number" min="2" value={input.nLabs} disabled={locked} onChange={(e) => update('nLabs', Number(e.target.value))} />}
                 <Input
                   label={
                     <span className="inline-flex items-center gap-1">
                       <span>
-                        {physicalDestructive
-                          ? 'Amostras por operador (aninhado)'
+                        {input.designType === 'nested_destructive'
+                          ? 'Amostras por lote e operador'
                           : input.designType === 'gage_rr'
-                            ? 'Peças (Gage R&R)'
+                            ? 'Peças por lote'
                             : 'Amostras (aninhado)'}
                       </span>
                       <HelpTerm
@@ -784,7 +791,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                     </span>
                   }
                   type="number"
-                  min={physicalDestructive ? '1' : '2'}
+                  min={input.designType === 'nested_destructive' ? '1' : '2'}
                   value={input.nSamples}
                   disabled={locked}
                   onChange={(e) => update('nSamples', Number(e.target.value))}
@@ -796,6 +803,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                         : undefined
                   }
                 />
+                {!isPhysical && <>
                 <Textarea
                   label="Níveis experimentais"
                   className="min-h-[64px]"
@@ -818,6 +826,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   }}
                   hint="Ex.: temperatura, pH, fluxo."
                 />
+                </>}
               </>
             )}
             <Textarea
@@ -828,7 +837,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               onChange={(e) => update('notes', e.target.value)}
               placeholder="Restrições práticas, equipamentos disponíveis, cronograma…"
             />
-            <div className="space-y-2 sm:col-span-2 lg:col-span-3">
+            {!isPhysical && <div className="space-y-2 sm:col-span-2 lg:col-span-3">
               <Switch
                 checked={input.manualOverride}
                 disabled={locked}
@@ -846,7 +855,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                   onChange={(e) => update('manualTotal', e.target.value ? Number(e.target.value) : null)}
                 />
               ) : null}
-            </div>
+            </div>}
           </CardBody>
         </Card>
 
@@ -854,6 +863,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
           <Card>
             <CardHeader title="Resumo leigo" icon={<Sparkles className="h-4 w-4" />} />
             <CardBody className="space-y-3 text-sm text-ink-600 dark:text-ink-300">
+              {stale && <Badge tone="warning">Último plano calculado</Badge>}
               <p>{plan.summary}</p>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {attribute ? (
@@ -894,13 +904,13 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
                       <p className="font-semibold">{plan.recommended.replicates}</p>
                     </div>
                     <div className="rounded-xl bg-ink-50 p-2.5 dark:bg-ink-800/60">
-                      <p className="text-ink-400">Laboratórios</p>
-                      <p className="font-semibold">{plan.recommended.labs}</p>
+                      <p className="text-ink-400">{schedule ? 'Lotes' : 'Laboratórios'}</p>
+                      <p className="font-semibold">{schedule?.lots ?? plan.recommended.labs}</p>
                     </div>
                   </>
                 )}
               </div>
-              <Button variant="outline" size="sm" className="w-full" onClick={recalculate}>
+              <Button variant="outline" size="sm" className="w-full" disabled={locked || saving} onClick={recalculate}>
                 <RefreshCw className="h-3.5 w-3.5" /> Recalcular plano
               </Button>
             </CardBody>
@@ -929,6 +939,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </div>
 
+      {riskAssessment && <>
       <DesignRiskPanel
         assessment={riskAssessment}
         input={{
@@ -949,11 +960,12 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         }}
         assessment={riskAssessment}
       />
+      </>}
 
       <Card>
         <CardHeader
           title={
-            attribute ? (
+            !showModel ? 'Aleatorização do plano' : attribute ? (
               'Aleatorização e cegamento'
             ) : (
               <span className="inline-flex items-center gap-1.5">
@@ -963,7 +975,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             )
           }
           description={
-            attribute
+            !showModel ? 'Sorteio por dia e rodada de réplica.' : attribute
               ? 'A semente reproduz os códigos das amostras e a ordem de apresentação. O avaliador não deve ver a referência.'
               : 'Probabilidade de detectar o efeito mínimo em função do n por grupo.'
           }
@@ -971,13 +983,11 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <Button
               variant="outline"
               size="sm"
+              disabled={locked || saving}
               onClick={() => {
-                const nextSeed = Math.floor(Math.random() * 1_000_000);
-                const next = { ...plan, input: { ...plan.input, seed: nextSeed } };
-                setPlan(rerandomize(next, nextSeed, profile.id));
-                setInput((prev) => ({ ...prev, seed: nextSeed }));
-                setDirty(true);
-                toast.push(`Nova ordem aleatorizada com semente ${nextSeed}.`);
+                const draw = Math.floor(Math.random() * 1_000_000);
+                const seed = draw === input.seed ? (draw + 1) % 1_000_000 : draw;
+                preview({ seed }, `Nova ordem aleatorizada com semente ${seed}.`);
               }}
             >
               <Dices className="h-3.5 w-3.5" /> Realeatorizar
@@ -985,7 +995,9 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
           }
         />
         <CardBody>
-          {attribute ? (
+          {!showModel || schedule?.expanded ? (
+            <p className="text-sm">A quantidade de execuções dimensiona o material. O poder estatístico depende do modelo de análise.</p>
+          ) : attribute ? (
             <div className="space-y-2 text-sm text-ink-600 dark:text-ink-300">
               <p>
                 Cada avaliador recebe os itens em ordem aleatória, identificados apenas pelo
@@ -1005,7 +1017,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </CardBody>
       </Card>
 
-      <Card>
+      {showModel && !schedule?.expanded && <Card>
         <CardHeader title="Cálculo por parâmetro" description="O maior total define o n recomendado do estudo." />
         <div className="overflow-x-auto">
           <table className="data-table">
@@ -1054,16 +1066,23 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             </tbody>
           </table>
         </div>
-      </Card>
+      </Card>}
 
       <Card>
         <CardHeader
           title="Plano de execução"
           description={`Primeiras ${Math.min(plan.runs.length, 60)} de ${plan.runs.length} execuções na ordem aleatorizada.`}
           action={
-            <Badge tone="outline">
-              semente {plan.input.seed}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="outline">semente {plan.input.seed}</Badge>
+              {schedule && (
+                <Button variant="outline" size="sm" disabled={!!issue || stale}
+                  onClick={() => downloadText('\uFEFF' + physicalPlanCsv(plan),
+                    `plano-${plan.input.designType}-${plan.input.seed}.csv`, 'text/csv;charset=utf-8')}>
+                  <Download className="h-4 w-4" /> Exportar plano CSV
+                </Button>
+              )}
+            </div>
           }
         />
         <div className="max-h-[420px] overflow-auto">
@@ -1071,6 +1090,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
             <thead>
               <tr>
                 <th>#</th>
+                {schedule && <th>ID da execução</th>}
                 {!attribute ? (
                   <>
                     <th>Nível</th>
@@ -1092,6 +1112,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
               {plan.runs.slice(0, 60).map((run) => (
                 <tr key={run.runOrder}>
                   <td className="font-mono text-xs">{run.runOrder}</td>
+                  {schedule && <td className="whitespace-nowrap font-mono text-xs">{run.plannedRunId}</td>}
                   {!attribute ? (
                     <>
                       <td>{run.level || '—'}</td>

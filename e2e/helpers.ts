@@ -76,3 +76,12 @@ export function attributeWorkbook(): Buffer {
   );
   return XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
+
+/** Identidade fictícia exigida na criação de qualquer validação. */
+export async function declareTestOperator(page: Page) {
+  await page.goto('/#/settings');
+  await page.getByLabel('Nome completo').fill('Operador de teste');
+  await page.getByLabel('Matrícula / Registro').fill('TESTE-001');
+  await page.getByRole('button', { name: 'Salvar configurações' }).first().click();
+  await page.getByText('Configurações salvas.').waitFor();
+}

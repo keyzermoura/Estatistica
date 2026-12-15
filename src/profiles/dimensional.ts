@@ -374,7 +374,7 @@ const DESIGN_TEMPLATES: DesignTemplate[] = [
       nAnalysts: 3,
       nReplicates: 3,
       nLevels: 5,
-      nDays: 5,
+      nDays: 1,
     },
   },
 ];

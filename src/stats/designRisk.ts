@@ -15,6 +15,7 @@
  */
 
 import type { DesignInput } from '../lib/types';
+import { physicalSchedule } from './physicalSchedule';
 import { chi2Inv, fInv, normalInv, tInv } from './distributions';
 import { powerTTest } from './sampleSize';
 
@@ -840,9 +841,9 @@ export function estimateDesignRuns(input: DesignInput): { runs: number; unitLabe
 
   switch (input.designType) {
     case 'nested_destructive':
-      return { runs: Math.max(2, a) * s * r, unitLabel: 'corpos de prova' };
+      return { runs: physicalSchedule(input).runs, unitLabel: 'corpos de prova' };
     case 'gage_rr':
-      return { runs: Math.max(2, s) * Math.max(2, a) * r, unitLabel: 'medições' };
+      return { runs: physicalSchedule(input).runs, unitLabel: 'medições' };
     case 'attribute_agreement':
       return { runs: Math.max(2, s) * Math.max(2, a) * r, unitLabel: 'classificações' };
     case 'iso5725':

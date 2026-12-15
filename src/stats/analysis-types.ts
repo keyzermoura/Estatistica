@@ -11,6 +11,7 @@ import type {
   Measurement,
   ParamKey,
   ParameterPlan,
+  PhysicalSchedule,
   UncertaintyItem,
   Verdict,
 } from '../lib/types';
@@ -114,6 +115,7 @@ export interface QcSummary {
 }
 
 export interface ValidationAnalysis {
+  descriptiveOnly?: boolean;
   nTotal: number;
   nUsed: number;
   overallVerdict: Verdict;
@@ -125,6 +127,7 @@ export interface ValidationAnalysis {
 }
 
 export interface AnalysisOptions {
+  physicalSchedule?: PhysicalSchedule;
   alpha?: number;
   confidence?: number;
   margin?: number;

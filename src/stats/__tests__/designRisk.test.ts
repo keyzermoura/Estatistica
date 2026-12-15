@@ -131,6 +131,7 @@ describe('designRisk — Diagnóstico de Graus de Liberdade e Risco Amostral', (
     const poorDestructive = {
       ...DEFAULT_DESIGN_INPUT,
       designType: 'nested_destructive' as const,
+      nDays: 1,
       nAnalysts: 2,
       nSamples: 2,
       nReplicates: 6, // 24 CPs mal distribuídos (ν_B(A) = 2, ν_A = 1)

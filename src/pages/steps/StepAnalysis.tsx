@@ -920,6 +920,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         <button
           type="button"
           role="tab"
+          id="analysis-tab-parameters"
+          aria-controls="analysis-panel"
           data-tab="parameters"
           aria-selected={activeTab === 'parameters'}
           onClick={() => setActiveTab('parameters')}
@@ -949,6 +951,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         <button
           type="button"
           role="tab"
+          id="analysis-tab-qc"
+          aria-controls="analysis-panel"
           data-tab="qc"
           aria-selected={activeTab === 'qc'}
           onClick={() => setActiveTab('qc')}
@@ -979,6 +983,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           <button
             type="button"
             role="tab"
+            id="analysis-tab-uncertainty"
+            aria-controls="analysis-panel"
             data-tab="uncertainty"
             aria-selected={activeTab === 'uncertainty'}
             onClick={() => setActiveTab('uncertainty')}
@@ -1001,6 +1007,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           <button
             type="button"
             role="tab"
+            id="analysis-tab-conformity"
+            aria-controls="analysis-panel"
             data-tab="conformity"
             aria-selected={activeTab === 'conformity'}
             onClick={() => setActiveTab('conformity')}
@@ -1033,6 +1041,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         <button
           type="button"
           role="tab"
+          id="analysis-tab-assumptions"
+          aria-controls="analysis-panel"
           data-tab="assumptions"
           aria-selected={activeTab === 'assumptions'}
           onClick={() => setActiveTab('assumptions')}
@@ -1051,7 +1061,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         </button>
       </div>
 
-      {/* Conteúdo Renderizado por Aba Desacoplada */}
+      <div id="analysis-panel" role="tabpanel" aria-labelledby={`analysis-tab-${activeTab}`} className="space-y-4">
       {activeTab === 'parameters' ? (
         <div className="space-y-4">
           {profile.id === 'physical-destructive' ? (
@@ -1156,6 +1166,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       {activeTab === 'assumptions' ? (
         <AnalysisAssumptionsTab assumptions={analysis.assumptions} />
       ) : null}
+      </div>
     </StepShell>
   );
 }

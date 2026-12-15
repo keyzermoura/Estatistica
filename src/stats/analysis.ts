@@ -18,6 +18,7 @@ import type {
   ValidationParameter,
   Verdict,
 } from '../lib/types';
+import { EXPANDED_MODEL_WARNING } from './physicalSchedule';
 import { resolveCriteriaDetailed } from '../lib/criteria';
 import { DEFAULT_PROFILE_ID, getProfile } from '../profiles/index';
 import type { MethodProfile } from '../profiles/types';
@@ -90,6 +91,43 @@ export function analyzeValidation(
   const values = attributeMode ? [] : numericUsed.map((m) => m.value!);
   const warnings: string[] = [];
   const analyses: ParameterAnalysis[] = [];
+
+  // O motor de bloco único não estima os efeitos adicionais de dia e lote.
+  // Não agregar medições de blocos distintos como réplicas independentes.
+  const physical = !!options.physicalSchedule || profile.id === 'physical-destructive' ||
+    profile.id === 'physical-nondestructive' || profile.id === 'dimensional';
+  // Padrões de referência e séries de estabilidade podem ter cronograma próprio.
+  const precisionRows = physical ? numericUsed.filter(m => m.plannedRunId ||
+    (m.refValue == null && m.referenceValue == null && (m.specimen || m.partId || m.destructive))) : [];
+  const multiple = (field: 'day' | 'lot') =>
+    new Set(precisionRows.map(row => row[field].trim()).filter(Boolean)).size > 1;
+  if (options.physicalSchedule?.expanded || multiple('day') || multiple('lot')) {
+    return {
+      descriptiveOnly: true,
+      nTotal: measurements.length,
+      nUsed: precisionRows.length,
+      overallVerdict: 'not_evaluated',
+      parameters: selected.map(({ key }) => ({
+        key, label: profileParameter(profile, key).label, n: 0,
+        verdict: 'not_evaluated', summary: EXPANDED_MODEL_WARNING,
+        metrics: [], rawMetrics: {}, tables: [], charts: [], warnings: [], notes: [],
+        reference: '', results: {},
+      })),
+      qc: {
+        attribute: null,
+        descriptive: describe(precisionRows.map(m => m.value!)),
+        byDay: describeGroups(precisionRows, (m) => m.day || '—', (m) => m.value),
+        byAnalyst: describeGroups(precisionRows, (m) => m.analyst || '—', (m) => m.value),
+        byLevel: [], byEquipment: [], outliers: null, normality: null, normalitySuite: null,
+        homogeneity: null, homogeneitySuite: null, anova: null, iso5725: null,
+        regression: null, bias: null, recovery: null, tost: null,
+        uncertainty: null, residualChart: null, calibrationChart: null,
+      },
+      warnings: [EXPANDED_MODEL_WARNING],
+      assumptions: ['Contagens e estatísticas descritivas por dia. Nenhum teste conjunto foi aplicado.'],
+      generatedAt: new Date().toISOString(),
+    };
+  }
 
   const resolvedCriteria = selected.map((selection) => ({
     selection,

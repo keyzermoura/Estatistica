@@ -425,6 +425,7 @@ describe('Delineamento aninhado destrutivo', () => {
   const input = {
     ...DEFAULT_DESIGN_INPUT,
     designType: 'nested_destructive' as const,
+    nDays: 1,
     nAnalysts: 3,
     nSamples: 4,
     nReplicates: 3,

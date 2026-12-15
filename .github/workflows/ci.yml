@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, fix/vm-persistence-controller]
+    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations]
   workflow_dispatch:
 
 jobs:

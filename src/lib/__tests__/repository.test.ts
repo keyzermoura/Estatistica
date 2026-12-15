@@ -20,9 +20,11 @@ import {
   saveReport,
   signReport,
   updateValidation,
+  updateMeasurement,
   verifyValidationAuditTrail,
 } from '../repository';
 import { composeReport } from '../report';
+import { EXPANDED_MODEL_WARNING } from '../../stats/physicalSchedule';
 import { seedSutureVerification } from '../seed';
 import { setDatabaseForTests, transaction } from '../db';
 import { initializeSchema } from '../schema';
@@ -160,6 +162,61 @@ describe('repositório e persistência SQLite', () => {
   afterEach(() => {
     setDatabaseForTests(null);
     db.close();
+  });
+
+  it('PE-02 preserva a execução no SQLite e rejeita colisões sem apagar a coleta', () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    expect(getBundle(id)?.measurements[0].plannedRunId).toBe(run.plannedRunId);
+    const second = { ...first, id: 'm2', runOrder: 2 };
+    expect(() => addMeasurement({ ...second, plannedRunId: undefined })).toThrow(/já utilizado/);
+    expect(() => addMeasurement({ ...second, specimen: 'CP-002' })).toThrow(/duplicada/);
+    expect(() => replaceMeasurements(id, [{ ...second, plannedRunId: 'ausente' }])).toThrow(/ausente/);
+    expect(() => saveDesign({ ...design, seed: input.seed + 1 })).toThrow(/vinculadas/);
+    expect(() => updateMeasurement({ ...first, plannedRunId: undefined })).toThrow(/identidade/);
+    expect(() => replaceMeasurements(id, [{ ...first, plannedRunId: undefined }])).toThrow(/identidade/);
+    updateMeasurement({ ...first, value: 41.7 });
+    expect(getBundle(id)?.measurements).toMatchObject([{ id: 'm1', value: 41.7, plannedRunId: run.plannedRunId }]);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('PE-03 preserva a peça no cruzado e restringe o relatório com mais de um lote', async () => {
+    const method = saveMethod({ ...makeMethod('pe3'), family: 'physical-nondestructive' });
+    const { id } = createValidation(method.id, 'Estudo de diâmetro', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'gage_rr' as const, nDays: 1,
+      nSamples: 2, nAnalysts: 2, nReplicates: 2, nLots: 2 };
+    const plan = buildDesign(input, { profileId: method.family });
+    saveDesign({ id: 'pe-03', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt });
+    const rows = plan.runs.map((r, i) => ({
+      ...makeMeasurement(id, 'med-' + i, r.runOrder), plannedRunId: r.plannedRunId,
+      day: r.day, lot: r.lot, sample: r.sample, partId: 'real-' + r.partId, analyst: r.analyst,
+      replicate: r.replicate, value: i * 0.01, destructive: false,
+    }));
+    replaceMeasurements(id, rows);
+    for (const patch of [{ partId: 'outra' }, { lot: 'outro' }, { sample: 'outra' }, { analyst: 'outra' }]) {
+      expect(() => replaceMeasurements(id, [{ ...rows[0], ...patch }, ...rows.slice(1)]))
+        .toThrow(/inconsistente/);
+    }
+    const bundle = getBundle(id)!;
+    expect(bundle.measurements.map(m => m.plannedRunId)).toEqual(rows.map(m => m.plannedRunId));
+    const analysis = analyzeValidation(bundle.parameters, bundle.measurements, method.criteria,
+      { profileId: method.family, physicalSchedule: plan.physicalSchedule });
+    expect(analysis.nUsed).toBe(16);
+    expect(analysis.parameters.length).toBeGreaterThan(0);
+    expect(analysis.parameters.every(p => p.verdict === 'not_evaluated')).toBe(true);
+    const report = await composeReport(bundle, analysis, 'Ana');
+    expect(report.content.conclusion).toBe(EXPANDED_MODEL_WARNING);
+    expect(report.content.designRisk).toBeNull();
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
   it('suporta transações aninhadas com SAVEPOINT em rollback parcial e total', () => {
