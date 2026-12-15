@@ -64,6 +64,18 @@ for (const destructive of [false, true]) {
     await expect(examples).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('pe04-crossed')).toContainText('12 peças reutilizáveis');
     await expect(page.getByTestId('pe04-nested')).toContainText('144 corpos de prova');
+    const first = page.getByTestId('resources-0');
+    await expect(first).toContainText('Indisponível');
+    await first.getByLabel('Custo (R$/execução)').fill('2,00');
+    await first.getByLabel('Medição (min/execução)').fill('5');
+    await expect(first).toContainText('288,00');
+    await expect(first).toContainText('720');
+    await page.getByRole('button', { name: 'Duplicar cenário A' }).click();
+    const second = page.getByTestId('resources-1');
+    await second.getByLabel('Dias experimentais').fill('4');
+    await expect(second.getByLabel('Dias experimentais')).toHaveValue('4');
+    await expect(first.getByLabel('Dias experimentais')).toHaveValue(destructive ? '3' : '2');
+    await expect(second).toContainText(destructive ? '384,00' : '576,00');
     const reusable = comparison.getByLabel('A peça admite novas medições');
     if (destructive) {
       await expect(reusable).toBeDisabled();
@@ -107,6 +119,7 @@ for (const destructive of [false, true]) {
     await page.getByRole('button', { name: 'Salvar e analisar' }).click();
     await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144 execuções');
     await expect(page.getByTestId('pe08-impact')).toContainText('Sem GL');
+    await expect(page.getByTestId('pe06-projection')).toContainText('Sem contrastes residuais');
     await expect(page.getByRole('heading', { name: 'Resumo descritivo por dia' })).toBeVisible();
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();
     await expect(

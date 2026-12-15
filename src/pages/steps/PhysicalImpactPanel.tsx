@@ -25,8 +25,20 @@ export function PhysicalImpactPanel({ bundle }: { bundle: ValidationBundle }) {
           {diagnostic.originRank !== null && <p>Analista × lote, origem e erro · posto {diagnostic.originRank} de 3.
             {diagnostic.originRank < 3 && ' Componentes não separáveis em conjunto.'}</p>}
         </>}
-        <p>As tabelas de dois fatores são avaliadas separadamente. Os postos de covariância precedem
-          o ajuste dos efeitos fixos. Este diagnóstico não qualifica o modelo conjunto.</p>
+        {diagnostic.n > 0 && <div className="border-t pt-2" data-testid="pe06-projection">
+          <strong>Após ajuste de analista × dia × lote</strong>
+          {diagnostic.projection ? <>
+            <p>Uma média fixa por combinação observada. Intercepto aleatório por
+              {bundle.design?.plan.physicalSchedule?.destructive ? ' origem' : ' peça'} e erro independente.</p>
+            <p>GL residuais: {diagnostic.projection.df} · Posto projetado: {diagnostic.projection.rank} de 2.</p>
+            <p>{!diagnostic.projection.df ? 'Sem contrastes residuais.' :
+              diagnostic.projection.absorbed ? 'O ajuste absorve a variação entre grupos.' :
+              diagnostic.projection.rank === 1 ? 'Grupo e erro são indistinguíveis após o ajuste.' :
+              'As duas estruturas são linearmente independentes após o ajuste.'}</p>
+          </> : <p>Identificação incompleta para o ajuste.</p>}
+        </div>}
+        <p>Os diagnósticos anteriores ao ajuste usam modelos auxiliares distintos.
+          O posto não garante precisão nem qualifica o modelo para inferência.</p>
       </section>
   ) : null;
 }
