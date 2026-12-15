@@ -978,7 +978,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
             <p>Sem valor: {savedBalance.pending.join(', ') || '—'}</p>
           </details>
         </section>}
-        {destructiveFamily && <section className="px-4 pb-3 text-sm">
+        {bundle.method.family === 'physical-destructive' && <section className="px-4 pb-3 text-sm">
           <label>Justificativa da substituição de corpo de prova
             <textarea className="block w-full rounded border bg-transparent p-2" disabled={locked || saving}
               value={justification} onChange={e => setJustification(e.target.value)}
