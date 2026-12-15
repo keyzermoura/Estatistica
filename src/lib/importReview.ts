@@ -1,3 +1,4 @@
+import { reconcileIds, type Observation } from './reconcileIds';
 import * as XLSX from 'xlsx';
 import type { ValidationBundle, Measurement } from './types';
 import { createLinkCheck, assertMeasurementIdentities } from './validation';
@@ -19,6 +20,7 @@ interface ExchangeInfo {
   schedule?: { design: string; seed: string; algorithm: string; block: string };
 }
 export interface Review extends ExchangeInfo {
+  balance?: ReturnType<typeof reconcileIds>;
   name: string;
   format: string;
   contract: string;
@@ -238,6 +240,7 @@ export function reviewSpreadsheet(
   const consumed = new Set<string>();
   const headerInvalid = review.errors.length > 0;
   let factors = '';
+  const observations: Observation[] = [];
   let unlinked = 0;
   for (let r = range.s.r + 1; r <= range.e.r; r++) {
     const raw: Record<string, unknown> = Object.create(null);
@@ -262,6 +265,10 @@ export function reviewSpreadsheet(
       continue;
     }
     const get = (key: string) => str(fields.get(key));
+    const observation: Observation = {
+      plannedRunId: get('plannedRunId'), line: r + 1, state: 'rejected',
+    };
+    observations.push(observation);
     try {
       if (badCell)
         throw new Error(`${badCell} contém fórmula ou erro. Importe valores verificados.`);
@@ -362,6 +369,7 @@ export function reviewSpreadsheet(
           throw new Error(`${label} deve ser um inteiro positivo.`);
       }
       if (!get('value') && !get('textValue') && !get('category')) {
+        observation.state = 'pending';
         review.pending++;
         continue;
       }
@@ -410,12 +418,19 @@ export function reviewSpreadsheet(
       else unlinked++;
       if (row.specimen && (row.destructive || method.family === 'physical-destructive'))
         consumed.add(row.specimen);
+      observation.state = 'filled';
       review.rows.push(row);
       review.lines.push(r + 1);
     } catch (e) {
       review.rejected++;
       review.errors.push(`Linha ${r + 1} · ${e instanceof Error ? e.message : 'Dados inválidos.'}`);
     }
+  }
+  if (!headerInvalid && design?.plan.physicalSchedule && keys.has('plannedRunId')) {
+    const balance = reconcileIds(design.plan.runs, observations);
+    review.balance = balance;
+    if (balance.duplicates.length || balance.extras.length)
+      review.errors.push('Revise os IDs externos ou duplicados, inclusive nas linhas sem resultado.');
   }
   if (!review.rows.length && !review.errors.length)
     review.errors.push(

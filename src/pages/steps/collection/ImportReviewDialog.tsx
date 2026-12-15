@@ -101,6 +101,21 @@ export function ImportReviewDialog({
                 </div>
               ))}
             </dl>
+            {review.balance && <section className="rounded-lg border p-3 text-sm" data-testid="pe08-preview">
+              <strong>IDs no arquivo · {review.balance.matched} de {review.balance.total} previstos</strong>
+              <p>Ausentes: {review.balance.missing.length} · Externos: {review.balance.extras.length} ·
+                Duplicados: {review.balance.duplicates.length} · Linhas sem ID: {review.balance.unlinked.length}</p>
+              <p>IDs previstos sem duplicação: {review.balance.filled} preenchidos, {review.balance.pending.length} sem resultado,
+                {' '}{review.balance.rejected.length} rejeitados.</p>
+              <p>A prévia inclui linhas rejeitadas. A presença do ID não comprova a execução.</p>
+              <details className="break-all">
+                <summary>Conferir divergências</summary>
+                <p>Ausentes: {review.balance.missing.join(', ') || '—'}</p>
+                <p>Externos: {review.balance.extras.join(', ') || '—'}</p>
+                <p>Linhas sem ID: {review.balance.unlinked.join(', ') || '—'}</p>
+                {review.balance.duplicates.map(d => <p key={d.id}>{d.id} · linhas {d.lines.join(', ')}</p>)}
+              </details>
+            </section>}
             {review.errors.length > 0 && (
               <Alert tone="danger" title="Importação bloqueada">
                 <ul
