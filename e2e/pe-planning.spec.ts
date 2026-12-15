@@ -66,7 +66,17 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe04-nested')).toContainText('144 corpos de prova');
     const first = page.getByTestId('resources-0');
     await expect(first).toContainText('Indisponível');
-    await first.getByLabel('Custo (R$/execução)').fill('2,00');
+    const price = first.getByLabel('Custo (R$/execução)');
+    const money = first.locator('dl > div').filter({ hasText: 'Custo de execução' }).locator('dd');
+    await expect(money).toHaveText('Indisponível');
+    await price.fill('0');
+    await expect(money).toHaveText('0,00');
+    await price.fill('2,00');
+    const capacity = first.getByLabel('Capacidade (execuções/dia)');
+    await capacity.fill('40');
+    await expect(first).toContainText(destructive ? 'Déficit de 8 execuções' : 'Déficit de 32 execuções');
+    await capacity.fill(destructive ? '48' : '72');
+    await expect(first).toContainText('Capacidade diária suficiente.');
     await first.getByLabel('Medição (min/execução)').fill('5');
     await expect(first).toContainText('288,00');
     await expect(first).toContainText('720');
