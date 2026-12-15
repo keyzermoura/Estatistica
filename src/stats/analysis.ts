@@ -18,7 +18,7 @@ import type {
   ValidationParameter,
   Verdict,
 } from '../lib/types';
-import { physicalRuns, EXPANDED_MODEL_WARNING } from './physicalSchedule';
+import { physicalRuns, EXPANDED_MODEL_WARNING, INCOMPLETE_PLAN_WARNING } from './physicalSchedule';
 import { resolveCriteriaDetailed } from '../lib/criteria';
 import { DEFAULT_PROFILE_ID, getProfile } from '../profiles/index';
 import type { MethodProfile } from '../profiles/types';
@@ -111,7 +111,7 @@ export function analyzeValidation(
   }
   if (expanded || incomplete) {
     const restriction = expanded ? EXPANDED_MODEL_WARNING :
-      'Plano físico sem correspondência numérica única para todas as execuções. Revise os vínculos e as perdas. Apenas descrição, sem parecer de conformidade.';
+      INCOMPLETE_PLAN_WARNING;
     return {
       descriptiveOnly: true,
       nTotal: measurements.length,

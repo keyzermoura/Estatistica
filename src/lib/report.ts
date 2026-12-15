@@ -15,7 +15,7 @@ import {
   type ValidationBundle,
   type Verdict,
 } from './types';
-import { EXPANDED_MODEL_WARNING } from '../stats/physicalSchedule';
+import { EXPANDED_MODEL_WARNING, INCOMPLETE_PLAN_WARNING } from '../stats/physicalSchedule';
 import { evaluateDesignRisk } from '../stats/designRisk';
 import { fmt } from '../stats/distributions';
 import { attributeObservationsFrom } from '../stats/attribute-data';
@@ -260,7 +260,10 @@ export async function composeReport(
     dataSummary: dataSummary(bundle),
     parameterResults: analysis.parameters.map(parameterToReport),
     uncertainty: reportUncertainty,
-    conclusion: expanded ? EXPANDED_MODEL_WARNING : conclusionFor(analysis, bundle.method.validationType),
+    conclusion: expanded
+      ? (analysis.descriptiveOnly && analysis.warnings.includes(INCOMPLETE_PLAN_WARNING)
+          ? INCOMPLETE_PLAN_WARNING : EXPANDED_MODEL_WARNING)
+      : conclusionFor(analysis, bundle.method.validationType),
     limitations: [...new Set(limitations)],
     assumptions: [
       ...new Set([

@@ -278,6 +278,26 @@ describe('repositório e persistência SQLite', () => {
     });
   }
 
+  it('PE-08 diferencia a coleta incompleta de um plano expandido no relatório', async () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1, nLots: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    const bundle = getBundle(id)!;
+    const result = analyzeValidation(bundle.parameters, bundle.measurements, method.criteria,
+      { profileId: method.family, physicalSchedule: plan.physicalSchedule });
+    const report = await composeReport(bundle, result, 'Ana');
+    expect(report.content.conclusion).toContain('correspondência numérica');
+    expect(report.content.conclusion).not.toContain('vários dias');
+  });
+
   it('PE-08 exige motivo por execução e arquiva os resultados antigos sem relatório assinado', () => {
     const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
     const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');

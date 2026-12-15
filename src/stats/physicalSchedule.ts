@@ -3,6 +3,8 @@ import { mulberry32 } from './distributions';
 
 // A lista alimenta coleta, auditoria e relatórios. Nunca gravar só uma parte.
 export const MAX_PHYSICAL_RUNS = 100_000;
+export const INCOMPLETE_PLAN_WARNING =
+  'Plano físico sem correspondência numérica única para todas as execuções. Revise os vínculos e as perdas. Apenas descrição, sem parecer de conformidade.';
 export const EXPANDED_MODEL_WARNING =
   'Plano com vários dias ou lotes. A análise conjunta requer um modelo que represente esses fatores. Até sua qualificação, os resultados permanecem descritivos e sem parecer de conformidade.';
 
