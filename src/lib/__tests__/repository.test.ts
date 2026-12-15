@@ -216,6 +216,36 @@ describe('repositório e persistência SQLite', () => {
     expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
+  it('PE-08 exige justificativa, preserva o histórico e bloqueia reuso após exclusão', () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    expect(getBundle(id)?.measurements[0].plannedRunId).toBe(run.plannedRunId);
+    const changed = { ...first, specimen: 'CP-002', id: 'novo' };
+    expect(() => replaceMeasurements(id, [changed])).toThrow(/Justifique/);
+    expect(() => updateMeasurement({ ...first, specimen: 'CP-002' })).toThrow(/Justifique/);
+    expect(listAudit(id).find(e => e.entity === 'measurements')?.after)
+      .toMatchObject({ physicalBalance: { matched: 1, filled: 1, total: plan.runs.length } });
+    replaceMeasurements(id, [changed], 'Ana', 'Revisão', undefined, 'Ruptura na garra');
+    expect(getBundle(id)?.audit.find(e => (e.after as { replacements?: unknown } | null)?.replacements)?.after)
+      .toMatchObject({ justification: 'Ruptura na garra',
+        replacements: [{ run: run.plannedRunId, from: 'CP-001', to: 'CP-002' }] });
+    replaceMeasurements(id, []);
+    expect(() => addMeasurement(first)).toThrow(/consumido/);
+    expect(() => replaceMeasurements(id, [{ ...first, plannedRunId: undefined, id: 'outra' }]))
+      .toThrow(/consumido/);
+    expect(getBundle(id)?.measurements).toHaveLength(0);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
   it('PE-03 preserva a peça no cruzado e restringe o relatório com mais de um lote', async () => {
     const method = saveMethod({ ...makeMethod('pe3'), family: 'physical-nondestructive' });
     const { id } = createValidation(method.id, 'Estudo de diâmetro', 'Ana');

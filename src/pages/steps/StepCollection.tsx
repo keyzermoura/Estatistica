@@ -1,3 +1,4 @@
+import { physicalBalance, type Replacement } from '../../lib/physicalReconciliation';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -92,6 +93,10 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [measurements, setMeasurements] = useState<Measurement[]>(bundle.measurements);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [justification, setJustification] = useState('');
+  const savedBalance = useMemo(() => bundle.design?.plan.physicalSchedule
+    ? physicalBalance(bundle.design.plan.runs, bundle.measurements) : null,
+    [bundle.design, bundle.measurements]);
   const [planOpen, setPlanOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [referenceDrafts, setReferenceDrafts] = useState<Record<string, string>>({});
@@ -117,6 +122,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
   const [jumpToRow, setJumpToRow] = useState('');
 
   useEffect(() => {
+    setJustification('');
     setMeasurements(bundle.measurements);
     setImportAudit(null);
     setPendingFile(null);
@@ -465,6 +471,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
           actor,
           importAudit ? 'Importação revisada na coleta' : 'Coleta editada na interface',
           importAudit?.source,
+          justification,
         );
         if (bundle.validation.status === 'draft') {
           updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
@@ -961,6 +968,33 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
             <span>O ID aparece ao passar o cursor sobre a ordem. A busca aceita o ID da execução.</span>
           </div>
         )}
+        {savedBalance && <section className="px-4 pb-3 text-sm" data-testid="pe08-saved">
+          <strong>Última coleta salva · {savedBalance.matched} de {savedBalance.total} IDs previstos</strong>
+          <p>Com valor numérico: {savedBalance.filled} · Sem valor numérico: {savedBalance.pending.length} ·
+            Ausentes: {savedBalance.missing.length} · Sem vínculo: {savedBalance.unlinked.length}</p>
+          <details className="break-all">
+            <summary>Conferir IDs salvos</summary>
+            <p>Ausentes: {savedBalance.missing.join(', ') || '—'}</p>
+            <p>Sem valor: {savedBalance.pending.join(', ') || '—'}</p>
+          </details>
+        </section>}
+        {destructiveFamily && <section className="px-4 pb-3 text-sm">
+          <label>Justificativa da substituição de corpo de prova
+            <textarea className="block w-full rounded border bg-transparent p-2" disabled={locked || saving}
+              value={justification} onChange={e => setJustification(e.target.value)}
+              placeholder="Se houver troca, identifique a execução, o motivo e o impacto a revisar." />
+          </label>
+          <details>
+            <summary>Histórico de substituições</summary>
+            {bundle.audit.filter(e => e.entity === 'measurements').map(e => {
+              const data = e.after as { replacements?: Replacement[]; justification?: string } | null;
+              return data?.replacements?.map((change, i) => <p key={e.id + '-' + i}>
+                {e.timestamp} · {e.actor} · {change.run} · {change.from} → {change.to} ·
+                Ordem {change.order} · {change.equipment} · {data.justification} · Impacto sujeito a revisão
+              </p>);
+            })}
+          </details>
+        </section>}
         {/* Barra de busca, filtros rápidos e controle da tabela */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-3 py-2 text-xs dark:border-ink-800 dark:bg-ink-950/30">
           <div className="flex flex-wrap items-center gap-2">

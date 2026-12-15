@@ -48,6 +48,7 @@ test('PE-07 • importa o modelo, preserva a coleta em caso de erro e confirma o
   await page.getByRole('button', { name: 'Salvar dados' }).click();
   await expect(page.getByText('Dados de coleta salvos.')).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId('pe08-saved')).toContainText('Com valor numérico: 1');
   await page.getByText(/Última importação salva/).click();
   await expect(page.getByText(hash, { exact: false })).toBeVisible();
   const csv = async (value: string, unit: string) =>

@@ -1,3 +1,4 @@
+import { checkConsumption, physicalBalance } from './physicalReconciliation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
@@ -907,12 +908,25 @@ function assertCollection(validationId: string, measurements: Measurement[]) {
   for (const m of measurements) check(m);
 }
 
+function reviewConsumption(id: string, next: Measurement[], justification = '') {
+  if (methodFamilyForValidation(id) !== 'physical-destructive') return [];
+  const history = rows(
+    "SELECT * FROM audit_logs WHERE validation_id = ? AND entity IN ('measurement','measurements') ORDER BY rowid",
+    [id],
+  ).map(mapAudit);
+  const changes = checkConsumption(history, listMeasurements(id), next);
+  if (changes.length && !justification.trim())
+    throw new Error('Justifique a substituição do corpo de prova antes de salvar.');
+  return changes;
+}
+
 export function replaceMeasurements(
   validationId: string,
   measurements: Measurement[],
   actor = 'sistema',
   reason = '',
   source?: ImportSource,
+  justification = '',
 ): Measurement[] {
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
@@ -937,6 +951,9 @@ export function replaceMeasurements(
     }
   }
   assertCollection(validationId, normalized);
+  const changes = reviewConsumption(validationId, normalized, justification);
+  const plan = getDesign(validationId)?.plan;
+  const balance = plan?.physicalSchedule ? physicalBalance(plan.runs, normalized) : null;
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
@@ -983,6 +1000,8 @@ export function replaceMeasurements(
       { count: before.length, measurements: before },
       {
         count: normalized.length,
+        ...(balance ? { physicalBalance: balance } : {}),
+        ...(changes.length ? { replacements: changes, justification: justification.trim() } : {}),
         measurements: normalized,
         ...(source ? { importSource: {
           ...source,
@@ -1000,6 +1019,7 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
   assertCollection(next.validationId, [...listMeasurements(next.validationId), next]);
+  reviewConsumption(next.validationId, [next]);
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
@@ -1049,6 +1069,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
     throw new Error('A identidade da execução vinculada não pode ser alterada.');
   }
   assertCollection(next.validationId, [...listMeasurements(next.validationId).filter((m) => m.id !== next.id), next]);
+  reviewConsumption(next.validationId, [next]);
   transaction(() => {
     run(
       `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, planned_run_id=?
