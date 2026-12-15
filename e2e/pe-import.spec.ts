@@ -39,6 +39,7 @@ test('PE-07 • importa o modelo, preserva a coleta em caso de erro e confirma o
   });
   const modal = page.getByRole('dialog');
   const apply = modal.getByRole('button', { name: 'Aplicar à coleta' });
+  await expect(modal.getByTestId('pe08-preview')).toContainText('Ausentes: 0');
   await expect(modal).toContainText(id);
   await expect(modal).toContainText('1,234');
   await apply.click();
