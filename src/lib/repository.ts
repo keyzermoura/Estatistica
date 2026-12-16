@@ -1,3 +1,4 @@
+import { reconcileExecutions } from '../stats/reconciliation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
@@ -937,6 +938,16 @@ export function replaceMeasurements(
     }
   }
   assertCollection(validationId, normalized);
+  const design = getDesign(validationId);
+  const reconciliation = design?.plan.physicalSchedule ? {
+    schema: 'PE08-preview-1',
+    study: validationId,
+    version: getValidation(validationId)?.version,
+    designId: design.id,
+    designCreatedAt: design.createdAt,
+    result: reconcileExecutions(design.plan.runs, normalized),
+    reviewStatus: 'not_reviewed',
+  } : null;
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
@@ -984,6 +995,7 @@ export function replaceMeasurements(
       {
         count: normalized.length,
         measurements: normalized,
+        ...(reconciliation ? { reconciliation } : {}),
         ...(source ? { importSource: {
           ...source,
           retained: source.links.filter(link => retained.has(link.measurementId)).length,
