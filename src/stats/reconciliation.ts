@@ -39,7 +39,7 @@ export function reconcileExecutions(plan: readonly ReconciliationRow[], actual: 
     const target = id ? expected.get(id) : undefined;
     if (!target) { extras.push(index); return; }
     matched++;
-    const fields = factors.filter(field => target[field] !== row[field]);
+    const fields = factors.filter(field => (target[field] ?? '') !== (row[field] ?? ''));
     if (fields.length) changed.push({index,fields});
     if (target.runOrder !== row.runOrder) reordered.push(index);
     if (row.value == null) pending.push(index);
