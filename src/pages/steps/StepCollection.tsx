@@ -14,6 +14,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
+import { reconcileExecutions } from '../../stats/reconciliation';
 import type { Measurement } from '../../lib/types';
 import { replaceMeasurements, updateValidation } from '../../lib/repository';
 import { importSource, type ImportSource, type Review } from '../../lib/importReview';
@@ -481,6 +482,16 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     }
   };
 
+  const reconciliation = useMemo(() => {
+    const plan = bundle.design?.plan;
+    if (!plan?.physicalSchedule) return null;
+    try {
+      return { result: reconcileExecutions(plan.runs, measurements), error: null };
+    } catch (error) {
+      return { result: null, error: error instanceof Error ? error.message : 'Plano inválido' };
+    }
+  }, [bundle.design, measurements]);
+
   const bundleForExport = { ...bundle, measurements };
   const columnCount =
     7 +
@@ -604,6 +615,22 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
         </>
       }
     >
+      {reconciliation && (
+        <section aria-label="Reconciliação experimental" className="rounded-lg border border-ink-200 p-4">
+          <h2 className="font-semibold">Reconciliação experimental — prévia</h2>
+          {reconciliation.error && <p role="alert">{reconciliation.error}</p>}
+          {reconciliation.result && (
+            <>
+              <p>Planejadas: {reconciliation.result.planned} · Registros: {reconciliation.result.actual} · Correspondências: {reconciliation.result.matched}</p>
+              <p>Ausentes: {reconciliation.result.missing.length} · Extras: {reconciliation.result.extras.length} · Pendentes: {reconciliation.result.pending.length}</p>
+              <p>Duplicadas: {reconciliation.result.duplicates.length} · Reuso: {reconciliation.result.reused.length} · Fatores alterados: {reconciliation.result.changed.length} · Valores inválidos: {reconciliation.result.invalid.length}</p>
+              <p>Ordem alterada: {reconciliation.result.reordered.length}</p>
+              <p role="status">{reconciliation.result.requiresReview ? 'Revisão necessária.' : 'Sem divergências detectadas nesta prévia.'} Impacto estatístico não avaliado.</p>
+            </>
+          )}
+          <p className="text-xs">Prévia da edição atual; não constitui aceite nem registro de revisão.</p>
+        </section>
+      )}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {attribute ? (
           <>
