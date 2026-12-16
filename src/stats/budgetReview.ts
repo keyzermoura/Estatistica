@@ -13,11 +13,11 @@ export function budgetReview(items: Source[], destructive: boolean) {
   const material: number[] = [];
   const residual: number[] = [];
   items.forEach(({ source }, i) => {
+    const line = i + 1;
     const key = normalize(source);
     if (!key) return;
     if (key.includes('u(rw) provisorio'))
       warnings.push('Linha ' + line + ' · ' + source + '. Confirme a aplicabilidade antes de usar como precisão intermediária.');
-    const line = i + 1;
     if (seen.has(key)) warnings.push('Fontes com mesmo nome nas linhas ' + seen.get(key) + ' e ' + line + '. Confira se representam a mesma contribuição.');
     else seen.set(key, line);
     if (/precisao intermediaria|u\s*\(rw\)|\bs_ip\b|reprodutibilidade intralaboratorial/.test(key)) combined.push(line);
