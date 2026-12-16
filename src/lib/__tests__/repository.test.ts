@@ -296,6 +296,14 @@ describe('repositório e persistência SQLite', () => {
     const report = await composeReport(bundle, result, 'Ana');
     expect(report.content.conclusion).toContain('correspondência numérica');
     expect(report.content.conclusion).not.toContain('vários dias');
+    expect(report.content.limitations.join()).toContain('Comparações envolvendo níveis ausentes');
+    const uncertainty = ['u(Rw) provisório · repetibilidade', 'Repetibilidade'].map((source, i) => ({
+      source, id: 'u' + i, validationId: id, type: 'A' as const, distribution: 'normal' as const,
+      value: 1, divisor: 1, sensitivity: 1, stdUncertainty: 1, dof: 5, notes: '',
+    }));
+    const flagged = await composeReport({ ...bundle, uncertainty }, result, 'Ana');
+    expect(flagged.content.limitations.join()).toContain('Confirme a aplicabilidade');
+    expect(flagged.content.limitations.join()).toContain('mesmos efeitos');
   });
 
   it('PE-08 exige motivo por execução e arquiva os resultados antigos sem relatório assinado', () => {

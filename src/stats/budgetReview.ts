@@ -15,6 +15,8 @@ export function budgetReview(items: Source[], destructive: boolean) {
   items.forEach(({ source }, i) => {
     const key = normalize(source);
     if (!key) return;
+    if (key.includes('u(rw) provisorio'))
+      warnings.push('Linha ' + line + ' · ' + source + '. Confirme a aplicabilidade antes de usar como precisão intermediária.');
     const line = i + 1;
     if (seen.has(key)) warnings.push('Fontes com mesmo nome nas linhas ' + seen.get(key) + ' e ' + line + '. Confira se representam a mesma contribuição.');
     else seen.set(key, line);

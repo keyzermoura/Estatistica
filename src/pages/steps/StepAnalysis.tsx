@@ -393,6 +393,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       );
       return;
     }
+    const surrogate = ipParam?.rawMetrics.sd != null ? '' :
+      repParam?.rawMetrics.sr != null ? 'repetibilidade' :
+      analysis.qc.iso5725?.pooled.sR != null ? 'sR agrupado' : 'desvio padrão descritivo';
     const pooledDf = ipParam?.results?.pooledDf;
     const dofIp =
       typeof pooledDf === 'number' && Number.isFinite(pooledDf) && pooledDf > 0
@@ -432,7 +435,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     const topDownItems: UncertaintyItem[] = td.items.map((src) => ({
       id: uid('u'),
       validationId: bundle.validation.id,
-      source: src.source,
+      source: surrogate && src.source.includes('u(Rw)')
+        ? 'u(Rw) provisório · ' + surrogate + ' — Eurachem Top-Down'
+        : src.source,
       type: src.type,
       distribution: src.distribution,
       value: Number(src.value.toPrecision(6)),
