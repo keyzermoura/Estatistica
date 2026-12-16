@@ -11,9 +11,9 @@ const fields = [
  ['preparationMinutesPerUnit','Preparação (min/unidade)'],['measurementMinutesPerRun','Medição (min/execução)'],
  ['costPerUnit','Material (R$/unidade)'],['costPerRun','Execução (R$/execução)'],
 ] as const;
-type Scenario = {id:number; assumptions:ResourceAssumptions; days:number};
+type Scenario = {id:number; assumptions:ResourceAssumptions; days:number; lots:number; samples:number; analysts:number; repeats:number};
 export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
- const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial,days:schedule.days}]);
+ const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial,days:schedule.days,lots:schedule.lots,samples:schedule.samples,analysts:schedule.analysts,repeats:schedule.repeats}]);
  const [nextId,setNextId] = useState(2);
  const update = (id:number,patch:Partial<ResourceAssumptions>) => setScenarios(prev=>prev.map(s=>s.id===id?{...s,assumptions:{...s.assumptions,...patch}}:s));
  return <section aria-label="Simulação de recursos" className="rounded-lg border p-4 space-y-4">
@@ -21,10 +21,11 @@ export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
  <p className="text-sm">Cenários temporários, sem alterar o planejamento oficial. Premissas não informadas permanecem indeterminadas.</p>
  <div className="grid gap-4 md:grid-cols-2">{scenarios.map(s=>{
  let result:ReturnType<typeof simulateResources>|null=null; let error='';
- try {const input={...DEFAULT_DESIGN_INPUT,designType: schedule.destructive ? 'nested_destructive' as const : 'gage_rr' as const,nDays:s.days,nLots:schedule.lots,nSamples:schedule.samples,nAnalysts:schedule.analysts,nReplicates:schedule.repeats}; const issue=physicalInputIssue(input); if(issue) throw new Error(issue); result=simulateResources(physicalSchedule(input),s.assumptions);} catch(e){error=e instanceof Error?e.message:'Premissas inválidas.';}
+ try {const input={...DEFAULT_DESIGN_INPUT,designType: schedule.destructive ? 'nested_destructive' as const : 'gage_rr' as const,nDays:s.days,nLots:s.lots,nSamples:s.samples,nAnalysts:s.analysts,nReplicates:s.repeats}; const issue=physicalInputIssue(input); if(issue) throw new Error(issue); result=simulateResources(physicalSchedule(input),s.assumptions);} catch(e){error=e instanceof Error?e.message:'Premissas inválidas.';}
  return <article key={s.id} className="rounded border p-3 space-y-2">
  <h4 className="font-medium">Cenário {s.id}</h4>
- <label className="block text-sm">Dias simulados<input className="block w-full rounded border p-1" type="number" min={1} step={1} value={s.days||''} onChange={e=>setScenarios(prev=>prev.map(x=>x.id===s.id?{...x,days:Number(e.target.value)}:x))}/></label>
+ {([['days','Dias'],['lots','Lotes'],['samples','Amostras por grupo'],['analysts','Analistas'],['repeats','Repetições por dia']] as const).map(([key,label])=><label key={key} className="block text-sm">{label}<input className="block w-full rounded border p-1" type="number" min={1} step={1} value={s[key]||''} onChange={e=>setScenarios(prev=>prev.map(x=>x.id===s.id?{...x,[key]:Number(e.target.value)}:x))}/></label>)}
+
  {fields.map(([key,label])=><label key={key} className="block text-sm">{label}
  <input className="block w-full rounded border p-1" type="number" min={key==='dailyCapacity'?1:0} step={key==='dailyCapacity'?1:'any'} value={s.assumptions[key]??''} onChange={e=>update(s.id,{[key]:e.target.value===''?null:Number(e.target.value)})}/></label>)}
  <label className="block text-sm">Fonte das premissas<input className="block w-full rounded border p-1" value={s.assumptions.source} onChange={e=>update(s.id,{source:e.target.value})}/></label>
@@ -36,7 +37,7 @@ export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
  <dt>Dias mínimos agregados</dt><dd>{result.minimumDays}</dd>
  <dt>Capacidade diária</dt><dd>{result.exceedsDailyCapacity?'Insuficiente':'Suficiente em termos agregados'}</dd>
  </dl>:<p role="status" className="text-sm">{error}</p>}
- <button type="button" className="rounded border px-2 py-1 text-sm" disabled={scenarios.length>=4} onClick={()=>{setScenarios(prev=>[...prev,{id:nextId,days:s.days,assumptions:{...s.assumptions}}]);setNextId(n=>n+1);}}>Duplicar cenário</button>
+ <button type="button" className="rounded border px-2 py-1 text-sm" disabled={scenarios.length>=4} onClick={()=>{setScenarios(prev=>[...prev,{...s,id:nextId,assumptions:{...s.assumptions}}]);setNextId(n=>n+1);}}>Duplicar cenário</button>
  {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>downloadText(JSON.stringify({schema:"PE05-scenario-1",scenario:s,baseline:schedule,result},null,2),`cenario-pe05-${s.id}.json`,"application/json")}>Exportar cenário JSON</button>}
  {scenarios.length>1&&<button type="button" className="ml-2 text-sm underline" onClick={()=>setScenarios(prev=>prev.filter(x=>x.id!==s.id))}>Remover cenário</button>}
  </article>;})}</div>
