@@ -1,3 +1,4 @@
+import { reconcileExecutions } from '../../stats/reconciliation';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -693,11 +694,27 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
     setFreezing(true);
     try {
+      const design = bundle.design;
+      const reconciliation = design?.plan.physicalSchedule
+        ? reconcileExecutions(design.plan.runs, bundle.measurements)
+        : null;
+      if (reconciliation?.requiresReview) {
+        throw new Error('Reconciliação experimental com pendências. Revise a coleta antes de congelar os resultados.');
+      }
+      const experimentalContext = {
+        study: bundle.validation.id,
+        version: bundle.validation.version,
+        design,
+        method: bundle.method,
+        reportConfig: bundle.validation.reportConfig,
+        reconciliation,
+      };
       const records = await Promise.all(analysis.parameters.map(async (parameter) => ({
           validationId: bundle.validation.id,
           parameterKey: parameter.key,
           kind: 'auto' as const,
           inputHash: await objectHash({
+            experimentalContext,
             measurements: bundle.measurements,
             parameter: parameter.key,
             criteria: resolveCriteria(
@@ -717,6 +734,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
             reference: parameter.reference,
             results: parameter.results,
             generatedAt: analysis.generatedAt,
+            experimentalContext: { study: experimentalContext.study, version: experimentalContext.version, designId: design?.id ?? null, reconciliation, scientificApproval: false },
           },
       })));
       await criticalDatabase.execute(() => {
