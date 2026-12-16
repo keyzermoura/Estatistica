@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import type { PhysicalSchedule } from '../lib/types';
+import { simulateResources, type ResourceAssumptions } from '../stats/resourceSimulation';
+
+const initial: ResourceAssumptions = {reservePercent:0,dailyCapacity:48,preparationMinutesPerUnit:null,measurementMinutesPerRun:null,costPerUnit:null,costPerRun:null,source:''};
+const fields = [
+ ['reservePercent','Reserva (%)'],['dailyCapacity','Capacidade diária (execuções)'],
+ ['preparationMinutesPerUnit','Preparação (min/unidade)'],['measurementMinutesPerRun','Medição (min/execução)'],
+ ['costPerUnit','Material (R$/unidade)'],['costPerRun','Execução (R$/execução)'],
+] as const;
+type Scenario = {id:number; assumptions:ResourceAssumptions};
+export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
+ const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial}]);
+ const [nextId,setNextId] = useState(2);
+ const update = (id:number,patch:Partial<ResourceAssumptions>) => setScenarios(prev=>prev.map(s=>s.id===id?{...s,assumptions:{...s.assumptions,...patch}}:s));
+ return <section aria-label="Simulação de recursos" className="rounded-lg border p-4 space-y-4">
+ <h3 className="font-semibold">Simulação de recursos — PE-05</h3>
+ <p className="text-sm">Cenários temporários, sem alterar o planejamento oficial. Premissas não informadas permanecem indeterminadas.</p>
+ <div className="grid gap-4 md:grid-cols-2">{scenarios.map(s=>{
+ let result:ReturnType<typeof simulateResources>|null=null; let error='';
+ try {result=simulateResources(schedule,s.assumptions);} catch(e){error=e instanceof Error?e.message:'Premissas inválidas.';}
+ return <article key={s.id} className="rounded border p-3 space-y-2">
+ <h4 className="font-medium">Cenário {s.id}</h4>
+ {fields.map(([key,label])=><label key={key} className="block text-sm">{label}
+ <input className="block w-full rounded border p-1" type="number" min={key==='dailyCapacity'?1:0} step={key==='dailyCapacity'?1:'any'} value={s.assumptions[key]??''} onChange={e=>update(s.id,{[key]:e.target.value===''?null:Number(e.target.value)})}/></label>)}
+ <label className="block text-sm">Fonte das premissas<input className="block w-full rounded border p-1" value={s.assumptions.source} onChange={e=>update(s.id,{source:e.target.value})}/></label>
+ {result?<dl className="text-sm space-y-1">
+ <dt>Unidades físicas / execuções</dt><dd>{result.units} / {result.runs}</dd>
+ <dt>Reserva / total de unidades</dt><dd>{result.reserve} / {result.totalUnits}</dd>
+ <dt>Esforço total (min)</dt><dd>{result.effortMinutes??'Indeterminado'}</dd>
+ <dt>Custo direto (R$)</dt><dd>{result.totalCost===null?'Indeterminado':result.totalCost.toFixed(2)}</dd>
+ <dt>Dias mínimos agregados</dt><dd>{result.minimumDays}</dd>
+ <dt>Capacidade diária</dt><dd>{result.exceedsDailyCapacity?'Insuficiente':'Suficiente em termos agregados'}</dd>
+ </dl>:<p role="status" className="text-sm">{error}</p>}
+ <button type="button" className="rounded border px-2 py-1 text-sm" disabled={scenarios.length>=4} onClick={()=>{setScenarios(prev=>[...prev,{id:nextId,assumptions:{...s.assumptions}}]);setNextId(n=>n+1);}}>Duplicar cenário</button>
+ {scenarios.length>1&&<button type="button" className="ml-2 text-sm underline" onClick={()=>setScenarios(prev=>prev.filter(x=>x.id!==s.id))}>Remover cenário</button>}
+ </article>;})}</div>
+ <p className="text-xs">Não estima poder, precisão ou conformidade. Dias agregados não equivalem a cronograma real. Reserva não é preparada nem medida automaticamente.</p>
+ </section>;
+}
