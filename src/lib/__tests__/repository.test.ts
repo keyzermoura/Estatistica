@@ -12,6 +12,8 @@ import {
   getMethod,
   getValidation,
   listAudit,
+  retireSpecimen,
+  saveAnalysis,
   replaceMeasurements,
   replaceUncertainty,
   saveDesign,
@@ -213,6 +215,119 @@ describe('repositório e persistência SQLite', () => {
     expect(() => replaceMeasurements(id, [{ ...first, plannedRunId: undefined }])).toThrow(/identidade/);
     updateMeasurement({ ...first, value: 41.7 });
     expect(getBundle(id)?.measurements).toMatchObject([{ id: 'm1', value: 41.7, plannedRunId: run.plannedRunId }]);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('PE-08 exige justificativa, preserva o histórico e bloqueia reuso após exclusão', () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    expect(getBundle(id)?.measurements[0].plannedRunId).toBe(run.plannedRunId);
+    const changed = { ...first, specimen: 'CP-002', id: 'novo' };
+    expect(() => replaceMeasurements(id, [changed])).toThrow(/Justifique/);
+    expect(() => updateMeasurement({ ...first, specimen: 'CP-002' })).toThrow(/Justifique/);
+    expect(listAudit(id).find(e => e.entity === 'measurements')?.after)
+      .toMatchObject({ physicalBalance: { matched: 1, filled: 1, total: plan.runs.length } });
+    replaceMeasurements(id, [changed], 'Ana', 'Revisão', undefined, 'Ruptura na garra');
+    expect(getBundle(id)?.audit.find(e => (e.after as { replacements?: unknown } | null)?.replacements)?.after)
+      .toMatchObject({ justification: 'Ruptura na garra',
+        replacements: [{ run: run.plannedRunId, from: 'CP-001', to: 'CP-002' }] });
+    replaceMeasurements(id, []);
+    expect(() => addMeasurement(first)).toThrow(/consumido/);
+    expect(() => replaceMeasurements(id, [{ ...first, plannedRunId: undefined, id: 'outra' }]))
+      .toThrow(/consumido/);
+    expect(getBundle(id)?.measurements).toHaveLength(0);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  for (const status of ['Consumo sem resultado', 'Perda', 'Descarte'] as const) {
+    it('PE-08 registra baixa sem valor e rejeita reuso: ' + status, () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    const blank = { ...first, value: null };
+    replaceMeasurements(id, [blank]);
+    expect(() => retireSpecimen(id, first.id, 'CP-001', status, ' ', 'Ana')).toThrow();
+    expect(() => retireSpecimen(id, first.id, 'CP-009', status, 'Falha', 'Ana')).toThrow();
+    retireSpecimen(id, first.id, 'CP-001', status, 'Falha', 'Ana');
+    expect(() => retireSpecimen(id, first.id, 'CP-001', status, 'Falha', 'Ana')).toThrow();
+    expect(() => replaceMeasurements(id, [first])).toThrow(/indisponível/);
+    replaceMeasurements(id, []);
+    expect(() => addMeasurement({ ...first, id: 'outro', plannedRunId: undefined })).toThrow(/indisponível/);
+    const swap = { ...first, specimen: 'Novo' };
+    expect(() => replaceMeasurements(id, [swap])).toThrow(/Justifique/);
+    replaceMeasurements(id, [swap], 'Ana', '', undefined, { ['run:' + run.plannedRunId]: 'Reposição' });
+    expect(getBundle(id)?.audit.find(e => e.entity === 'specimen')?.after)
+      .toMatchObject({ status, specimen: 'CP-001' });
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+    });
+  }
+
+  it('PE-08 diferencia a coleta incompleta de um plano expandido no relatório', async () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1, nLots: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    const bundle = getBundle(id)!;
+    const result = analyzeValidation(bundle.parameters, bundle.measurements, method.criteria,
+      { profileId: method.family, physicalSchedule: plan.physicalSchedule });
+    const report = await composeReport(bundle, result, 'Ana');
+    expect(report.content.conclusion).toContain('correspondência numérica');
+    expect(report.content.conclusion).not.toContain('vários dias');
+    expect(report.content.limitations.join()).toContain('Comparações envolvendo níveis ausentes');
+    const uncertainty = ['u(Rw) provisório · repetibilidade', 'Repetibilidade'].map((source, i) => ({
+      source, id: 'u' + i, validationId: id, type: 'A' as const, distribution: 'normal' as const,
+      value: 1, divisor: 1, sensitivity: 1, stdUncertainty: 1, dof: 5, notes: '',
+    }));
+    const flagged = await composeReport({ ...bundle, uncertainty }, result, 'Ana');
+    expect(flagged.content.limitations.join()).toContain('Confirme a aplicabilidade');
+    expect(flagged.content.limitations.join()).toContain('mesmos efeitos');
+  });
+
+  it('PE-08 exige motivo por execução e arquiva os resultados antigos sem relatório assinado', () => {
+    const method = saveMethod({ ...makeMethod('pe2'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo de fios', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const run = plan.runs[0];
+    expect(run.plannedRunId).toBeTruthy();
+    const design = { id: 'pe-02', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const first = { ...makeMeasurement(id, 'm1', 1), plannedRunId: run.plannedRunId,
+      destructive: true, specimen: 'CP-001', replicate: run.replicate };
+    replaceMeasurements(id, [first]);
+    const frozen = saveAnalysis({ validationId: id, kind: 'auto', parameterKey: 'global',
+      inputHash: 'teste', results: { value: 0 } });
+    const edit = { ...first, day: 'D2', lot: 'L2', analyst: 'Bia', runOrder: 2 };
+    expect(() => replaceMeasurements(id, [edit], 'Ana', '', undefined, { outro: 'Mudança' })).toThrow(/Justifique/);
+    expect(getBundle(id)?.analyses).toHaveLength(1);
+    replaceMeasurements(id, [edit], 'Ana', '', undefined, { ['run:' + run.plannedRunId]: 'Reprogramação' });
+    const saved = getBundle(id)!;
+    expect(saved.analyses).toHaveLength(0);
+    expect(saved.audit.find(e => e.entity === 'analyses')?.before).toEqual([frozen]);
+    expect(saved.audit.some(e => (e.after as { deviations?: unknown[] } | null)?.deviations?.length === 4)).toBe(true);
     expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 

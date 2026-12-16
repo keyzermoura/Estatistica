@@ -1,3 +1,4 @@
+import { ResourceStudy } from './ResourceStudy';
 import { useState } from 'react';
 import { GitCompareArrows, ChevronDown } from 'lucide-react';
 import type { DesignInput } from '../lib/types';
@@ -91,6 +92,7 @@ export function PhysicalComparison({ input }: { input: DesignInput }) {
   const destructive = input.designType === 'nested_destructive';
   const reusable = !destructive && !noReuse;
   const scenarios = comparePhysicalDesigns(input, mode, { reusable, equivalents });
+  const base = scenarios[destructive ? 1 : 0];
   return (
     <details className="group surface" data-testid="pe04">
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-5 py-4 text-brand-800 outline-offset-2 focus-visible:outline dark:text-brand-200">
@@ -199,6 +201,8 @@ export function PhysicalComparison({ input }: { input: DesignInput }) {
             );
           })}
         </div>
+        {base.counts && <ResourceStudy key={mode + JSON.stringify(base.counts)}
+          plan={base.counts} status={base.status} />}
         <p className="text-xs text-ink-500 dark:text-ink-300">
           Esquemas ilustrativos com dois exemplos por nível. CP significa corpo de prova. As
           contagens indicam material teórico, inclusive nas alternativas inviáveis. O sorteio físico

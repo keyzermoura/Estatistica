@@ -1,3 +1,5 @@
+import { budgetReview } from '../stats/budgetReview';
+import { lossReview } from '../stats/lossReview';
 /**
  * Composição do relatório auditável a partir do bundle e da análise.
  * O relatório guarda os valores congelados e um hash de auditoria.
@@ -15,7 +17,7 @@ import {
   type ValidationBundle,
   type Verdict,
 } from './types';
-import { EXPANDED_MODEL_WARNING } from '../stats/physicalSchedule';
+import { EXPANDED_MODEL_WARNING, INCOMPLETE_PLAN_WARNING } from '../stats/physicalSchedule';
 import { evaluateDesignRisk } from '../stats/designRisk';
 import { fmt } from '../stats/distributions';
 import { attributeObservationsFrom } from '../stats/attribute-data';
@@ -180,6 +182,10 @@ export async function composeReport(
       }
     : null;
   const limitations = [
+    ...(bundle.design?.plan.physicalSchedule
+      ? lossReview(bundle.design.plan.runs, bundle.measurements).messages : []),
+    ...budgetReview(bundle.uncertainty, bundle.method.family === 'physical-destructive')
+      .map(m => 'Possível sobreposição no orçamento (triagem por nome). ' + m),
     ...analysis.warnings,
     ...analysis.parameters.flatMap((p) => p.warnings),
     ...(reportDesignRisk &&
@@ -260,7 +266,10 @@ export async function composeReport(
     dataSummary: dataSummary(bundle),
     parameterResults: analysis.parameters.map(parameterToReport),
     uncertainty: reportUncertainty,
-    conclusion: expanded ? EXPANDED_MODEL_WARNING : conclusionFor(analysis, bundle.method.validationType),
+    conclusion: expanded
+      ? (analysis.descriptiveOnly && analysis.warnings.includes(INCOMPLETE_PLAN_WARNING)
+          ? INCOMPLETE_PLAN_WARNING : EXPANDED_MODEL_WARNING)
+      : conclusionFor(analysis, bundle.method.validationType),
     limitations: [...new Set(limitations)],
     assumptions: [
       ...new Set([

@@ -1,0 +1,48 @@
+import { expect, it } from 'vitest';
+import { DEFAULT_DESIGN_INPUT } from '../../lib/types';
+import { physicalRuns, physicalSchedule } from '../physicalSchedule';
+import { lossReview } from '../lossReview';
+import { budgetReview } from '../budgetReview';
+
+for (const nested of [false, true]) {
+  const schedule = physicalSchedule({ ...DEFAULT_DESIGN_INPUT,
+    designType: nested ? 'nested_destructive' : 'gage_rr',
+    nSamples: nested ? 4 : 6, nDays: nested ? 3 : 2, nLots: 2, nAnalysts: 3, nReplicates: 2 });
+  const plan = physicalRuns(schedule, 42);
+  const rows = plan.map(r => ({ ...r, value: 0 }));
+  it('PE-08 distingue origens de réplicas perdidas · ' + nested, () => {
+    const a = lossReview(plan, rows.filter(r => r.replicate === 1));
+    const b = lossReview(plan, rows.filter(r => Number(r.sample.slice(-1)) % 2 === 0));
+    expect(a.observed).toBe(72);
+    expect(b.observed).toBe(72);
+    expect(a.affected).toHaveLength(72);
+    expect(b.affected).toHaveLength(36);
+    expect(a.levels[3].absent).toHaveLength(0);
+    expect(b.levels[3].absent).toHaveLength(nested ? 12 : 6);
+  });
+  it('PE-08 separa ausência, duplicação e resultado pendente · ' + nested, () => {
+    const result = lossReview(plan, [...rows.slice(2), rows[2], { ...rows[0], value: null },
+      { plannedRunId: 'extra', value: 5 }, { value: 8 }]);
+    expect(result.observed).toBe(141);
+    expect(result.affected.flatMap(c => c.pending)).toEqual([rows[0].plannedRunId]);
+    expect(result.affected.flatMap(c => c.missing)).toEqual([rows[1].plannedRunId]);
+    expect(result.affected.flatMap(c => c.duplicate)).toEqual([rows[2].plannedRunId]);
+    expect(result.extras).toEqual(['extra']);
+    expect(result.unlinked).toBe(1);
+  });
+  it('PE-08 confusão sem ausência de níveis · ' + nested, () => {
+    const result = lossReview(plan, rows.filter(r =>
+      (Number(r.analyst.slice(-1)) - 1) % schedule.days === Number(r.day.slice(-1)) - 1));
+    expect(result.levels[0].absent).toEqual([]);
+    expect(result.levels[1].absent).toEqual([]);
+    expect(result.messages.join()).toContain('Analista × Dia');
+  });
+}
+it('orçamento · sinaliza sobreposição sem remover fontes', () => {
+  const items = ['Precisão intermediária', 'Repetibilidade entre corpos', 'Heterogeneidade',
+    'Calibração', ' CALIBRACAO '].map(source => ({ source }));
+  expect(budgetReview(items, true)).toHaveLength(3);
+  expect(budgetReview(items, false)).toHaveLength(2);
+  expect(items).toHaveLength(5);
+  expect(budgetReview([{ source: 'Calibração' }, { source: 'Resolução' }], true)).toEqual([]);
+});

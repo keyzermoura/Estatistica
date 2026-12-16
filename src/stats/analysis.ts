@@ -18,7 +18,7 @@ import type {
   ValidationParameter,
   Verdict,
 } from '../lib/types';
-import { EXPANDED_MODEL_WARNING } from './physicalSchedule';
+import { physicalRuns, EXPANDED_MODEL_WARNING, INCOMPLETE_PLAN_WARNING } from './physicalSchedule';
 import { resolveCriteriaDetailed } from '../lib/criteria';
 import { DEFAULT_PROFILE_ID, getProfile } from '../profiles/index';
 import type { MethodProfile } from '../profiles/types';
@@ -101,7 +101,17 @@ export function analyzeValidation(
     (m.refValue == null && m.referenceValue == null && (m.specimen || m.partId || m.destructive))) : [];
   const multiple = (field: 'day' | 'lot') =>
     new Set(precisionRows.map(row => row[field].trim()).filter(Boolean)).size > 1;
-  if (options.physicalSchedule?.expanded || multiple('day') || multiple('lot')) {
+  const schedule = options.physicalSchedule;
+  const expanded = schedule?.expanded || multiple('day') || multiple('lot');
+  let incomplete = false;
+  if (schedule && !expanded) {
+    const ids = new Set(numericUsed.map(m => m.plannedRunId));
+    incomplete = numericUsed.length !== schedule.runs || ids.size !== schedule.runs ||
+      physicalRuns(schedule, 0).some(run => !ids.has(run.plannedRunId));
+  }
+  if (expanded || incomplete) {
+    const restriction = expanded ? EXPANDED_MODEL_WARNING :
+      INCOMPLETE_PLAN_WARNING;
     return {
       descriptiveOnly: true,
       nTotal: measurements.length,
@@ -109,7 +119,7 @@ export function analyzeValidation(
       overallVerdict: 'not_evaluated',
       parameters: selected.map(({ key }) => ({
         key, label: profileParameter(profile, key).label, n: 0,
-        verdict: 'not_evaluated', summary: EXPANDED_MODEL_WARNING,
+        verdict: 'not_evaluated', summary: restriction,
         metrics: [], rawMetrics: {}, tables: [], charts: [], warnings: [], notes: [],
         reference: '', results: {},
       })),
@@ -123,7 +133,7 @@ export function analyzeValidation(
         regression: null, bias: null, recovery: null, tost: null,
         uncertainty: null, residualChart: null, calibrationChart: null,
       },
-      warnings: [EXPANDED_MODEL_WARNING],
+      warnings: [restriction],
       assumptions: ['Contagens e estatísticas descritivas por dia. Nenhum teste conjunto foi aplicado.'],
       generatedAt: new Date().toISOString(),
     };

@@ -64,6 +64,28 @@ for (const destructive of [false, true]) {
     await expect(examples).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('pe04-crossed')).toContainText('12 peças reutilizáveis');
     await expect(page.getByTestId('pe04-nested')).toContainText('144 corpos de prova');
+    const first = page.getByTestId('resources-0');
+    await expect(first).toContainText('Indisponível');
+    const price = first.getByLabel('Custo (R$/execução)');
+    const money = first.locator('dl > div').filter({ hasText: 'Custo de execução' }).locator('dd');
+    await expect(money).toHaveText('Indisponível');
+    await price.fill('0');
+    await expect(money).toHaveText('0,00');
+    await price.fill('2,00');
+    const capacity = first.getByLabel('Capacidade (execuções/dia)');
+    await capacity.fill('40');
+    await expect(first).toContainText(destructive ? 'Déficit de 8 execuções' : 'Déficit de 32 execuções');
+    await capacity.fill(destructive ? '48' : '72');
+    await expect(first).toContainText('Capacidade diária suficiente.');
+    await first.getByLabel('Medição (min/execução)').fill('5');
+    await expect(first).toContainText('288,00');
+    await expect(first).toContainText('720');
+    await page.getByRole('button', { name: 'Duplicar cenário A' }).click();
+    const second = page.getByTestId('resources-1');
+    await second.getByLabel('Dias experimentais').fill('4');
+    await expect(second.getByLabel('Dias experimentais')).toHaveValue('4');
+    await expect(first.getByLabel('Dias experimentais')).toHaveValue(destructive ? '3' : '2');
+    await expect(second).toContainText(destructive ? '384,00' : '576,00');
     const reusable = comparison.getByLabel('A peça admite novas medições');
     if (destructive) {
       await expect(reusable).toBeDisabled();
@@ -87,7 +109,40 @@ for (const destructive of [false, true]) {
       planned[0],
     );
     await page.locator('[data-col="value"]').first().fill('12');
+    if (destructive) {
+      await page.getByRole('button', { name: 'Salvar dados' }).click();
+      await expect(page.getByText('Dados de coleta salvos.')).toBeVisible();
+      await page.getByText('Desvios por execução e histórico da coleta').click();
+      await page.getByTestId('pe08-run').selectOption({ index: 2 });
+      await page.getByLabel('Situação do corpo').selectOption({ label: 'Perda' });
+      await page.getByLabel('Responsável pela baixa').fill('Ana');
+      const retire = page.getByRole('button', { name: 'Registrar baixa' });
+      await expect(retire).toBeDisabled();
+      await page.getByLabel('Motivo da baixa').fill('Perda durante montagem');
+      page.once('dialog', dialog => dialog.accept());
+      await retire.click();
+      await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
+      await page.reload();
+      await page.getByText('Desvios por execução e histórico da coleta').click();
+      await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
+    }
     await page.getByRole('button', { name: 'Salvar e analisar' }).click();
+    await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144 execuções');
+    await expect(page.getByTestId('pe08-impact')).toContainText('Sem GL');
+    const losses = page.getByTestId('pe08-loss');
+    await losses.getByRole('button', { name: /Origem/ }).click();
+    await expect(losses.getByRole('button', { name: /Origem/ })).toHaveAttribute('aria-pressed', 'true');
+    await losses.locator('summary').click();
+    await expect(losses).toContainText('Sem valor');
+    const fileReady = page.waitForEvent('download');
+    await losses.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
+    const audit = JSON.parse(await readFile(await (await fileReady).path(), 'utf8'));
+    expect(audit.review.observed).toBe(1);
+    expect(audit.review.planned).toBe(144);
+    expect(audit.review.affected).toHaveLength(72);
+    expect(audit.review.levels[3].rows).toHaveLength(destructive ? 24 : 12);
+    if (destructive) expect(audit.history.some((e: { kind: string }) => e.kind === 'baixa')).toBe(true);
+    await expect(page.getByTestId('pe06-projection')).toContainText('Sem contrastes residuais');
     await expect(page.getByRole('heading', { name: 'Resumo descritivo por dia' })).toBeVisible();
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();
     await expect(

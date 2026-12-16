@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations, feat/vm-pe01-03-planejamento-experimental]
+    branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations, feat/vm-pe01-03-planejamento-experimental, feat/vm-pe04-07-comparacao-coleta]
   workflow_dispatch:
 
 jobs:

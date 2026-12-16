@@ -1,3 +1,5 @@
+import { dispositions, executionKey, factorChanges, type Disposition, type Reasons } from './physicalReconciliation';
+import { checkConsumption, physicalBalance } from './physicalReconciliation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
@@ -470,7 +472,7 @@ export function saveMethod(method: Method, actor = 'sistema'): Method {
         [next.id],
       );
       for (const item of unlocked) {
-        invalidateCurrentReportIfSigned(
+        invalidateDerivedResults(
           item.id,
           actor,
           'Método atualizado após assinatura do relatório',
@@ -515,13 +517,19 @@ export function getValidation(id: string): Validation | null {
  * Se a versão atual da validação tiver relatório assinado ou fora de rascunho,
  * invalida as assinaturas e retorna o relatório para 'draft' após edição dos dados.
  */
-function invalidateCurrentReportIfSigned(
+function invalidateDerivedResults(
   validationId: string,
   actor: string,
   reason: string,
 ): void {
   const validation = getValidation(validationId);
   if (!validation || validation.locked) return;
+  const frozen = listAnalyses(validationId);
+  if (frozen.length) {
+    logAudit(validationId, 'analyses', 'invalidate', actor, frozen, null,
+      reason.replace(' após assinatura do relatório', ''));
+    clearAnalyses(validationId);
+  }
   const raw = row(
     'SELECT * FROM reports WHERE validation_id = ? AND version = ? ORDER BY version DESC LIMIT 1',
     [validationId, validation.version],
@@ -824,7 +832,7 @@ export function saveParameters(
         [validationId, p.key, p.selected ? 1 : 0, p.justification, JSON.stringify(p.criteria)],
       );
     }
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       validationId,
       actor,
       'Parâmetros alterados após assinatura do relatório',
@@ -880,7 +888,7 @@ export function saveDesign(design: DesignRecord, actor = 'sistema', reason = '')
         design.createdAt,
       ],
     );
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       design.validationId,
       actor,
       'Delineamento alterado após assinatura do relatório',
@@ -907,12 +915,58 @@ function assertCollection(validationId: string, measurements: Measurement[]) {
   for (const m of measurements) check(m);
 }
 
+function collectionHistory(id: string) {
+  return rows(
+    "SELECT * FROM audit_logs WHERE validation_id = ? AND entity IN ('measurement','measurements','specimen') ORDER BY rowid",
+    [id],
+  ).map(mapAudit);
+}
+
+export function retireSpecimen(id: string, measurementId: string, expected: string,
+  status: Disposition['status'], reason: string, actor: string) {
+  assertUnlocked(id);
+  if (methodFamilyForValidation(id) !== 'physical-destructive' || !dispositions.includes(status)
+      || !reason.trim() || !actor.trim()) throw new Error('Confira perfil, situação, responsável e motivo.');
+  const current = listMeasurements(id);
+  const m = current.find(item => item.id === measurementId);
+  if (!m || !expected.trim() || m.specimen?.trim() !== expected.trim() || m.value !== null)
+    throw new Error('Selecione um corpo salvo sem resultado e confira sua identificação.');
+  checkConsumption(collectionHistory(id), current, [m], true);
+  const item: Disposition = { key: executionKey(m), specimen: expected.trim(), status,
+    order: m.runOrder, equipment: m.equipment };
+  transaction(() => {
+    invalidateDerivedResults(id, actor, 'Baixa de corpo de prova');
+    logAudit(id, 'specimen', 'retire', actor, m, item, reason.trim());
+  });
+}
+
+function reviewConsumption(id: string, next: Measurement[], reasons: string | Reasons = '') {
+  const family = methodFamilyForValidation(id);
+  if (family !== 'physical-destructive' && family !== 'physical-nondestructive')
+    return { changes: [], deviations: [] };
+  const history = collectionHistory(id);
+  const current = listMeasurements(id);
+  const swaps = family === 'physical-destructive' ? checkConsumption(history, current, next) : [];
+  const factors = factorChanges(history, current, next);
+  const affected = new Set([...swaps, ...factors].map(d => d.key));
+  function reasonFor(key: string) {
+    const reason = typeof reasons === 'string' ? (affected.size === 1 ? reasons : '') : reasons[key];
+    if (!reason?.trim()) throw new Error('Justifique a alteração da execução ' + key + ' antes de salvar.');
+    return reason.trim();
+  }
+  return {
+    changes: swaps.map(d => ({ ...d, reason: reasonFor(d.key) })),
+    deviations: factors.map(d => ({ ...d, reason: reasonFor(d.key) })),
+  };
+}
+
 export function replaceMeasurements(
   validationId: string,
   measurements: Measurement[],
   actor = 'sistema',
   reason = '',
   source?: ImportSource,
+  justification: string | Reasons = '',
 ): Measurement[] {
   assertUnlocked(validationId);
   const before = listMeasurements(validationId);
@@ -937,6 +991,9 @@ export function replaceMeasurements(
     }
   }
   assertCollection(validationId, normalized);
+  const { changes, deviations } = reviewConsumption(validationId, normalized, justification);
+  const plan = getDesign(validationId)?.plan;
+  const balance = plan?.physicalSchedule ? physicalBalance(plan.runs, normalized) : null;
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
     for (const m of normalized) {
@@ -970,7 +1027,7 @@ export function replaceMeasurements(
         ],
       );
     }
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       validationId,
       actor,
       'Medições substituídas após assinatura do relatório',
@@ -983,6 +1040,9 @@ export function replaceMeasurements(
       { count: before.length, measurements: before },
       {
         count: normalized.length,
+        ...(balance ? { physicalBalance: balance } : {}),
+        ...(changes.length ? { replacements: changes, justification: typeof justification === 'string' ? justification.trim() : '' } : {}),
+        ...(deviations.length ? { deviations } : {}),
         measurements: normalized,
         ...(source ? { importSource: {
           ...source,
@@ -1000,6 +1060,7 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
   assertCollection(next.validationId, [...listMeasurements(next.validationId), next]);
+  reviewConsumption(next.validationId, [next]);
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
@@ -1030,7 +1091,7 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
         next.plannedRunId ?? null,
       ],
     );
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       measurement.validationId,
       actor,
       'Medições alteradas após assinatura do relatório',
@@ -1049,6 +1110,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
     throw new Error('A identidade da execução vinculada não pode ser alterada.');
   }
   assertCollection(next.validationId, [...listMeasurements(next.validationId).filter((m) => m.id !== next.id), next]);
+  reviewConsumption(next.validationId, [next]);
   transaction(() => {
     run(
       `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, planned_run_id=?
@@ -1078,7 +1140,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
         next.id,
       ],
     );
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       measurement.validationId,
       actor,
       'Medições alteradas após assinatura do relatório',
@@ -1099,7 +1161,7 @@ export function deleteMeasurement(measurement: Measurement, actor = 'sistema', r
   assertUnlocked(measurement.validationId);
   transaction(() => {
     run('DELETE FROM measurements WHERE id = ?', [measurement.id]);
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       measurement.validationId,
       actor,
       'Medições alteradas após assinatura do relatório',
@@ -1176,7 +1238,7 @@ export function replaceUncertainty(
         ],
       );
     }
-    invalidateCurrentReportIfSigned(
+    invalidateDerivedResults(
       validationId,
       actor,
       'Orçamento de incerteza alterado após assinatura do relatório',

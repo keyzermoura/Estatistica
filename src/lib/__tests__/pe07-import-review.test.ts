@@ -64,6 +64,8 @@ describe('PE-07 • conferência prévia, sem gravação parcial', () => {
       const values = XLSX.utils.sheet_to_json<string[]>(sheet, { header: 1 })[0].indexOf('Valor');
       sheet[XLSX.utils.encode_cell({ r: 1, c: values })] = { t: 'n', v: 3.125 };
       const one = reviewSpreadsheet(workbook(sheet), t);
+      expect(one.balance).toMatchObject({ matched: 144, filled: 1, missing: [] });
+      expect(one.balance?.pending).toHaveLength(143);
       expect(one.errors).toEqual([]);
       expect(one).toMatchObject({ lines: [2], pending: 143 });
       expect(one.rows[0]).toMatchObject({

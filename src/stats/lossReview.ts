@@ -1,0 +1,90 @@
+import type { Measurement, RunRow, ValidationBundle } from '../lib/types';
+import { budgetReview } from './budgetReview';
+import { support } from './physicalImpact';
+
+const labels = { analyst: 'Analista', day: 'Dia', lot: 'Lote', sample: 'Origem' };
+type Factor = keyof typeof labels;
+type Entry = { label: string; expected: number; observed: number };
+type Cell = Entry & { missing: string[]; pending: string[]; duplicate: string[] };
+
+export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId' | 'value'>[]) {
+  const ids = new Map<string, 'numeric' | 'pending' | 'duplicate'>();
+  let unlinked = 0;
+  for (const m of data) {
+    if (!m.plannedRunId) { unlinked++; continue; }
+    ids.set(m.plannedRunId, ids.has(m.plannedRunId) ? 'duplicate' :
+      Number.isFinite(m.value) ? 'numeric' : 'pending');
+  }
+  const groups: Record<Factor, Map<string, Entry>> = {
+    analyst: new Map(), day: new Map(), lot: new Map(), sample: new Map(),
+  };
+  const cells = new Map<string, Cell>();
+  const factors = Object.keys(labels) as Factor[];
+  const observed: RunRow[] = [];
+  for (const run of plan) {
+    const id = run.plannedRunId;
+    if (!id) throw new Error('Execução do plano físico sem ID.');
+    const state = ids.get(id) ?? 'missing';
+    ids.delete(id);
+    const ok = state === 'numeric';
+    if (ok) observed.push(run);
+    for (const key of factors) {
+      const label = run[key];
+      const row = groups[key].get(label) ?? { label, expected: 0, observed: 0 };
+      row.expected++;
+      if (ok) row.observed++;
+      groups[key].set(label, row);
+    }
+    const parts = factors.map(key => run[key]);
+    const key = JSON.stringify(parts);
+    const cell: Cell = cells.get(key) ?? { label: parts.join(' · '), expected: 0, observed: 0,
+      missing: [], pending: [], duplicate: [] };
+    cell.expected++;
+    if (state === 'numeric') cell.observed++;
+    else cell[state].push(id);
+    cells.set(key, cell);
+  }
+  const levels = factors.map(key => {
+    const rows = [...groups[key].values()];
+    return { key, label: labels[key], rows, absent: rows.filter(r => !r.observed).map(r => r.label) };
+  });
+  const messages: string[] = [];
+  for (const level of levels) {
+    if (!level.absent.length) continue;
+    messages.push(level.label + ' · sem resultado utilizável em ' + level.absent.length + ' de ' +
+      level.rows.length + ' níveis. ' + (level.key === 'sample' ?
+        'Verifique a representatividade do material restante.' :
+        'Comparações envolvendo níveis ausentes ficam sem suporte.'));
+  }
+  for (const [first, second] of [['analyst','day'], ['analyst','lot'], ['day','lot']] as const) {
+    if (support(observed.map(r => [r[first], r[second]])).components > 1)
+      messages.push(labels[first] + ' × ' + labels[second] +
+        ' · grupos desconectados. Não há suporte para separar os efeitos entre esses grupos.');
+  }
+  const affected = [...cells.values()].filter(c => c.observed < c.expected);
+  const singleton = affected.filter(c => c.observed === 1).length;
+  if (singleton) messages.push(singleton + ' célula(s) com apenas um resultado. Não há repetição interna nessas células.');
+  if (ids.size || unlinked) messages.push(ids.size + ' ID(s) externo(s) e ' + unlinked +
+    ' linha(s) sem vínculo ficaram fora do diagnóstico.');
+  return { planned: plan.length, observed: observed.length, levels, affected,
+    extras: [...ids.keys()], unlinked, messages };
+}
+
+export function exportReview(bundle: ValidationBundle, review: ReturnType<typeof lossReview>) {
+  const history = bundle.audit.flatMap(e => {
+    if (e.entity === 'specimen' && e.action === 'retire')
+      return [{ id: e.id, timestamp: e.timestamp, kind: 'baixa', detail: e.after as unknown, reason: e.reason }];
+    if (e.entity !== 'measurements') return [];
+    const d = e.after as { deviations?: unknown[]; replacements?: unknown[]; justification?: string } | null;
+    if (!d?.deviations?.length && !d?.replacements?.length) return [];
+    return [{ id: e.id, timestamp: e.timestamp, kind: 'alterações',
+      detail: { deviations: d.deviations, replacements: d.replacements } as unknown, reason: d.justification || '' }];
+  });
+  return {
+    schema: 'VM-PE08-impact/1', study: bundle.validation.id, version: bundle.validation.version,
+    plan: bundle.design?.id, seed: bundle.design?.seed, generatedAt: new Date().toISOString(),
+    scope: 'Códigos planejados dos IDs com resultado numérico único. Revisão técnica pendente.',
+    review, history,
+    budgetWarnings: budgetReview(bundle.uncertainty, bundle.method.family === 'physical-destructive'),
+  };
+}

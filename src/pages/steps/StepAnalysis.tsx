@@ -1,3 +1,5 @@
+import { budgetReview } from '../../stats/budgetReview';
+import { PhysicalImpactPanel } from './PhysicalImpactPanel';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -256,6 +258,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
   };
 
+  const overlap = budgetReview(items, bundle.method.family === 'physical-destructive');
   const uncertaintyPreview = useMemo(
     () => computeUncertainty(items.map((item) => ({ ...item, id: item.id }))),
     [items],
@@ -390,6 +393,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       );
       return;
     }
+    const surrogate = ipParam?.rawMetrics.sd != null ? '' :
+      repParam?.rawMetrics.sr != null ? 'repetibilidade' :
+      analysis.qc.iso5725?.pooled.sR != null ? 'sR agrupado' : 'desvio padrão descritivo';
     const pooledDf = ipParam?.results?.pooledDf;
     const dofIp =
       typeof pooledDf === 'number' && Number.isFinite(pooledDf) && pooledDf > 0
@@ -429,7 +435,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     const topDownItems: UncertaintyItem[] = td.items.map((src) => ({
       id: uid('u'),
       validationId: bundle.validation.id,
-      source: src.source,
+      source: surrogate && src.source.includes('u(Rw)')
+        ? 'u(Rw) provisório · ' + surrogate + ' — Eurachem Top-Down'
+        : src.source,
       type: src.type,
       distribution: src.distribution,
       value: Number(src.value.toPrecision(6)),
@@ -803,6 +811,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       ) : null}
 
       {/* 5 Cards de Resumo Executivo */}
+      <PhysicalImpactPanel bundle={bundle} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {attribute ? (
           <>
@@ -1103,6 +1112,13 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         />
       ) : null}
 
+      {activeTab === 'uncertainty' && overlap.length > 0 && (
+        <section role="status" className="surface space-y-2 border-l-4 border-amber-500 p-4">
+          <h3 className="font-semibold">Revisar possível dupla contagem</h3>
+          {overlap.map(m => <p key={m}>{m}</p>)}
+          <p>Triagem pelos nomes das fontes. Nenhum termo foi excluído do cálculo.</p>
+        </section>
+      )}
       {activeTab === 'uncertainty' ? (
         <AnalysisUncertaintyTab
           items={items}

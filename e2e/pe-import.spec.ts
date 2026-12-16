@@ -39,6 +39,7 @@ test('PE-07 • importa o modelo, preserva a coleta em caso de erro e confirma o
   });
   const modal = page.getByRole('dialog');
   const apply = modal.getByRole('button', { name: 'Aplicar à coleta' });
+  await expect(modal.getByTestId('pe08-preview')).toContainText('Ausentes: 0');
   await expect(modal).toContainText(id);
   await expect(modal).toContainText('1,234');
   await apply.click();
@@ -47,6 +48,7 @@ test('PE-07 • importa o modelo, preserva a coleta em caso de erro e confirma o
   await page.getByRole('button', { name: 'Salvar dados' }).click();
   await expect(page.getByText('Dados de coleta salvos.')).toBeVisible();
   await page.reload();
+  await expect(page.getByTestId('pe08-saved')).toContainText('Com valor numérico: 1');
   await page.getByText(/Última importação salva/).click();
   await expect(page.getByText(hash, { exact: false })).toBeVisible();
   const csv = async (value: string, unit: string) =>
