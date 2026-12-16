@@ -25,6 +25,7 @@ import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
 import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
+import { ResourceSimulation } from '../../components/ResourceSimulation';
 import { PhysicalComparison } from '../../components/PhysicalComparison';
 import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
@@ -1070,6 +1071,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </Card>}
 
+      {schedule && !issue && !stale && <ResourceSimulation key={JSON.stringify(schedule)} schedule={schedule} />}
       <Card>
         <CardHeader
           title="Plano de execução"
