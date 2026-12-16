@@ -1,3 +1,4 @@
+import { budgetReview } from '../../stats/budgetReview';
 import { PhysicalImpactPanel } from './PhysicalImpactPanel';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -257,6 +258,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
   };
 
+  const overlap = budgetReview(items, bundle.method.family === 'physical-destructive');
   const uncertaintyPreview = useMemo(
     () => computeUncertainty(items.map((item) => ({ ...item, id: item.id }))),
     [items],
@@ -1105,6 +1107,13 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         />
       ) : null}
 
+      {activeTab === 'uncertainty' && overlap.length > 0 && (
+        <section role="status" className="surface space-y-2 border-l-4 border-amber-500 p-4">
+          <h3 className="font-semibold">Revisar possível dupla contagem</h3>
+          {overlap.map(m => <p key={m}>{m}</p>)}
+          <p>Triagem pelos nomes das fontes. Nenhum termo foi excluído do cálculo.</p>
+        </section>
+      )}
       {activeTab === 'uncertainty' ? (
         <AnalysisUncertaintyTab
           items={items}

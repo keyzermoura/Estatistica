@@ -1,3 +1,5 @@
+import { budgetReview } from '../stats/budgetReview';
+import { lossReview } from '../stats/lossReview';
 /**
  * Composição do relatório auditável a partir do bundle e da análise.
  * O relatório guarda os valores congelados e um hash de auditoria.
@@ -180,6 +182,10 @@ export async function composeReport(
       }
     : null;
   const limitations = [
+    ...(bundle.design?.plan.physicalSchedule
+      ? lossReview(bundle.design.plan.runs, bundle.measurements).messages : []),
+    ...budgetReview(bundle.uncertainty, bundle.method.family === 'physical-destructive')
+      .map(m => 'Possível sobreposição no orçamento (triagem por nome). ' + m),
     ...analysis.warnings,
     ...analysis.parameters.flatMap((p) => p.warnings),
     ...(reportDesignRisk &&
