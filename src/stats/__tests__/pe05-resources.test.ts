@@ -11,3 +11,10 @@ describe('PE-05 resource simulation',()=>{
  it('flags insufficient daily capacity',()=>expect(simulateResources(schedule,{...assumptions,dailyCapacity:40})).toMatchObject({minimumDays:4,exceedsDailyCapacity:true}));
  it('rejects invalid capacity',()=>expect(()=>simulateResources(schedule,{...assumptions,dailyCapacity:0})).toThrow());
 });
+ describe('PE-05 numerical safeguards',()=>{
+ it('rejects missing reserve',()=>expect(()=>simulateResources(schedule,{...assumptions,reservePercent:null as unknown as number})).toThrow());
+ it('rejects inconsistent daily distribution',()=>expect(()=>simulateResources({...schedule,runsPerDay:47},assumptions)).toThrow());
+ it('rejects unsafe material quantities',()=>expect(()=>simulateResources(schedule,{...assumptions,reservePercent:Number.MAX_SAFE_INTEGER})).toThrow());
+ it('rejects overflowing costs',()=>expect(()=>simulateResources(schedule,{...assumptions,costPerUnit:Number.MAX_VALUE})).toThrow());
+ it('preserves explicit zero reserve',()=>expect(simulateResources(schedule,assumptions).reserve).toBe(0));
+ });
