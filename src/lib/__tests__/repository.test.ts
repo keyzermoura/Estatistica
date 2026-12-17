@@ -3,6 +3,9 @@ import initSqlJs, { type Database } from 'sql.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   addMeasurement,
+  saveResourceScenario,
+  listResourceScenarios,
+  getResourceScenario,
   approveValidation,
   createValidation,
   deleteMeasurement,
@@ -164,6 +167,36 @@ describe('repositório e persistência SQLite', () => {
   afterEach(() => {
     setDatabaseForTests(null);
     db.close();
+  });
+
+  it('PE-05 preserva o plano, isola estudos e audita snapshots', () => {
+    const method = saveMethod({...makeMethod('pe5'),family:'physical-destructive'});
+    const study = createValidation(method.id,'Simulação','Ana');
+    const other = createValidation(method.id,'Outro estudo','Ana');
+    const input = {...DEFAULT_DESIGN_INPUT,designType:'nested_destructive' as const,nDays:3,nLots:2,nSamples:4,nAnalysts:3,nReplicates:2};
+    const plan = buildDesign(input,{profileId:method.family});
+    const design = {id:'pe5-design',validationId:study.id,input,plan,seed:input.seed,createdAt:method.createdAt};
+    saveDesign(design);
+    db.run("INSERT OR REPLACE INTO settings(key,value_json) VALUES ('userName','\"Ana\"')");
+    const a = {reservePercent:10,dailyCapacity:48,preparationMinutesPerUnit:2,measurementMinutesPerRun:5,costPerUnit:2,costPerRun:0,source:'Premissas fictícias'};
+    const before = getBundle(study.id);
+    const saved = saveResourceScenario(study.id,study.version,design.id,input,a);
+    expect(saved.payload.result).toMatchObject({runs:144,totalUnits:159,totalCost:318,effortMinutes:1008,scientificApproval:false});
+    expect(getResourceScenario(study.id,saved.id)?.stale).toBe(false);
+    expect(listResourceScenarios(other.id)).toEqual([]);
+    expect(getResourceScenario(other.id,saved.id)).toBeNull();
+    expect(getBundle(study.id)?.design).toEqual(before?.design);
+    expect(getBundle(study.id)?.measurements).toEqual(before?.measurements);
+    expect(listAudit(study.id).some(e=>e.entity==='resource_scenario'&&e.action==='create')).toBe(true);
+    expect(verifyValidationAuditTrail(study.id).isValid).toBe(true);
+    expect(()=>saveResourceScenario(study.id,study.version+1,design.id,input,a)).toThrow();
+    expect(()=>saveResourceScenario(study.id,study.version,'wrong',input,a)).toThrow();
+    expect(listResourceScenarios(study.id)).toHaveLength(1);
+    saveDesign({...design,id:'pe5-next'});
+    expect(getResourceScenario(study.id,saved.id)?.stale).toBe(true);
+    db.run('UPDATE validations SET locked=1 WHERE id=?',[study.id]);
+    expect(()=>saveResourceScenario(study.id,study.version,'pe5-next',input,a)).toThrow();
+    expect(listResourceScenarios(study.id)).toHaveLength(1);
   });
 
   it('PE-07 registra arquivo, versão e linhas no mesmo evento e recusa origem inconsistente', async () => {
