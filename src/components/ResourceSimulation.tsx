@@ -26,6 +26,24 @@ export function ResourceSimulation({schedule,studyId,studyVersion,designId}:{sch
    try {setSaved(await criticalDatabase.readConfirmed(()=>listResourceScenarios(studyId)));}
    catch(e){setMessage(e instanceof Error?e.message:'Falha ao consultar cenários.');}
  };
+ const restore = async (id:string) => {
+   try {
+     const record=await criticalDatabase.readConfirmed(()=>listResourceScenarios(studyId).find(x=>x.id===id));
+     if(!record || record.stale || !record.payload || record.designId!==designId || record.studyVersion!==Number(studyVersion)) throw new Error('Registro incompatível com o planejamento atual.');
+     const payload=record.payload as {schema?:string;input?:typeof DEFAULT_DESIGN_INPUT;result?:{assumptions?:ResourceAssumptions}};
+     if(payload.schema!=='PE05-snapshot-1'||!payload.input||!payload.result?.assumptions) throw new Error('Formato de cenário inválido.');
+     const input=payload.input;
+     const assumptions=payload.result.assumptions;
+     const issue=physicalInputIssue(input);
+     if(issue) throw new Error(issue);
+     if(input.designType!==(schedule.destructive?'nested_destructive':'gage_rr')) throw new Error('Natureza incompatível.');
+     simulateResources(physicalSchedule(input),assumptions);
+     if(scenarios.length>=4) throw new Error('Remova um cenário antes de recuperar outro.');
+     setScenarios(prev=>[...prev,{id:nextId,days:input.nDays,lots:input.nLots,samples:input.nSamples,analysts:input.nAnalysts,repeats:input.nReplicates,assumptions:{...assumptions}}]);
+     setNextId(n=>n+1);
+     setMessage('Premissas recuperadas como nova simulação; registro original preservado.');
+   } catch(e){setMessage(e instanceof Error?e.message:'Falha ao recuperar cenário.');}
+ };
  const save = async (s:Scenario) => {
    if(!designId) return;
    setMessage('');
@@ -44,7 +62,7 @@ export function ResourceSimulation({schedule,studyId,studyVersion,designId}:{sch
  {!designId&&<p className="text-sm">Salve o planejamento oficial antes de registrar cenários.</p>}
  {phase==='pending'&&<button type="button" onClick={async()=>{try{await criticalDatabase.recover();setMessage('Persistência recuperada.');await refresh();}catch(e){setMessage(e instanceof Error?e.message:'Falha na recuperação.');}}}>Recuperar persistência pendente</button>}
  <button type="button" disabled={phase!=='idle'} onClick={()=>void refresh()}>Consultar cenários salvos</button>
- {saved.length>0&&<ul className="text-sm space-y-2">{saved.map(record=><li key={record.id}>{record.createdAt} — {record.actor} — {record.stale?'Desatualizado':'Vinculado ao plano atual'} <button type="button" className="underline" disabled={phase!=='idle'} onClick={()=>void criticalDatabase.readConfirmed(()=>downloadText(JSON.stringify(record,null,2),record.id+'.json','application/json')).catch(e=>setMessage(String(e)))}>Exportar registro</button></li>)}</ul>}
+ {saved.length>0&&<ul className="text-sm space-y-2">{saved.map(record=><li key={record.id}>{record.createdAt} — {record.actor} — {record.stale?'Desatualizado':'Vinculado ao plano atual'} <button type="button" className="underline" disabled={phase!=='idle'} onClick={()=>void criticalDatabase.readConfirmed(()=>downloadText(JSON.stringify(record,null,2),record.id+'.json','application/json')).catch(e=>setMessage(String(e)))}>Exportar registro</button> <button type="button" className="underline" disabled={record.stale||!designId||phase!=='idle'||scenarios.length>=4} onClick={()=>void restore(record.id)}>Recuperar premissas</button></li>)}</ul>}
  <div className="grid gap-4 md:grid-cols-2">{scenarios.map(s=>{
  let result:ReturnType<typeof simulateResources>|null=null; let error='';
  try {const input={...DEFAULT_DESIGN_INPUT,designType: schedule.destructive ? 'nested_destructive' as const : 'gage_rr' as const,nDays:s.days,nLots:s.lots,nSamples:s.samples,nAnalysts:s.analysts,nReplicates:s.repeats}; const issue=physicalInputIssue(input); if(issue) throw new Error(issue); result=simulateResources(physicalSchedule(input),s.assumptions);} catch(e){error=e instanceof Error?e.message:'Premissas inválidas.';}
