@@ -1,0 +1,28 @@
+name: PE05 Chromium
+on:
+  push:
+    branches: [feat/vm-pe05-resources]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -- --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pe05-playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 14
