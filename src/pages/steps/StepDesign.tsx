@@ -1071,7 +1071,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </Card>}
 
-      {schedule && !issue && !stale && <ResourceSimulation key={JSON.stringify(schedule)} schedule={schedule} />}
+      {schedule && !issue && !stale && <ResourceSimulation key={JSON.stringify(schedule)} schedule={schedule} studyId={bundle.validation.id} studyVersion={String(bundle.validation.version)} designId={bundle.design?.plan === plan ? bundle.design.id : null} />}
       <Card>
         <CardHeader
           title="Plano de execução"
