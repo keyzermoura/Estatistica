@@ -6,6 +6,7 @@ for (const destructive of [false, true]) {
   const profile = destructive ? 'physical-destructive' : 'physical-nondestructive';
   test(`PE-05 • ${profile} • simulação, persistência e recuperação`, async ({ page }) => {
     test.setTimeout(60_000);
+    page.setDefaultTimeout(10_000);
     await declareTestOperator(page);
     await page.getByRole('link', { name: 'Painel', exact: true }).click();
     await page.getByRole('main').getByRole('button', { name: 'Nova validação' }).click();
@@ -70,6 +71,7 @@ for (const destructive of [false, true]) {
     await second.getByLabel('Dias',{exact:true}).fill('4');
     await expect(second).toContainText(destructive?'192':'288');
     await expect(ids).toHaveText(planned.slice(0,60));
+    await expect(first.getByRole('button',{name:'Salvar cenário',exact:true})).toBeEnabled();
     await first.getByRole('button',{name:'Salvar cenário',exact:true}).click();
     await expect(resources.getByText('Cenário salvo com persistência confirmada.')).toBeVisible();
     await page.reload();
