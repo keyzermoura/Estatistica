@@ -51,7 +51,7 @@ O plano acelerado orienta a V1. As quatro ondas de produto continuam como refer�
 
 **Evidência complementar.** No [PR #27](https://github.com/keyzermoura/Estatistica/pull/27), SHA [28fc071](https://github.com/keyzermoura/Estatistica/commit/28fc07151722a7e91a4b095e73a8eb6d6e4f0969) sobre 74a188c, o GitHub executou [CI](https://github.com/keyzermoura/Estatistica/actions/runs/49301785206/job/151695709108) e [Chromium](https://github.com/keyzermoura/Estatistica/actions/runs/49301785199/job/151695709436) em Ubuntu com Node 20.20.2. Tipos, 431 testes, 12 referências exatas, build e 30 fluxos de navegador concluídos com sucesso. Permanece o aviso de tamanho do pacote. Os casos e comandos estão na [matriz, E4 e E5](https://github.com/keyzermoura/Estatistica/blob/fe476f86566bfef31fe12947a009957feb000c78/docs/auditoria/VM_CD_MATRIZ_PE.md). Os dez casos de efeitos e variância ainda exigem confronto com o motor.
 
-**Próxima atividade de F03.** Reconciliar plano e coleta em PE-08, incluindo substituições, dados ausentes e revisão de desvios. Em paralelo, preparar custos e capacidade em PE-05. F02 revisa as referências PE-06 e PE-09 antes de ampliar a inferência. F04 confere a repetição na versão comum.
+**Plano de F03 em 14/12.** Reconciliar plano e coleta em PE-08, incluindo substituições, dados ausentes e revisão de desvios. Em paralelo, preparar custos e capacidade em PE-05. F02 revisa as referências PE-06 e PE-09 antes de ampliar a inferência. F04 confere a repetição na versão comum.
 
 ## Posição no GitHub em 14/12
 
@@ -82,3 +82,8 @@ O plano partiu de d687ea1. A tabela registra as referências verificadas antes d
 | 12/12/2026 | V1 | Plano acelerado aprovado pelo responsável | [Plano V1](https://github.com/keyzermoura/Estatistica/blob/af070a8ebb458c60eee174fbdf17a702349f2978/docs/auditoria/VM_ROADMAP_V1.md) | Relatório por macroentrega |
 | 13/12/2026 | B7 | Consolidação documental sem novo aceite | [Registro](auditoria/REGISTRO_B7.md) | Confirmar B7-07 a B7-10 e revalidar achados |
 | 14/12/2026 | VM-C/D · ME-05 e ME-06 | F03/F04 · Registro técnico para revisão, sem decisão de aceite | [PR #24](https://github.com/keyzermoura/Estatistica/pull/24), [PR #25](https://github.com/keyzermoura/Estatistica/pull/25) e [PR #27](https://github.com/keyzermoura/Estatistica/pull/27) | Conferir T01 a T09 e registrar decisões separadas de G3 e G4 |
+| 16/12/2026 | PE-05.3 · ME-05/06 | [PR #31](https://github.com/keyzermoura/Estatistica/pull/31) sobre #30, sem aceite | [Evidências e equações](https://github.com/keyzermoura/Estatistica/blob/00be9c4d936c0e73ef9a5c904edf81d5d0b2e6c4/docs/auditoria/VM_PE05_03_CENARIOS.md) | Comparar as implementações de PE-05 e PE-08 |
+
+## Atualização de F03 e F04 · 16/12/2026
+
+PE-05.3 passou no build, em 448 testes unitários e duas repetições do fluxo de navegador. Cenários locais ficam fora do backup SQLite. G3/G4 seguem pendentes. Os testes das bases #20, #28 e #29 passaram separadamente. A próxima entrega deve confrontar os fluxos de reconciliação de #28 e #29 com os mesmos casos de faltas, duplicidades e substituições e comparar o simulador de #28 com #30/#31 antes de escolher a versão comum. Preservar a investigação NC008 do #23.
