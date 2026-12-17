@@ -12,11 +12,12 @@
  *   3 — encadeamento da auditoria.
  *   4 — fabricante.
  *   5 — vínculo opcional entre medição e execução planejada.
+ *   6 — snapshots independentes de simulação PE-05.
  */
 
 import type { Database } from 'sql.js';
 
-export const LATEST_SCHEMA_VERSION = 5;
+export const LATEST_SCHEMA_VERSION = 6;
 
 export const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -328,6 +329,23 @@ const MIGRATIONS: Migration[] = [
     description: 'Identidade da execução planejada, independente da ordem',
     up: (db, addedColumns) => {
       addColumnIfMissing(db, 'measurements', 'planned_run_id', 'TEXT', addedColumns);
+    },
+  },
+  {
+    version: 6,
+    description: 'Snapshots independentes de simulação PE-05',
+    up: (db) => {
+      db.run(`CREATE TABLE IF NOT EXISTS resource_scenarios (
+        id TEXT PRIMARY KEY,
+        validation_id TEXT NOT NULL,
+        study_version INTEGER NOT NULL,
+        design_id TEXT,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        FOREIGN KEY(validation_id) REFERENCES validations(id) ON DELETE CASCADE
+      )`);
+      db.run('CREATE INDEX IF NOT EXISTS idx_resource_scenarios_study ON resource_scenarios(validation_id, study_version)');
     },
   },
 ];
