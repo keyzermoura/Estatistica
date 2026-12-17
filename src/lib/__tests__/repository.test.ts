@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   addMeasurement,
   saveResourceScenario,
+  loadSettings,
+  saveSettings,
   listResourceScenarios,
   getResourceScenario,
   approveValidation,
@@ -177,8 +179,10 @@ describe('repositório e persistência SQLite', () => {
     const plan = buildDesign(input,{profileId:method.family});
     const design = {id:'pe5-design',validationId:study.id,input,plan,seed:input.seed,createdAt:method.createdAt};
     saveDesign(design);
-    db.run("INSERT OR REPLACE INTO settings(key,value_json) VALUES ('userName','\"Ana\"')");
     const a = {reservePercent:10,dailyCapacity:48,preparationMinutesPerUnit:2,measurementMinutesPerRun:5,costPerUnit:2,costPerRun:0,source:'Premissas fictícias'};
+    expect(()=>saveResourceScenario(study.id,study.version,design.id,input,a)).toThrow(/Identifique/);
+    expect(listResourceScenarios(study.id)).toEqual([]);
+    saveSettings({...loadSettings(),userName:'Ana'},'Ana');
     const before = getBundle(study.id);
     const saved = saveResourceScenario(study.id,study.version,design.id,input,a);
     expect(saved.payload.result).toMatchObject({runs:144,totalUnits:159,totalCost:318,effortMinutes:1008,scientificApproval:false});
