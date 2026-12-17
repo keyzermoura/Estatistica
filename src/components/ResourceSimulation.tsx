@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { physicalSchedule, physicalInputIssue } from '../stats/physicalSchedule';
 import { DEFAULT_DESIGN_INPUT } from '../lib/types';
 import { downloadText } from '../lib/utils';
 import type { PhysicalSchedule } from '../lib/types';
 import { simulateResources, type ResourceAssumptions } from '../stats/resourceSimulation';
+
+import { criticalDatabase } from '../lib/criticalDatabase';
+import { saveResourceScenario, listResourceScenarios } from '../lib/repository';
 
 const initial: ResourceAssumptions = {reservePercent:0,dailyCapacity:48,preparationMinutesPerUnit:null,measurementMinutesPerRun:null,costPerUnit:null,costPerRun:null,source:''};
 const fields = [
@@ -15,10 +18,33 @@ type Scenario = {id:number; assumptions:ResourceAssumptions; days:number; lots:n
 export function ResourceSimulation({schedule,studyId,studyVersion,designId}:{schedule:PhysicalSchedule;studyId:string;studyVersion:string;designId:string|null}) {
  const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial,days:schedule.days,lots:schedule.lots,samples:schedule.samples,analysts:schedule.analysts,repeats:schedule.repeats}]);
  const [nextId,setNextId] = useState(2);
+ const [saved,setSaved] = useState<ReturnType<typeof listResourceScenarios>>([]);
+ const [message,setMessage] = useState('');
+ const [phase,setPhase] = useState(criticalDatabase.state);
+ useEffect(()=>criticalDatabase.subscribe(setPhase),[]);
+ const refresh = async () => {
+   try {setSaved(await criticalDatabase.readConfirmed(()=>listResourceScenarios(studyId)));}
+   catch(e){setMessage(e instanceof Error?e.message:'Falha ao consultar cenários.');}
+ };
+ const save = async (s:Scenario) => {
+   if(!designId) return;
+   setMessage('');
+   try {
+     const input={...DEFAULT_DESIGN_INPUT,designType:schedule.destructive?'nested_destructive' as const:'gage_rr' as const,nDays:s.days,nLots:s.lots,nSamples:s.samples,nAnalysts:s.analysts,nReplicates:s.repeats};
+     await criticalDatabase.execute(()=>saveResourceScenario(studyId,Number(studyVersion),designId,input,s.assumptions));
+     setMessage('Cenário salvo com persistência confirmada.');
+     await refresh();
+   } catch(e){setMessage(e instanceof Error?e.message:'Falha ao salvar cenário.');}
+ };
  const update = (id:number,patch:Partial<ResourceAssumptions>) => setScenarios(prev=>prev.map(s=>s.id===id?{...s,assumptions:{...s.assumptions,...patch}}:s));
  return <section aria-label="Simulação de recursos" className="rounded-lg border p-4 space-y-4">
  <h3 className="font-semibold">Simulação de recursos — PE-05</h3>
- <p className="text-sm">Cenários temporários, sem alterar o planejamento oficial. Premissas não informadas permanecem indeterminadas.</p>
+ <p className="text-sm">Cenários independentes, sem alterar o planejamento oficial. Premissas não informadas permanecem indeterminadas.</p>
+ <p role="status" className="text-sm">{message}</p>
+ {!designId&&<p className="text-sm">Salve o planejamento oficial antes de registrar cenários.</p>}
+ {phase==='pending'&&<button type="button" onClick={async()=>{try{await criticalDatabase.recover();setMessage('Persistência recuperada.');await refresh();}catch(e){setMessage(e instanceof Error?e.message:'Falha na recuperação.');}}}>Recuperar persistência pendente</button>}
+ <button type="button" disabled={phase!=='idle'} onClick={()=>void refresh()}>Consultar cenários salvos</button>
+ {saved.length>0&&<ul className="text-sm space-y-2">{saved.map(record=><li key={record.id}>{record.createdAt} — {record.actor} — {record.stale?'Desatualizado':'Vinculado ao plano atual'} <button type="button" className="underline" disabled={phase!=='idle'} onClick={()=>void criticalDatabase.readConfirmed(()=>downloadText(JSON.stringify(record,null,2),record.id+'.json','application/json')).catch(e=>setMessage(String(e)))}>Exportar registro</button></li>)}</ul>}
  <div className="grid gap-4 md:grid-cols-2">{scenarios.map(s=>{
  let result:ReturnType<typeof simulateResources>|null=null; let error='';
  try {const input={...DEFAULT_DESIGN_INPUT,designType: schedule.destructive ? 'nested_destructive' as const : 'gage_rr' as const,nDays:s.days,nLots:s.lots,nSamples:s.samples,nAnalysts:s.analysts,nReplicates:s.repeats}; const issue=physicalInputIssue(input); if(issue) throw new Error(issue); result=simulateResources(physicalSchedule(input),s.assumptions);} catch(e){error=e instanceof Error?e.message:'Premissas inválidas.';}
@@ -38,6 +64,7 @@ export function ResourceSimulation({schedule,studyId,studyVersion,designId}:{sch
  <dt>Capacidade diária</dt><dd>{result.exceedsDailyCapacity?'Insuficiente':'Suficiente em termos agregados'}</dd>
  </dl>:<p role="status" className="text-sm">{error}</p>}
  <button type="button" className="rounded border px-2 py-1 text-sm" disabled={scenarios.length>=4} onClick={()=>{setScenarios(prev=>[...prev,{...s,id:nextId,assumptions:{...s.assumptions}}]);setNextId(n=>n+1);}}>Duplicar cenário</button>
+ {result&&<button type="button" className="ml-2 text-sm underline" disabled={!designId||phase!=='idle'} onClick={()=>void save(s)}>Salvar cenário</button>}
  {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>downloadText(JSON.stringify({schema:"PE05-scenario-1",studyId,studyVersion,designId,exportedAt:new Date().toISOString(),scenario:s,baseline:schedule,result},null,2),`cenario-pe05-${s.id}.json`,"application/json")}>Exportar cenário JSON</button>}
  {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>{const entries=Object.entries({schema:'PE05-scenario-1',studyId,studyVersion,designId,exportedAt:new Date().toISOString(),scenarioId:s.id,destructive:schedule.destructive,days:s.days,lots:s.lots,samples:s.samples,analysts:s.analysts,repeats:s.repeats,...s.assumptions,units:result.units,runs:result.runs,reserve:result.reserve,totalUnits:result.totalUnits,effortMinutes:result.effortMinutes,totalCost:result.totalCost,minimumDays:result.minimumDays,scientificApproval:false});const cell=(v:unknown)=>{let t=v===null?'':String(v);if(typeof v==='string'&&/^[\\s]*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};downloadText('\\uFEFF'+entries.map(([k,v])=>cell(k)+';'+cell(v)).join('\\r\\n'),`cenario-pe05-${s.id}.csv`,'text/csv;charset=utf-8');}}>Exportar CSV</button>}
  {scenarios.length>1&&<button type="button" className="ml-2 text-sm underline" onClick={()=>setScenarios(prev=>prev.filter(x=>x.id!==s.id))}>Remover cenário</button>}
