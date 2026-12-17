@@ -18,7 +18,7 @@ for (const destructive of [false, true]) {
     await page.getByRole('button', { name: /Delineamento/ }).click();
     const totals = page.getByTestId('physical-counts');
     await expect(totals).toBeVisible();
-    const number = (name: RegExp) => page.getByRole('spinbutton', { name });
+    const number = (name: RegExp) => page.getByRole('spinbutton', { name }).and(page.locator('input:not(section[aria-label="Simulação de recursos"] input)'));
     const days = number(/^Dias/);
     await days.fill('0');
     await days.blur();
