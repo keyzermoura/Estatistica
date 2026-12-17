@@ -12,7 +12,7 @@ const fields = [
  ['costPerUnit','Material (R$/unidade)'],['costPerRun','Execução (R$/execução)'],
 ] as const;
 type Scenario = {id:number; assumptions:ResourceAssumptions; days:number; lots:number; samples:number; analysts:number; repeats:number};
-export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
+export function ResourceSimulation({schedule,studyId,studyVersion,designId}:{schedule:PhysicalSchedule;studyId:string;studyVersion:string;designId:string|null}) {
  const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial,days:schedule.days,lots:schedule.lots,samples:schedule.samples,analysts:schedule.analysts,repeats:schedule.repeats}]);
  const [nextId,setNextId] = useState(2);
  const update = (id:number,patch:Partial<ResourceAssumptions>) => setScenarios(prev=>prev.map(s=>s.id===id?{...s,assumptions:{...s.assumptions,...patch}}:s));
@@ -38,7 +38,8 @@ export function ResourceSimulation({schedule}:{schedule:PhysicalSchedule}) {
  <dt>Capacidade diária</dt><dd>{result.exceedsDailyCapacity?'Insuficiente':'Suficiente em termos agregados'}</dd>
  </dl>:<p role="status" className="text-sm">{error}</p>}
  <button type="button" className="rounded border px-2 py-1 text-sm" disabled={scenarios.length>=4} onClick={()=>{setScenarios(prev=>[...prev,{...s,id:nextId,assumptions:{...s.assumptions}}]);setNextId(n=>n+1);}}>Duplicar cenário</button>
- {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>downloadText(JSON.stringify({schema:"PE05-scenario-1",scenario:s,baseline:schedule,result},null,2),`cenario-pe05-${s.id}.json`,"application/json")}>Exportar cenário JSON</button>}
+ {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>downloadText(JSON.stringify({schema:"PE05-scenario-1",studyId,studyVersion,designId,exportedAt:new Date().toISOString(),scenario:s,baseline:schedule,result},null,2),`cenario-pe05-${s.id}.json`,"application/json")}>Exportar cenário JSON</button>}
+ {result&&<button type="button" className="ml-2 text-sm underline" onClick={()=>{const entries=Object.entries({schema:'PE05-scenario-1',studyId,studyVersion,designId,exportedAt:new Date().toISOString(),scenarioId:s.id,destructive:schedule.destructive,days:s.days,lots:s.lots,samples:s.samples,analysts:s.analysts,repeats:s.repeats,...s.assumptions,units:result.units,runs:result.runs,reserve:result.reserve,totalUnits:result.totalUnits,effortMinutes:result.effortMinutes,totalCost:result.totalCost,minimumDays:result.minimumDays,scientificApproval:false});const cell=(v:unknown)=>{let t=v===null?'':String(v);if(typeof v==='string'&&/^[\\s]*[=+@-]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};downloadText('\\uFEFF'+entries.map(([k,v])=>cell(k)+';'+cell(v)).join('\\r\\n'),`cenario-pe05-${s.id}.csv`,'text/csv;charset=utf-8');}}>Exportar CSV</button>}
  {scenarios.length>1&&<button type="button" className="ml-2 text-sm underline" onClick={()=>setScenarios(prev=>prev.filter(x=>x.id!==s.id))}>Remover cenário</button>}
  </article>;})}</div>
  <p className="text-xs">Não estima poder, precisão ou conformidade. Dias agregados não equivalem a cronograma real. Reserva não é preparada nem medida automaticamente.</p>
