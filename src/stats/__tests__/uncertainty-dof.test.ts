@@ -41,7 +41,7 @@ describe('Item A1: Tratamento de graus de liberdade (GL) no orçamento GUM (JCGM
     ).toBe(true);
   });
 
-  it('(ii) Tipo A com GL = 2 e GL = 1 produz ν_eff ≈ 3,44 e ≈ 1,72, com k ≈ 3,182 e ≈ 4,303', () => {
+  it('(ii) Tipo A com GL = 2 e GL = 1 produz ν_eff ≈ 3,44 e ≈ 1,72, com k fracionário ≈ 2,963627 e ≈ 5,045717', () => {
     // Subcaso: GL = 2
     const resDof2 = computeUncertainty([
       { source: 'Repetibilidade', type: 'A', distribution: 'normal', value: uRep, divisor: 1, dof: 360 },
@@ -53,10 +53,10 @@ describe('Item A1: Tratamento de graus de liberdade (GL) no orçamento GUM (JCGM
     expect(resDof2.effectiveDof).not.toBeNull();
     // Tolerância 1e-2 em ν_eff (3,44)
     expect(Math.abs((resDof2.effectiveDof ?? 0) - 3.44)).toBeLessThan(0.01);
-    // Tolerância 1e-3 em k (3,182)
-    expect(Math.abs(resDof2.coverageFactor - 3.182)).toBeLessThan(0.001);
-    // Incerteza expandida U ≈ 0,01458 (+62% frente a k=1,96)
-    expect(resDof2.expanded).toBeCloseTo(0.01458, 4);
+    // Referência independente SciPy t.ppf(0.975, 3.4411843589241085)
+    expect(Math.abs(resDof2.coverageFactor - 2.9636266099053916)).toBeLessThan(0.001);
+    // Referência independente U = k * 0.0045816
+    expect(resDof2.expanded).toBeCloseTo(0.013578151675942542, 8);
 
     // Subcaso: GL = 1
     const resDof1 = computeUncertainty([
@@ -69,8 +69,8 @@ describe('Item A1: Tratamento de graus de liberdade (GL) no orçamento GUM (JCGM
     expect(resDof1.effectiveDof).not.toBeNull();
     // Tolerância 1e-2 em ν_eff (1,72)
     expect(Math.abs((resDof1.effectiveDof ?? 0) - 1.72)).toBeLessThan(0.01);
-    // Tolerância 1e-3 em k (4,303)
-    expect(Math.abs(resDof1.coverageFactor - 4.303)).toBeLessThan(0.001);
+    // Referência independente SciPy t.ppf(0.975, 1.720890841531046)
+    expect(Math.abs(resDof1.coverageFactor - 5.045717205564058)).toBeLessThan(0.001);
   });
 
   it('(iii) Tipo B sem GL continua aceito como ν = ∞ (JCGM 100 §G.4.2)', () => {
@@ -93,7 +93,7 @@ describe('Item A1: Tratamento de graus de liberdade (GL) no orçamento GUM (JCGM
     expect(aAndB.effectiveDof).toBeCloseTo(21.97265625, 6);
   });
 
-  it('(iv) Regressão: casos com todos os GL informados fornecem exatamente os mesmos valores anteriores', () => {
+  it('(iv) Regressão: casos com todos os GL informados preservam a combinação e calculam abrangência', () => {
     const res = computeUncertainty([
       { source: 'Repetibilidade', type: 'A', distribution: 'normal', value: 0.5, dof: 9 },
       { source: 'Calibração', type: 'B', distribution: 'rectangular', value: 0.2, dof: 5 },
