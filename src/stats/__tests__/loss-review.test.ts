@@ -10,6 +10,20 @@ for (const nested of [false, true]) {
     nSamples: nested ? 4 : 6, nDays: nested ? 3 : 2, nLots: 2, nAnalysts: 3, nReplicates: 2 });
   const plan = physicalRuns(schedule, 42);
   const rows = plan.map(r => ({ ...r, value: 0 }));
+  it('PE-09 · matriz separa perda, duplicata e suporte por fator · ' + nested, () => {
+    const full = lossReview(plan,rows).eligibility;
+    expect(full).toMatchObject({unusable:0,lossPercent:0,scientificApproval:false});
+    const half = lossReview(plan,rows.filter(r=>r.replicate===1)).eligibility;
+    expect(half).toMatchObject({unusable:72,lossPercent:50,scientificApproval:false});
+    expect(half.criteria.map(c=>c.state)).toEqual(['observado','revisar','observado','revisar']);
+    const collision=lossReview(plan,[...rows,rows[0]]).eligibility;
+    expect(collision.criteria[0].state).toBe('revisar');
+    expect(collision.unusable).toBe(1);
+    const empty=lossReview(plan,[]).eligibility;
+    expect(empty.lossPercent).toBe(100);
+    expect(empty.criteria[2].state).toBe('sem suporte');
+    expect(lossReview([],[]).eligibility.lossPercent).toBeNull();
+  });
   it('PE-09 · perda balanceada preserva posto mas exige investigar seleção · ' + nested, () => {
     const half = lossReview(plan, rows.filter(r => r.replicate === 1));
     expect(half.pairs.every(pair => pair.lostRank === 0)).toBe(true);
