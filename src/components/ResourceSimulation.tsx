@@ -1,3 +1,4 @@
+import { readScenarios,storageKey } from '../lib/resourceScenarios';
 import { resourceCsv } from '../lib/resourceCsv';
 import { useState, useEffect } from 'react';
 import { physicalSchedule, physicalInputIssue } from '../stats/physicalSchedule';
@@ -16,8 +17,20 @@ const fields = [
  ['costPerUnit','Material (R$/unidade)'],['costPerRun','Execução (R$/execução)'],
 ] as const;
 type Scenario = {id:number; assumptions:ResourceAssumptions; days:number; lots:number; samples:number; analysts:number; repeats:number};
-export function ResourceSimulation({locked,schedule,studyId,studyVersion,designId}:{locked:boolean;schedule:PhysicalSchedule;studyId:string;studyVersion:string;designId:string|null}) {
+export function ResourceSimulation({created,seed,locked,schedule,studyId,studyVersion,designId}:{created?:string;seed:number;locked:boolean;schedule:PhysicalSchedule;studyId:string;studyVersion:string;designId:string|null}) {
  const [scenarios,setScenarios] = useState<Scenario[]>([{id:1,assumptions:initial,days:schedule.days,lots:schedule.lots,samples:schedule.samples,analysts:schedule.analysts,repeats:schedule.repeats}]);
+ const [legacy,setLegacy]=useState<Scenario[]>([]);
+ function loadLegacy(){
+   if(!designId||!created||locked)return;
+   const context={study:studyId,version:Number(studyVersion),design:designId,created,seed,baseline:schedule};
+   setLegacy([]);
+   try{
+     const raw=localStorage.getItem(storageKey(context));
+     if(!raw){setMessage('Nenhuma cópia local encontrada para esta versão do plano.');return;}
+     setLegacy(readScenarios(raw,context));
+     setMessage('Confira as premissas antes de salvar. A cópia anterior será preservada.');
+   }catch{setMessage('Não foi possível ler ou validar a cópia local. Nenhum cenário foi alterado.');}
+ }
  const [nextId,setNextId] = useState(2);
  const [saved,setSaved] = useState<ReturnType<typeof listResourceScenarios>>([]);
  const [message,setMessage] = useState('');
@@ -63,6 +76,17 @@ export function ResourceSimulation({locked,schedule,studyId,studyVersion,designI
  {locked&&<p>Estudo bloqueado. Crie uma nova versão para salvar cenários.</p>} { !designId&&<p className="text-sm">Salve o planejamento oficial antes de registrar cenários.</p>}
  {phase==='pending'&&<button type="button" onClick={async()=>{try{await criticalDatabase.recover();setMessage('Persistência recuperada.');await refresh();}catch(e){setMessage(e instanceof Error?e.message:'Falha na recuperação.');}}}>Recuperar persistência pendente</button>}
  <button type="button" disabled={phase!=='idle'} onClick={()=>void refresh()}>Consultar cenários salvos</button>
+ {!locked && designId && created && <div className="space-y-2 text-sm">
+ <button type="button" className="underline" disabled={phase!=='idle'} onClick={loadLegacy}>Consultar cópia local anterior</button>
+ {legacy.map(item=><div key={item.id} className="rounded border p-2">
+ <p>{item.assumptions.source} · {item.days} dia(s) · {item.assumptions.reservePercent}% de reserva</p>
+ <button type="button" disabled={phase!=='idle'||scenarios.length>=4} className="underline disabled:opacity-50" onClick={()=>{
+ setScenarios(prev=>[...prev,{...item,id:nextId}]);
+ setNextId(n=>n+1);
+ setLegacy(prev=>prev.filter(x=>x.id!==item.id));
+ setMessage('Simulação adicionada. Use “Salvar cenário” para registrar no banco.');
+ }}>Adicionar cenário local {item.id}</button></div>)}
+ </div>}
  {saved.length>0&&<ul className="text-sm space-y-2">{saved.map(record=><li key={record.id}>{record.createdAt} — {record.actor} — {record.stale?'Desatualizado':'Vinculado ao plano atual'} <button type="button" className="underline" disabled={phase!=='idle'} onClick={()=>void criticalDatabase.readConfirmed(()=>downloadText(JSON.stringify(record,null,2),record.id+'.json','application/json')).catch(e=>setMessage(String(e)))}>Exportar registro</button> <button type="button" className="underline" disabled={record.stale||!designId||phase!=='idle'||scenarios.length>=4} onClick={()=>void restore(record.id)}>Recuperar premissas</button></li>)}</ul>}
  <div className="grid gap-4 md:grid-cols-2">{scenarios.map(s=>{
  let result:ReturnType<typeof simulateResources>|null=null; let error='';

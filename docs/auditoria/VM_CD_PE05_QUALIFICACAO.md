@@ -45,3 +45,9 @@ Base 8d964f0 do PR #30, Windows e Chromium, dados fictícios. Reproduzido em 64d
 Comandos executados na versão proposta. npm test passou em 459/459. npm run build passou. npm run test:e2e -- pe-resources.spec.ts pe-planning.spec.ts --workers=1 passou em 4/4. A suíte completa do navegador e a integração com outras branches permanecem pendentes.
 
 A implementação SQLite do #30 difere da cópia local do #31. Nenhum dado local antigo foi migrado ou apagado. A restauração verifica a presença do evento, sem qualificar a cadeia inteira de auditoria. A comparação JSON ainda depende da ordem das chaves. Próxima revisão de integração deve decidir o tratamento das cópias antigas e confrontar PE-08 dos PRs #28 e #29. Sem aceite de CA05, G3 ou G4.
+
+## PE-05.16 · Cópias do PR #31 · 17/12/2026
+
+Sobre #32 (874e37d). Em um delineamento físico salvo e desbloqueado, escolha “Consultar cópia local anterior”. A leitura exige a mesma origem, perfil do navegador, estudo, versão, desenho, data de criação, semente e cronograma do formato PE05-local-1. O conjunto é validado e os resultados são recalculados. Escolha “Adicionar cenário local” e confira as premissas antes de usar “Salvar cenário”. Somente a gravação explícita cria um novo registro no SQLite, atribuído ao operador atual. A cópia original permanece disponível. Repetir a operação pode criar outro registro. Não constitui migração do histórico de auditoria.
+
+Windows, dados fictícios. npm test passou em 465/465. npm run test:e2e -- pe-resources.spec.ts --workers=1 passou nos dois perfis. O cenário legado foi simulado no perfil destrutivo com a chave do PR #31, conferindo a contagem antes e depois de salvar, a reabertura e a preservação dos bytes originais. npm run build passou com aviso de tamanho. Sem migração de dados reais ou aceite G3/G4.
