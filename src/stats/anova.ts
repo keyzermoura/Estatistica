@@ -236,6 +236,7 @@ export interface VarianceComponents {
 export function anovaTwoWay(
   data: TwoWayInputRow[],
   alpha = 0.05,
+  effects: 'fixed' | 'random' = 'fixed',
 ): AnovaResult & { components: VarianceComponents | null } {
   const aLevels = [...new Set(data.map((d) => d.a))];
   const bLevels = [...new Set(data.map((d) => d.b))];
@@ -300,22 +301,24 @@ export function anovaTwoWay(
   const msB = ssb / dfB;
   const msAB = ssab / dfAB;
   const msE = dfE > 0 ? sse / dfE : NaN;
-  const fA = msE > 0 ? msA / msE : null;
-  const fB = msE > 0 ? msB / msE : null;
+  const mainDenominator = effects === 'random' ? msAB : msE;
+  const mainDf = effects === 'random' ? dfAB : dfE;
+  const fA = mainDenominator > 0 ? msA / mainDenominator : null;
+  const fB = mainDenominator > 0 ? msB / mainDenominator : null;
   const fAB = msE > 0 ? msAB / msE : null;
   const warnings: string[] = [];
   if (!balanced) warnings.push('Delineamento desbalanceado: a decomposição apresentada é aproximada; use modelo misto/REML.');
   if (dfE < 1) warnings.push('Sem graus de liberdade residuais: não é possível testar efeitos.');
   const total = ssa + ssb + ssab + sse;
   const rows: AnovaRow[] = [
-    { source: 'Fator A', df: dfA, ss: ssa, ms: msA, f: fA, p: pFromF(fA, dfA, dfE), eta2: total ? ssa / total : null },
-    { source: 'Fator B', df: dfB, ss: ssb, ms: msB, f: fB, p: pFromF(fB, dfB, dfE), eta2: total ? ssb / total : null },
+    { source: 'Fator A', df: dfA, ss: ssa, ms: msA, f: fA, p: pFromF(fA, dfA, mainDf), eta2: total ? ssa / total : null },
+    { source: 'Fator B', df: dfB, ss: ssb, ms: msB, f: fB, p: pFromF(fB, dfB, mainDf), eta2: total ? ssb / total : null },
     { source: 'A × B', df: dfAB, ss: ssab, ms: msAB, f: fAB, p: pFromF(fAB, dfAB, dfE), eta2: total ? ssab / total : null },
     { source: 'Erro', df: dfE, ss: sse, ms: msE, f: null, p: null },
     { source: 'Total', df: data.length - 1, ss: total, ms: null, f: null, p: null },
   ];
   let components: VarianceComponents | null = null;
-  if (balanced && dfE > 0 && n > 0) {
+  if (effects === 'random' && balanced && dfE > 0 && n > 0) {
     const s2e = msE;
     const s2ab = Math.max(0, (msAB - msE) / n);
     const s2a = Math.max(0, (msA - msAB) / (bN * n));
@@ -345,14 +348,16 @@ export function anovaTwoWay(
     msError: Number.isFinite(msE) ? msE : null,
     balanced,
     alpha,
-    method: balanced ? 'ANOVA de dois fatores cruzados balanceada' : 'ANOVA de dois fatores (aproximação)',
+    method: effects === 'random' ? 'ANOVA cruzada balanceada — efeitos aleatórios' : 'ANOVA cruzada balanceada — efeitos fixos',
     reference: 'Montgomery (2020), cap. 5; ISO 5725-2:2019, cláusula 5',
     interpretation:
-      fAB !== null && pFromF(fAB, dfAB, dfE) !== null && pFromF(fAB, dfAB, dfE)! < alpha
+      fA === null || fB === null || fAB === null
+        ? 'Inferência incompleta: denominador F nulo ou não estimável.'
+        : fAB !== null && pFromF(fAB, dfAB, dfE) !== null && pFromF(fAB, dfAB, dfE)! < alpha
         ? 'Há interação significativa entre os fatores; interprete os efeitos principais com cautela.'
-        : fA !== null && pFromF(fA, dfA, dfE)! < alpha
+        : fA !== null && pFromF(fA, dfA, mainDf)! < alpha
           ? 'O fator A apresenta efeito significativo.'
-          : fB !== null && pFromF(fB, dfB, dfE)! < alpha
+          : fB !== null && pFromF(fB, dfB, mainDf)! < alpha
             ? 'O fator B apresenta efeito significativo.'
             : 'Não há efeitos significativos detectados nos fatores avaliados.',
     warnings,
