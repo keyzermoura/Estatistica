@@ -140,7 +140,7 @@ for (const destructive of [false, true]) {
       'aria-pressed',
       'true',
     );
-    await losses.locator('summary').click();
+    await losses.getByText(/^Células incompletas/).click();
     await expect(losses).toContainText('Sem valor');
     const fileReady = page.waitForEvent('download');
     await losses.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
@@ -170,6 +170,11 @@ for (const destructive of [false, true]) {
     expect(exportedReview.review.eligibility.lossPercent).toBeCloseTo(100*143/144);
     await expect(page.getByRole('table',{name:'Maior perda dentro de cada fator'})).toContainText('100%');
     expect(exportedReview.review.eligibility.joint.retainedRank).toBe(1);
+    if (destructive) {
+      await page.getByText('Origens por analista e lote',{exact:true}).click();
+      await expect(page.getByRole('columnheader',{name:'GL internos'})).toBeVisible();
+      expect(exportedReview.review.eligibility.nested.state).toBe('sem suporte');
+    } else expect(exportedReview.review.eligibility.nested).toBeNull();
     expect(exportedReview.review.eligibility.concentration.map((r:{peak:number})=>r.peak)).toEqual([100,100,100]);
     expect(exportedReview.review.pairs[0]).toMatchObject({
       retainedRank: 1,

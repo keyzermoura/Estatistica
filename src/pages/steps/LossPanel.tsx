@@ -45,6 +45,17 @@ export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
         {review.eligibility.lossPercent !== null && ' (' + review.eligibility.lossPercent.toLocaleString('pt-BR',{maximumFractionDigits:2}) + '%)'}
       </p>
       <div className="overflow-x-auto">
+        {review.eligibility.nested && <details>
+          <summary className="cursor-pointer font-semibold">Origens por analista e lote</summary>
+          <p className="text-sm">O contraste local requer duas origens distintas. Os graus de liberdade internos somam as repetições além da primeira em cada origem e dia.</p>
+          <table className="w-full text-left text-sm">
+            <thead><tr><th>Analista</th><th>Lote</th><th>Origens mantidas</th><th>Células vazias</th><th>Sem repetição</th><th>GL internos</th><th>Situação</th></tr></thead>
+            <tbody>{review.eligibility.nested.rows.map((r,i)=><tr key={i} className="border-t">
+              <td>{r.analyst}</td><td>{r.lot}</td><td>{r.retained}/{r.planned}</td>
+              <td>{r.missing}</td><td>{r.singles}</td><td>{r.withinDf}</td><td>{r.state}</td>
+            </tr>)}</tbody>
+          </table>
+        </details>}
         <table className="w-full text-left text-sm">
           <caption className="py-2 text-left font-semibold">Maior perda dentro de cada fator</caption>
           <thead><tr><th>Fator</th><th>Perda no nível</th><th>Níveis mais afetados</th></tr></thead>

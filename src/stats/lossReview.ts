@@ -1,6 +1,7 @@
 import type { Measurement, RunRow, ValidationBundle } from '../lib/types';
 import { budgetReview } from './budgetReview';
 import { support } from './physicalImpact';
+import { nestedSupport } from './nestedSupport';
 
 const labels = { analyst: 'Analista', day: 'Dia', lot: 'Lote', sample: 'Origem' };
 type Factor = keyof typeof labels;
@@ -121,7 +122,10 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
     const peak = losses.reduce((p,r)=>Math.max(p,r.percent),0);
     return { key, label, peak, worst: losses.filter(r => peak > 0 && r.percent === peak) };
   });
+  const nested = nestedSupport(plan, observed);
+  if (nested && nested.state !== 'observado') messages.push('Origens aninhadas · ' + nested.detail);
   const eligibility = {
+    nested,
     joint, concentration,
     schema: 'PE09-screening-1', scientificApproval: false, unusable,
     lossPercent: plan.length ? 100 * unusable / plan.length : null,
@@ -152,6 +156,7 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
         detail: zeroDf.length ? 'Sem graus de liberdade residuais em ' + zeroDf.map(p=>p.label).join(', ') + '.'
           : `${singleton} células com uma só medição. Verifique a precisão e o possível efeito das perdas na variância.`,
       },
+      ...(nested ? [{label:'Origens aninhadas', state:nested.state, detail:nested.detail}] : []),
     ],
   };
   return { planned: plan.length, observed: observed.length, levels, affected, pairs, eligibility,

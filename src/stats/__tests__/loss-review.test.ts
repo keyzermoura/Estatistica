@@ -15,7 +15,8 @@ for (const nested of [false, true]) {
     expect(full).toMatchObject({unusable:0,lossPercent:0,scientificApproval:false});
     const half = lossReview(plan,rows.filter(r=>r.replicate===1)).eligibility;
     expect(half).toMatchObject({unusable:72,lossPercent:50,scientificApproval:false});
-    expect(half.criteria.map(c=>c.state)).toEqual(['observado','revisar','observado','revisar']);
+    expect(half.criteria.map(c=>c.state)).toEqual(['observado','revisar','observado','revisar',
+      ...(nested ? ['sem suporte'] : [])]);
     const collision=lossReview(plan,[...rows,rows[0]]).eligibility;
     expect(collision.criteria[0].state).toBe('revisar');
     expect(collision.unusable).toBe(1);
