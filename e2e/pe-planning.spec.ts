@@ -168,6 +168,9 @@ for (const destructive of [false, true]) {
     await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
     expect(exportedReview.review.eligibility).toMatchObject({unusable:143,scientificApproval:false});
     expect(exportedReview.review.eligibility.lossPercent).toBeCloseTo(100*143/144);
+    await expect(page.getByRole('table',{name:'Maior perda dentro de cada fator'})).toContainText('100%');
+    expect(exportedReview.review.eligibility.joint.retainedRank).toBe(1);
+    expect(exportedReview.review.eligibility.concentration.map((r:{peak:number})=>r.peak)).toEqual([100,100,100]);
     expect(exportedReview.review.pairs[0]).toMatchObject({
       retainedRank: 1,
       lostRank: destructive ? 4 : 3,

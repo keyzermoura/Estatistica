@@ -66,3 +66,51 @@ it('orçamento · sinaliza sobreposição sem remover fontes', () => {
   expect(items).toHaveLength(5);
   expect(budgetReview([{ source: 'Calibração' }, { source: 'Resolução' }], true)).toEqual([]);
 });
+
+it('PE09 · compara todas as máscaras do cubo com menores inteiros', () => {
+  const seed = physicalRuns(physicalSchedule({...DEFAULT_DESIGN_INPUT, designType:'gage_rr'}),42)[0];
+  const plan = Array.from({length:8},(_,i)=>({...seed, plannedRunId:String(i),
+    analyst:String(i>>2), day:String((i>>1)&1), lot:String(i&1), value:1}));
+  function determinant(a:number[][]):number {
+    if (!a.length) return 1;
+    return a[0].reduce((s,x,j)=>s+(-1)**j*x*determinant(a.slice(1).map(r=>r.filter((_,k)=>k!==j))),0);
+  }
+  let blind = 0;
+  for (let mask=0;mask<256;mask++) {
+    const kept = plan.filter((_,i)=>mask & (1<<i));
+    const {eligibility,pairs} = lossReview(plan,kept);
+    const x = kept.map(r=>[1,+r.analyst,+r.day,+r.lot]);
+    // Any three distinct cube vertices are affinely independent.
+    const full = x.some((a,i)=>x.some((b,j)=>j>i && x.some((c,k)=>k>j &&
+      x.some((d,l)=>l>k && determinant([a,b,c,d])!==0))));
+    expect(eligibility.joint.retainedRank).toBe(full ? 4 : Math.min(3,x.length));
+    expect(eligibility.criteria[2].state).toBe(full ? 'observado':'sem suporte');
+    if (!full && pairs.every(p=>!p.lostRank)) blind++;
+  }
+  expect(blind).toBe(8);
+});
+
+for (const key of ['analyst','day','lot'] as const) {
+  it('PE09 · concentração por '+key,()=>{
+    const plan = physicalRuns(physicalSchedule({...DEFAULT_DESIGN_INPUT,designType:'gage_rr',
+      nAnalysts:4,nDays:4,nLots:4,nSamples:2,nReplicates:5}),42);
+    const rows = plan.map(r=>({...r,value:0})).sort((a,b)=>a[key].localeCompare(b[key]));
+    for (const rate of [5,10,20,25,30]) {
+      const e = lossReview(plan,rows.slice(plan.length*rate/100)).eligibility;
+      expect(e.lossPercent).toBe(rate);
+      expect(e.concentration.find(r=>r.key===key)?.peak).toBe(Math.min(rate*4,100));
+      expect(e.criteria[2].state).toBe(rate>=25?'sem suporte':'observado');
+    }
+  });
+}
+
+it('PE09 · distingue plano vazio, empate e limite de cálculo conjunto',()=>{
+  expect(lossReview([],[]).eligibility.joint).toEqual({plannedRank:0,retainedRank:0,maximum:0});
+  const seed = physicalRuns(physicalSchedule({...DEFAULT_DESIGN_INPUT, designType:'gage_rr'}),42)[0];
+  const plan = Array.from({length:31},(_,i)=>({...seed,plannedRunId:String(i),analyst:String(i),value:1}));
+  expect(lossReview(plan,[]).eligibility.concentration[0].worst).toHaveLength(31);
+  const full = lossReview(plan,plan).eligibility;
+  expect(full.joint.retainedRank).toBeNull();
+  expect(full.criteria[2].state).toBe('revisar');
+  expect(full.concentration[0].worst).toHaveLength(0);
+});

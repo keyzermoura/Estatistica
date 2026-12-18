@@ -46,6 +46,15 @@ export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
+          <caption className="py-2 text-left font-semibold">Maior perda dentro de cada fator</caption>
+          <thead><tr><th>Fator</th><th>Perda no nível</th><th>Níveis mais afetados</th></tr></thead>
+          <tbody>{review.eligibility.concentration.map(r=><tr key={r.key} className="border-t">
+            <th scope="row">{r.label}</th>
+            <td>{r.peak.toLocaleString('pt-BR',{maximumFractionDigits:2})}%</td>
+            <td>{r.worst.map(w=>w.label + ' (' + (w.expected-w.observed) + '/' + w.expected + ')').join(', ') || '—'}</td>
+          </tr>)}</tbody>
+        </table>
+        <table className="w-full text-left text-sm">
           <caption className="py-2 text-left font-semibold">Matriz de elegibilidade estatística</caption>
           <thead><tr><th className="p-2">Critério</th><th className="p-2">Situação</th><th className="p-2">Evidência e revisão</th></tr></thead>
           <tbody>{review.eligibility.criteria.map(row=><tr key={row.label} className="border-t align-top">
