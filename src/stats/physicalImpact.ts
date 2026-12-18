@@ -58,19 +58,21 @@ export function impact(plan: RunRow[], schedule: PhysicalSchedule, data: Row[]) 
   const byId = new Map<string, Row>();
   const collisions = new Set<string>();
   for (const row of data) {
-    const id = row.plannedRunId;
+    const id = row.plannedRunId?.trim();
     if (!id) continue;
     if (byId.has(id)) collisions.add(id);
     byId.set(id, row);
   }
   const observed: Row[] = [];
+  let shiftedCells = 0;
   const counts = new Map<string, number>();
   for (const run of plan) {
-    const id = run.plannedRunId;
+    const id = run.plannedRunId?.trim();
     const m = id && !collisions.has(id) ? byId.get(id) : undefined;
     const cell = JSON.stringify([run.analyst, run.day, run.lot, run.sample]);
     const count = counts.get(cell) ?? 0;
     if (m && Number.isFinite(m.value)) {
+      if (m.analyst !== run.analyst || m.day !== run.day || m.lot !== run.lot || m.sample !== run.sample) shiftedCells++;
       observed.push(m);
       counts.set(cell, count + 1);
     } else counts.set(cell, count);
@@ -85,7 +87,7 @@ export function impact(plan: RunRow[], schedule: PhysicalSchedule, data: Row[]) 
     (schedule.destructive ? m.sample.trim() : groups[i]));
   return {
     projection: complete ? projectedPair(fixed, groups) : null,
-    n: observed.length, total: plan.length,
+    n: observed.length, total: plan.length, shiftedCells,
     empty: values.filter(n => !n).length,
     partial: values.filter(n => n && n < schedule.repeats).length,
     unequal: new Set(values).size > 1,

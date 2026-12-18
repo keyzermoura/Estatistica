@@ -1,11 +1,32 @@
-import type { AuditLog, Measurement } from './types';
+import { sha256Sync } from './auditChain';
+import { stableStringify } from './utils';
+import type { AuditLog, DesignRecord, RunRow, Measurement } from './types';
+import { createLinkCheck } from './validation';
+import { reconcileExecutions } from '../stats/reconciliation';
 import { reconcileIds } from './reconcileIds';
 
-export function physicalBalance(plan: { plannedRunId?: string }[], data: Measurement[]) {
-  return reconcileIds(plan, data.map((m, i) => ({
+export const planFingerprint = (design: DesignRecord) => sha256Sync(stableStringify(design));
+
+export function executionReview(plan: RunRow[], data: Measurement[]) {
+  const result = reconcileExecutions(plan, data);
+  const check = createLinkCheck(new Map(plan.map(run => [run.plannedRunId,run])));
+  const incompatible: number[] = [];
+  data.forEach((m,index)=>{
+    try { check(m); } catch { incompatible.push(index); }
+  });
+  // Rótulos reais em correspondência biunívoca preservam a estrutura dos fatores.
+  const {missing,extras,duplicates,reused,pending,invalid,changed}=result;
+  const requiresReview = [missing,extras,duplicates,reused,pending,invalid,incompatible].some(v=>v.length>0)
+    || changed.some(c=>c.fields.includes('specimen'));
+  return {...result,incompatible,requiresReview};
+}
+
+export function physicalBalance(plan: RunRow[], data: Measurement[]) {
+  const balance = reconcileIds(plan, data.map((m, i) => ({
     line: i + 1, plannedRunId: m.plannedRunId,
     state: Number.isFinite(m.value) ? 'filled' : 'pending',
   })));
+  return {...balance, execution: executionReview(plan,data)};
 }
 
 export type Replacement = {

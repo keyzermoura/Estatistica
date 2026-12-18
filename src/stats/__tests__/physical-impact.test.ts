@@ -57,6 +57,7 @@ for (const destructive of [true, false]) {
     expect(impact(plan, schedule, rows.slice(1))).toMatchObject({ n: 7, partial: 1, unequal: true });
     expect(impact(plan, schedule, [...rows, rows[0]]).n).toBe(7);
     expect(impact(plan, schedule, []).empty).toBe(4);
+    expect(impact(plan, schedule, [{...rows[0],day:'Outro'},...rows.slice(1)])).toMatchObject({n:8, shiftedCells:1});
     const options = { physicalSchedule: schedule,
       profileId: destructive ? 'physical-destructive' : 'physical-nondestructive' };
     for (const data of [rows.slice(1), [...rows.slice(1), rows[1]],

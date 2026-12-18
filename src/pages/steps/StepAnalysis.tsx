@@ -25,6 +25,7 @@ import {
   saveAnalysis,
   updateValidation,
 } from '../../lib/repository';
+import { executionReview, planFingerprint } from '../../lib/physicalReconciliation';
 import { validateConformityForm } from '../../lib/conformityValidation';
 import { getProfileForMethod } from '../../profiles/index';
 import { resolveCriteria } from '../../lib/criteria';
@@ -701,11 +702,22 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
     setFreezing(true);
     try {
+      const design = bundle.design;
+      const reconciliation = design?.plan.physicalSchedule
+        ? executionReview(design.plan.runs, bundle.measurements) : null;
+      if (reconciliation?.requiresReview) {
+        throw new Error('Reconciliação experimental com pendências. Revise a coleta antes de congelar os resultados.');
+      }
+      const context = reconciliation && design ? {
+        study: bundle.validation.id, version: bundle.validation.version, designId: design.id,
+        planHash: planFingerprint(design), reconciliation, scientificApproval: false,
+      } : null;
       const records = await Promise.all(analysis.parameters.map(async (parameter) => ({
           validationId: bundle.validation.id,
           parameterKey: parameter.key,
           kind: 'auto' as const,
           inputHash: await objectHash({
+            ...(context ? { experimentalContext: context } : {}),
             measurements: bundle.measurements,
             parameter: parameter.key,
             criteria: resolveCriteria(
@@ -715,6 +727,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
             ),
           }),
           results: {
+            ...(context ? { experimentalContext: context } : {}),
             verdict: parameter.verdict,
             summary: parameter.summary,
             metrics: parameter.metrics,

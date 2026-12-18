@@ -1,5 +1,5 @@
 import { dispositions, executionKey, factorChanges, type Disposition, type Reasons } from './physicalReconciliation';
-import { checkConsumption, physicalBalance } from './physicalReconciliation';
+import { checkConsumption, physicalBalance, planFingerprint } from './physicalReconciliation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
@@ -992,7 +992,8 @@ export function replaceMeasurements(
   }
   assertCollection(validationId, normalized);
   const { changes, deviations } = reviewConsumption(validationId, normalized, justification);
-  const plan = getDesign(validationId)?.plan;
+  const design = getDesign(validationId);
+  const plan = design?.plan;
   const balance = plan?.physicalSchedule ? physicalBalance(plan.runs, normalized) : null;
   transaction(() => {
     run('DELETE FROM measurements WHERE validation_id = ?', [validationId]);
@@ -1040,7 +1041,11 @@ export function replaceMeasurements(
       { count: before.length, measurements: before },
       {
         count: normalized.length,
-        ...(balance ? { physicalBalance: balance } : {}),
+        ...(balance ? { physicalBalance: balance, reconciliation: {
+          schema: 'PE08-1', study: validationId, version: getValidation(validationId)?.version,
+          designId: design?.id, planHash: design && planFingerprint(design),
+          reviewStatus: 'not_reviewed', scientificApproval: false,
+        } } : {}),
         ...(changes.length ? { replacements: changes, justification: typeof justification === 'string' ? justification.trim() : '' } : {}),
         ...(deviations.length ? { deviations } : {}),
         measurements: normalized,

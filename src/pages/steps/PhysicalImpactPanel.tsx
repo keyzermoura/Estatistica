@@ -15,6 +15,7 @@ export function PhysicalImpactPanel({ bundle }: { bundle: ValidationBundle }) {
         <p>Células planejadas por analista, dia, lote e origem · {diagnostic.empty} vazias ·
           {' '}{diagnostic.partial} com perda parcial de réplicas.
           {diagnostic.unequal && ' Contagens desiguais.'}</p>
+        {diagnostic.shiftedCells > 0 && <p role="status">{diagnostic.shiftedCells} execução(ões) com fatores diferentes do plano. A cobertura acima conta IDs planejados. O diagnóstico abaixo usa os fatores observados.</p>}
         <LossPanel bundle={bundle} />
         {diagnostic.n > 0 && <>
           {([['dia', diagnostic.day], ['lote', diagnostic.lot]] as const).map(([label, d]) =>

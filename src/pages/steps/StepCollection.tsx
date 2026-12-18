@@ -997,6 +997,8 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
             Ausentes: {savedBalance.missing.length} · Sem vínculo: {savedBalance.unlinked.length}</p>
           <details className="break-all">
             <summary>Conferir IDs salvos</summary>
+            <p>Rótulos ou fatores diferentes do plano em {savedBalance.execution.changed.length} linha(s) · Ordem alterada em {savedBalance.execution.reordered.length} · Reutilizações detectadas: {savedBalance.execution.reused.length}</p>
+            {savedBalance.execution.requiresReview && <p>Revise a coleta antes de congelar os resultados. Uma justificativa registrada ainda requer revisão.</p>}
             <p>Ausentes: {savedBalance.missing.join(', ') || '—'}</p>
             <p>Sem valor: {savedBalance.pending.join(', ') || '—'}</p>
           </details>

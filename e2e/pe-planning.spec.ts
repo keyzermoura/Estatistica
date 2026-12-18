@@ -74,7 +74,9 @@ for (const destructive of [false, true]) {
     await price.fill('2,00');
     const capacity = first.getByLabel('Capacidade (execuções/dia)');
     await capacity.fill('40');
-    await expect(first).toContainText(destructive ? 'Déficit de 8 execuções' : 'Déficit de 32 execuções');
+    await expect(first).toContainText(
+      destructive ? 'Déficit de 8 execuções' : 'Déficit de 32 execuções',
+    );
     await capacity.fill(destructive ? '48' : '72');
     await expect(first).toContainText('Capacidade diária suficiente.');
     await first.getByLabel('Medição (min/execução)').fill('5');
@@ -119,7 +121,7 @@ for (const destructive of [false, true]) {
       const retire = page.getByRole('button', { name: 'Registrar baixa' });
       await expect(retire).toBeDisabled();
       await page.getByLabel('Motivo da baixa').fill('Perda durante montagem');
-      page.once('dialog', dialog => dialog.accept());
+      page.once('dialog', (dialog) => dialog.accept());
       await retire.click();
       await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
       await page.reload();
@@ -131,7 +133,10 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe08-impact')).toContainText('Sem GL');
     const losses = page.getByTestId('pe08-loss');
     await losses.getByRole('button', { name: /Origem/ }).click();
-    await expect(losses.getByRole('button', { name: /Origem/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(losses.getByRole('button', { name: /Origem/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await losses.locator('summary').click();
     await expect(losses).toContainText('Sem valor');
     const fileReady = page.waitForEvent('download');
@@ -141,12 +146,63 @@ for (const destructive of [false, true]) {
     expect(audit.review.planned).toBe(144);
     expect(audit.review.affected).toHaveLength(72);
     expect(audit.review.levels[3].rows).toHaveLength(destructive ? 24 : 12);
-    if (destructive) expect(audit.history.some((e: { kind: string }) => e.kind === 'baixa')).toBe(true);
+    if (destructive)
+      expect(audit.history.some((e: { kind: string }) => e.kind === 'baixa')).toBe(true);
     await expect(page.getByTestId('pe06-projection')).toContainText('Sem contrastes residuais');
     await expect(page.getByRole('heading', { name: 'Resumo descritivo por dia' })).toBeVisible();
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Congelar resultados' })).toHaveCount(0);
+    await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144');
     await expect(
       page.getByText(/precisão registrados — 1.*144 execuções planejadas/),
     ).toBeVisible();
   });
 }
+for (const changed of [false, true])
+  test(
+    'PE-08 • plano simples • ' + (changed ? 'bloqueia troca de corpo' : 'aceita rótulo biunívoco'),
+    async ({ page }) => {
+      const profile = changed ? 'physical-destructive' : 'physical-nondestructive';
+      page.setDefaultTimeout(10000);
+      await declareTestOperator(page);
+      await page.getByRole('link', { name: 'Painel', exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: 'Nova validação' }).click();
+      await page.getByRole('tab', { name: 'Novo método' }).click();
+      await page.getByLabel('Código').fill('PE-03');
+      await page.getByLabel('Nome do método').fill('Estudo fictício PE-03');
+      await page.getByLabel('Família de ensaio').selectOption(profile);
+      await page.getByRole('button', { name: 'Criar método e validação' }).click();
+      await expect(page.getByRole('heading', { name: 'Método e identificação' })).toBeVisible();
+      await page.getByRole('button', { name: /Delineamento/ }).click();
+      const totals = page.getByTestId('physical-counts');
+      await expect(totals).toBeVisible();
+      const number = (name: RegExp) => page.getByRole('spinbutton', { name });
+
+      await number(/^Dias/).fill('1');
+      await number(/^Lotes/).fill('1');
+      await number(/^Operadores/).fill('2');
+      await number(/^Réplicas por amostra e dia/).fill('2');
+      await number(changed ? /^Amostras por lote/ : /^Peças por lote/).fill('2');
+      await page.getByRole('button', { name: 'Realeatorizar' }).click();
+      await page.getByRole('button', { name: 'Salvar e continuar' }).click();
+      await page.getByRole('button', { name: 'Do plano' }).click();
+      await page.getByRole('button', { name: /Preencher 8/ }).click();
+      if (changed) await page.locator('[data-col="specimen"]').first().fill('CP-ALTERNATIVO');
+      else
+        for (const field of await page.locator('[data-col="analyst"]').all()) {
+          if ((await field.inputValue()) === 'Op1') await field.fill('Ana');
+        }
+      for (let i = 0; i < 8; i++)
+        await page
+          .locator('[data-col="value"]')
+          .nth(i)
+          .fill(String(i + 1));
+      await page.getByRole('button', { name: 'Salvar e analisar' }).click();
+      await page.getByRole('button', { name: 'Congelar resultados' }).click();
+      await expect(
+        page.getByText(
+          changed ? /Reconciliação experimental com pendências/ : /congelado\(s\) no banco/,
+        ),
+      ).toBeVisible();
+    },
+  );
