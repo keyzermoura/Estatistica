@@ -294,7 +294,8 @@ export function anovaTwoWay(
   const dfA = aN - 1;
   const dfB = bN - 1;
   const dfAB = dfA * dfB;
-  const dfE = data.length - aN * bN * n;
+  // Complete balanced design: each cell contributes n - 1 residual degrees of freedom.
+  const dfE = aN * bN * (n - 1);
   const msA = ssa / dfA;
   const msB = ssb / dfB;
   const msAB = ssab / dfAB;
