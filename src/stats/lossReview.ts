@@ -7,6 +7,32 @@ type Factor = keyof typeof labels;
 type Entry = { label: string; expected: number; observed: number };
 type Cell = Entry & { missing: string[]; pending: string[]; duplicate: string[] };
 
+// Indicator columns for all three main effects. Bound the cost on large plans.
+function jointRank(rows: RunRow[], columns: string[][]) {
+  const width = columns.reduce((n, c) => n + c.length, 0);
+  if (width > 32) return null;
+  const basis = new Map<number, number[]>();
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const codes = [row.analyst, row.day, row.lot];
+    const id = JSON.stringify(codes);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const v = columns.flatMap((levels,i) => levels.map(level => Number(level === codes[i])));
+    for (let j = 0; j < width; j++) {
+      const scale = v[j];
+      if (Math.abs(scale) < 1e-10) continue;
+      const pivot = basis.get(j);
+      if (!pivot) {
+        basis.set(j, v.map(x => x / scale));
+        break;
+      }
+      for (let k = j; k < width; k++) v[k] -= scale * pivot[k];
+    }
+  }
+  return basis.size;
+}
+
 export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId' | 'value'>[]) {
   const ids = new Map<string, 'numeric' | 'pending' | 'duplicate'>();
   let unlinked = 0;
@@ -85,7 +111,18 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
   const unusable = plan.length - observed.length;
   const unsupported = pairs.filter(pair => pair.lostRank > 0 || pair.components !== 1);
   const zeroDf = pairs.filter(pair => pair.residualDf === 0);
+  const axesLevels = levels.filter(l => l.key !== 'sample');
+  const columns = axesLevels.map(l => l.rows.map(r => r.label));
+  const plannedRank = jointRank(plan, columns);
+  const retainedRank = jointRank(observed, columns);
+  const joint = {plannedRank, retainedRank, maximum: columns.reduce((n,c)=>n+c.length,0) - 2};
+  const concentration = axesLevels.map(({key,label,rows}) => {
+    const losses = rows.map(r => ({...r, percent: 100*(r.expected-r.observed)/r.expected}));
+    const peak = losses.reduce((p,r)=>Math.max(p,r.percent),0);
+    return { key, label, peak, worst: losses.filter(r => peak > 0 && r.percent === peak) };
+  });
   const eligibility = {
+    joint, concentration,
     schema: 'PE09-screening-1', scientificApproval: false, unusable,
     lossPercent: plan.length ? 100 * unusable / plan.length : null,
     criteria: [
@@ -102,9 +139,12 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
       },
       {
         label: 'Contrastes planejados',
-        state: unsupported.length ? 'sem suporte' : 'observado',
+        state: unsupported.length || (retainedRank !== null && retainedRank < joint.maximum)
+          ? 'sem suporte' : retainedRank === null ? 'revisar' : 'observado',
         detail: unsupported.length ? 'Suporte incompleto em ' + unsupported.map(p=>p.label).join(', ') + '. Revise os contrastes afetados.'
-          : 'Posto preservado nos três modelos aditivos por par.',
+          : retainedRank === null ? 'Revise o modelo conjunto. O cálculo está limitado a 32 níveis somados.'
+          : 'Posto aditivo conjunto de analista, dia e lote em ' + retainedRank + ' de ' + joint.maximum +
+            ' (plano com posto ' + plannedRank + ').',
       },
       {
         label: 'Repetição e variância',
