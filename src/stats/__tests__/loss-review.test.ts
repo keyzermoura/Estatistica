@@ -10,6 +10,12 @@ for (const nested of [false, true]) {
     nSamples: nested ? 4 : 6, nDays: nested ? 3 : 2, nLots: 2, nAnalysts: 3, nReplicates: 2 });
   const plan = physicalRuns(schedule, 42);
   const rows = plan.map(r => ({ ...r, value: 0 }));
+  it('PE-09 · perda balanceada preserva posto mas exige investigar seleção · ' + nested, () => {
+    const half = lossReview(plan, rows.filter(r => r.replicate === 1));
+    expect(half.pairs.every(pair => pair.lostRank === 0)).toBe(true);
+    expect(half.messages.join()).toContain('seleção pelo resultado');
+    expect(lossReview(plan, rows).messages.join()).not.toContain('seleção pelo resultado');
+  });
   it('PE-08 distingue origens de réplicas perdidas · ' + nested, () => {
     const a = lossReview(plan, rows.filter(r => r.replicate === 1));
     const b = lossReview(plan, rows.filter(r => Number(r.sample.slice(-1)) % 2 === 0));
