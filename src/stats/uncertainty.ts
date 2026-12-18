@@ -333,6 +333,29 @@ export function typeAFromPrecision(
   };
 }
 
+/** Contribuição de precisão com mensurando e GL de origem explícitos.
+ * A redução por sqrt(n) pressupõe resultados independentes com variância comum.
+ * Componentes compartilhados ou correlacionados exigem modelo específico.
+ */
+export function typeAFromPrecisionExplicit(
+  sdPooled: number,
+  target: { kind: 'individual' } | { kind: 'independent_mean'; n: number },
+  studyDof: number | null,
+  source = 'Precisão intermediária (Tipo A)',
+): UncertaintyInputItem {
+  if (!Number.isFinite(sdPooled) || sdPooled < 0) throw new Error('Desvio-padrão inválido.');
+  if (target.kind !== 'individual' && target.kind !== 'independent_mean') throw new Error('Mensurando não suportado.');
+  const n = target.kind === 'individual' ? 1 : target.n;
+  if (!Number.isInteger(n) || n < 1) throw new Error('Número de resultados inválido.');
+  if (studyDof !== null && (!Number.isFinite(studyDof) || studyDof <= 0)) throw new Error('GL do estudo inválidos.');
+  return {
+    source, type: 'A', distribution: 'normal',
+    value: sdPooled / Math.sqrt(n), divisor: 1, sensitivity: 1,
+    dof: studyDof,
+    notes: `Mensurando: ${target.kind}; n = ${n}; GL do estudo = ${studyDof ?? 'não informado'}`,
+  };
+}
+
 /** Incerteza Tipo B retangular a partir de um limite (semi-amplitude). */
 export function typeBRectangular(
   source: string,
