@@ -87,3 +87,7 @@ O plano partiu de d687ea1. A tabela registra as referências verificadas antes d
 ## Atualização de F03 e F04 · 16/12/2026
 
 PE-05.3 passou no build, em 448 testes unitários e duas repetições do fluxo de navegador. Cenários locais ficam fora do backup SQLite. G3/G4 seguem pendentes. Os testes das bases #20, #28 e #29 passaram separadamente. A próxima entrega deve confrontar os fluxos de reconciliação de #28 e #29 com os mesmos casos de faltas, duplicidades e substituições e comparar o simulador de #28 com #30/#31 antes de escolher a versão comum. Preservar a investigação NC008 do #23.
+
+## 17/12/2026 · PE-05.15 · Persistência e recuperação
+
+[PR #32](https://github.com/keyzermoura/Estatistica/pull/32) sobre #30 em 8d964f0. [Evidência de qualificação em 874e37d](https://github.com/keyzermoura/Estatistica/blob/874e37d15009ce55e810dab961ad2f673a77360b/docs/auditoria/VM_CD_PE05_QUALIFICACAO.md). Build, 459 testes unitários e quatro fluxos Chromium aprovados localmente. A versão SQLite inclui cenários no backup. A versão local do #31 permanece separada, sem migração. Revisar compatibilidade e divergências de PE-08 entre #28 e #29 antes de consolidar. CA05, G3 e G4 seguem pendentes.
