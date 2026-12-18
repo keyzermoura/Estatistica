@@ -114,3 +114,11 @@ Próxima etapa proposta para F02 e F03: comparar viés e cobertura sob perdas al
 F02/F03 · 15.000 bases sintéticas e 60.000 ajustes, com 60 confrontos no motor experimental. Com 50% de perda em pares no cruzado, a cobertura da média caiu de 95,06% por sorteio para 61,04% ao perder o maior resultado. Efeito restrito às condições simuladas. Incluído alerta na tela e no diagnóstico JSON. Reprodução local confirmada, 9 testes Python, 545 unitários e 34 Chromium aprovados, build com aviso de tamanho. G2, G3 e G4 seguem sem aceite integral.
 
 Próxima etapa proposta para revisão técnica. Comparar taxas menores e seleção parcial por limiar. Distinguir sensibilidade analítica de critérios de liberação, com avaliação independente antes de qualquer mudança científica.
+
+## 17/12/2026 · PE-09 v4 · Taxas e elegibilidade
+
+[PR #37](https://github.com/keyzermoura/Estatistica/pull/37) sobre #36 · [Relatório e matriz](https://github.com/keyzermoura/Estatistica/blob/5383bf627aab820a4e2e2b74a656a2a00f7507fd/docs/auditoria/VM_REML_MC_v4.md) · [Taxas fixas](https://github.com/keyzermoura/Estatistica/blob/5383bf627aab820a4e2e2b74a656a2a00f7507fd/docs/auditoria/VM_REML_MC_v4.csv) · [Limite instrumental](https://github.com/keyzermoura/Estatistica/blob/5383bf627aab820a4e2e2b74a656a2a00f7507fd/docs/auditoria/VM_REML_LIMITS_v4.csv).
+
+F02/F03 · 255.000 ajustes sintéticos, 51 cenários balanceados e 12 cenários adicionais de censura inferior. No cruzado, a cobertura do intervalo de 95% da variância residual a 5% de perda foi de 94,94% por sorteio e 70,88% com exclusão dos maiores valores. A matriz na interface e no JSON orienta revisão de vínculos, cobertura, contrastes e repetição. Sem corte automático por taxa ou alteração de critérios científicos. Verificação local com 12 testes Python, 547 unitários e 34 Chromium aprovados e build com aviso de tamanho.
+
+Próxima etapa proposta para revisão técnica em F02/F04. Variar a concentração das perdas entre grupos e dias, testar modelos explícitos de censura e revisar a matriz com casos independentes antes de deliberar sobre critérios de liberação. G2, G3 e G4 permanecem sem aceite integral.
