@@ -127,6 +127,9 @@ export function computeUncertainty(
       };
     });
 
+  if (new Set(items.map(i => i.id)).size !== items.length) {
+    throw new Error('Identificadores de fontes de incerteza duplicados.');
+  }
   const diagVariance = items.reduce((acc, i) => acc + i.contribution * i.contribution, 0);
   let covarianceTerm = 0;
   let hasCorrelation = false;
@@ -137,6 +140,7 @@ export function computeUncertainty(
       if (byId >= 0) return byId;
       return items.findIndex((it) => it.source === key);
     };
+    const matrix = items.map((_, i) => items.map((__, j): number => i === j ? 1 : 0));
     const seenPairs = new Set<string>();
     for (const corr of correlations) {
       if (!Number.isFinite(corr.correlation) || corr.correlation < -1 || corr.correlation > 1) {
@@ -157,6 +161,7 @@ export function computeUncertainty(
         throw new Error(`Par de correlação duplicado (${corr.sourceA} ↔ ${corr.sourceB}).`);
       }
       seenPairs.add(pairKey);
+      matrix[a][b] = matrix[b][a] = corr.correlation;
       if (corr.correlation !== 0) {
         hasCorrelation = true;
         const itemA = items[a];
@@ -164,6 +169,24 @@ export function computeUncertainty(
         const signedA = itemA.sensitivity * itemA.stdUncertainty;
         const signedB = itemB.sensitivity * itemB.stdUncertainty;
         covarianceTerm += 2 * signedA * signedB * corr.correlation;
+      }
+    }
+    // LDL-style Schur complement, allowing singular PSD matrices.
+    const tolerance = 1e-12 * Math.max(1, items.length);
+    for (let k = 0; k < matrix.length; k++) {
+      const pivot = matrix[k][k];
+      if (pivot < -tolerance) throw new Error('Matriz de correlação não positiva semidefinida.');
+      if (pivot <= tolerance) {
+        for (let i = k + 1; i < matrix.length; i++) {
+          if (Math.abs(matrix[i][k]) > tolerance) throw new Error('Matriz de correlação não positiva semidefinida.');
+        }
+        continue;
+      }
+      for (let i = k + 1; i < matrix.length; i++) {
+        for (let j = i; j < matrix.length; j++) {
+          matrix[j][i] -= matrix[i][k] * matrix[j][k] / pivot;
+          matrix[i][j] = matrix[j][i];
+        }
       }
     }
   }
