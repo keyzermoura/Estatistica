@@ -122,3 +122,13 @@ Próxima etapa proposta para revisão técnica. Comparar taxas menores e seleç�
 F02/F03 · 255.000 ajustes sintéticos, 51 cenários balanceados e 12 cenários adicionais de censura inferior. No cruzado, a cobertura do intervalo de 95% da variância residual a 5% de perda foi de 94,94% por sorteio e 70,88% com exclusão dos maiores valores. A matriz na interface e no JSON orienta revisão de vínculos, cobertura, contrastes e repetição. Sem corte automático por taxa ou alteração de critérios científicos. Verificação local com 12 testes Python, 547 unitários e 34 Chromium aprovados e build com aviso de tamanho.
 
 Próxima etapa proposta para revisão técnica em F02/F04. Variar a concentração das perdas entre grupos e dias, testar modelos explícitos de censura e revisar a matriz com casos independentes antes de deliberar sobre critérios de liberação. G2, G3 e G4 permanecem sem aceite integral.
+
+## 18/12/2026 · PE-09 v5 · Concentração, censura e suporte conjunto
+
+[PR #40](https://github.com/keyzermoura/Estatistica/pull/40) sobre #37 · [Relatório, resultados e reprodução](https://github.com/keyzermoura/Estatistica/blob/fa1d4a325a99d7e6363be5d30b94d64ca779f7d9/docs/auditoria/VM_PE09_V5.md).
+
+F02/F03 · 100.000 avaliações pareadas em estudos sintéticos com perdas dispersas ou concentradas por analista, dia e lote a 5%, 10%, 20%, 25% e 30%. A 25% desaparece um nível inteiro no cenário concentrado. Em 50.000 ajustes com limite inferior conhecido, o modelo gaussiano censurado reduziu o viés absoluto da média nos dez cenários. Com dependência entre leituras, o ajuste é uma aproximação marginal.
+
+F02/F04 · Painel e JSON destacam os níveis mais afetados. Das 256 máscaras do cubo binário verificadas por determinantes, oito conservaram o posto por pares e perderam suporte conjunto. Nenhum corte automático por percentual. Verificação local com 16 testes Python, 552 unitários e build com aviso de tamanho. Os 34 testes Chromium passaram antes do ajuste final do posto máximo em planos vazios.
+
+Próxima etapa proposta para revisão técnica. Comparar o modelo marginal com um modelo misto censurado e medir cobertura dos intervalos. Validar contrastes específicos de desenhos aninhados e perdas em níveis intermediários. G2, G3 e G4 permanecem sem aceite integral.
