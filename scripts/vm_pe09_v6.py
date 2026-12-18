@@ -16,14 +16,22 @@ def rule(order):
     return x, np.log(w / np.sqrt(2*np.pi))
 
 
-def likelihood(y, limit, order=48):
+def likelihood(y, limit, order=48, sizes=None):
     """Negative log likelihood up to a data constant. NaN means known censoring."""
     y = np.asarray(y, float)
     if (y.ndim != 2 or min(y.shape) < 2 or not np.isfinite(limit)
             or np.isinf(y).any() or (y < limit).any() or np.isfinite(y).sum() < 3):
         raise ValueError('Invalid groups or threshold')
     m = np.isfinite(y).sum(1)
-    k = y.shape[1]-m
+    if sizes is None:
+        sizes = np.full(len(y), y.shape[1])
+    sizes = np.asarray(sizes)
+    if (sizes.shape != m.shape or not np.issubdtype(sizes.dtype, np.integer)
+            or (sizes < 1).any() or (sizes > y.shape[1]).any()
+            or (np.isfinite(y) & (np.arange(y.shape[1]) >= sizes[:,None])).any()):
+        raise ValueError('Invalid group sizes or nonempty padding')
+    # NaN beyond each group's size is padding, never a censored measurement.
+    k = sizes-m
     avg = np.nansum(y, axis=1)/np.maximum(m, 1)
     ss = np.nansum((y-avg[:, None])**2)
     nodes, weights = rule(order)
@@ -43,13 +51,17 @@ def likelihood(y, limit, order=48):
     return objective
 
 
-def mean_se(fun, x):
+def covariance(fun, x):
     h = 1.e-4
     steps = np.eye(x.size)*h
     info = np.array([[(fun(x+a+b)-fun(x+a-b)-fun(x-a+b)+fun(x-a-b))/(4*h*h)
                       for b in steps] for a in steps])
     np.linalg.cholesky(info)
-    return np.sqrt(np.linalg.inv(info)[0, 0])
+    return np.linalg.inv(info)
+
+
+def mean_se(fun, x):
+    return np.sqrt(covariance(fun, x)[0, 0])
 
 
 def mixed(y, limit, order=48):
