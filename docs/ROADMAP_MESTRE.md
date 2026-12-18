@@ -91,3 +91,12 @@ PE-05.3 passou no build, em 448 testes unitários e duas repetições do fluxo d
 ## 17/12/2026 · PE-05.15 · Persistência e recuperação
 
 [PR #32](https://github.com/keyzermoura/Estatistica/pull/32) sobre #30 em 8d964f0. [Evidência de qualificação em 874e37d](https://github.com/keyzermoura/Estatistica/blob/874e37d15009ce55e810dab961ad2f673a77360b/docs/auditoria/VM_CD_PE05_QUALIFICACAO.md). Build, 459 testes unitários e quatro fluxos Chromium aprovados localmente. A versão SQLite inclui cenários no backup. A versão local do #31 permanece separada, sem migração. Revisar compatibilidade e divergências de PE-08 entre #28 e #29 antes de consolidar. CA05, G3 e G4 seguem pendentes.
+
+## 17/12/2026 · Reconciliação e compatibilidade
+
+| Entrega | Base e evidência | Verificação local |
+|---|---|---|
+| [PE-08 · #33](https://github.com/keyzermoura/Estatistica/pull/33) | #28 com comparador do #29 · [a464187](https://github.com/keyzermoura/Estatistica/blob/a464187ac4c511b2c668b0cc0548de9360648f10/docs/auditoria/VM_PE08_INTEGRIDADE.md) | 504 unitários, cinco fluxos Chromium, build |
+| [PE-05.16 · #34](https://github.com/keyzermoura/Estatistica/pull/34) | #32 com leitura de cópia local #31 · [384ea21](https://github.com/keyzermoura/Estatistica/blob/384ea21c256997d2f04b896b76a18f6850fa37b5/docs/auditoria/VM_CD_PE05_QUALIFICACAO.md) | 465 unitários, dois fluxos Chromium, build |
+
+Próxima entrega proposta para revisão em versão comum. Confrontar os simuladores de #28 e #34, conferir recuperação e congelamento no mesmo estudo e qualificar o impacto dos desvios com referências independentes. Definir aceite formal dos desvios antes de liberar substituições. Sem merge, migração automática ou aceite de G3/G4.
