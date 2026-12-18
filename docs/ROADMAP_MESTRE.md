@@ -100,3 +100,9 @@ PE-05.3 passou no build, em 448 testes unitários e duas repetições do fluxo d
 | [PE-05.16 · #34](https://github.com/keyzermoura/Estatistica/pull/34) | #32 com leitura de cópia local #31 · [384ea21](https://github.com/keyzermoura/Estatistica/blob/384ea21c256997d2f04b896b76a18f6850fa37b5/docs/auditoria/VM_CD_PE05_QUALIFICACAO.md) | 465 unitários, dois fluxos Chromium, build |
 
 Próxima entrega proposta para revisão em versão comum. Confrontar os simuladores de #28 e #34, conferir recuperação e congelamento no mesmo estudo e qualificar o impacto dos desvios com referências independentes. Definir aceite formal dos desvios antes de liberar substituições. Sem merge, migração automática ou aceite de G3/G4.
+
+## 17/12/2026 · Homologação conjunta PE-05 e PE-08
+
+[PR #35](https://github.com/keyzermoura/Estatistica/pull/35) com as duas frentes dos PRs #33 e #34. [Relatório da versão 8fa9d31](https://github.com/keyzermoura/Estatistica/blob/8fa9d3154b998d803bd09a60473a5bba6c65562a/docs/auditoria/VM_PE05_PE08_HOMOLOGACAO.md). Na mesma base passaram 543 testes unitários e 34 testes Chromium, incluindo recuperação e congelamento no mesmo estudo. Build aprovado com aviso de tamanho. Posto e dois contrastes conferidos por eliminação inteira em 512 máscaras de uma grade 3 × 3. O resultado está limitado ao suporte estrutural por par de fatores.
+
+Próxima etapa proposta para F02 e F03: comparar viés e cobertura sob perdas aleatórias e dependentes do resultado, mantendo a taxa fixa. Avaliar separadamente modelos e critérios antes de conceder aceite. G3/G4 seguem em revisão. Sem publicação pública da aplicação ou merge na main.
