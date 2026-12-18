@@ -249,7 +249,7 @@ export function anovaTwoWay(
   const cellSizes = [...cells.values()].map((v) => v.length);
   const n = cellSizes.length ? Math.min(...cellSizes) : 0;
   const balanced = cellSizes.length === aLevels.length * bLevels.length && cellSizes.every((s) => s === n);
-  if (aLevels.length < 2 || bLevels.length < 2 || n < 1) {
+  if (aLevels.length < 2 || bLevels.length < 2 || n < 2 || !balanced || data.some(d => !Number.isFinite(d.value))) {
     return {
       rows: [],
       totalSs: NaN,
@@ -259,8 +259,8 @@ export function anovaTwoWay(
       alpha,
       method: 'ANOVA de dois fatores',
       reference: 'Montgomery, cap. 5',
-      interpretation: 'São necessários dois fatores com pelo menos dois níveis e células não vazias.',
-      warnings: ['Dados insuficientes.'],
+      interpretation: 'Modelo não avaliável: requer dois fatores, células completas e balanceadas, pelo menos duas réplicas por célula e valores finitos.',
+      warnings: ['Delineamento não suportado pela ANOVA cruzada balanceada.'],
       components: null,
     };
   }
