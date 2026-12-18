@@ -115,7 +115,7 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
   const columns = axesLevels.map(l => l.rows.map(r => r.label));
   const plannedRank = jointRank(plan, columns);
   const retainedRank = jointRank(observed, columns);
-  const joint = {plannedRank, retainedRank, maximum: columns.reduce((n,c)=>n+c.length,0) - 2};
+  const joint = {plannedRank, retainedRank, maximum: plan.length ? columns.reduce((n,c)=>n+c.length,0) - 2 : 0};
   const concentration = axesLevels.map(({key,label,rows}) => {
     const losses = rows.map(r => ({...r, percent: 100*(r.expected-r.observed)/r.expected}));
     const peak = losses.reduce((p,r)=>Math.max(p,r.percent),0);

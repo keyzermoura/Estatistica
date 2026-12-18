@@ -103,3 +103,14 @@ for (const key of ['analyst','day','lot'] as const) {
     }
   });
 }
+
+it('PE09 · distingue plano vazio, empate e limite de cálculo conjunto',()=>{
+  expect(lossReview([],[]).eligibility.joint).toEqual({plannedRank:0,retainedRank:0,maximum:0});
+  const seed = physicalRuns(physicalSchedule({...DEFAULT_DESIGN_INPUT, designType:'gage_rr'}),42)[0];
+  const plan = Array.from({length:31},(_,i)=>({...seed,plannedRunId:String(i),analyst:String(i),value:1}));
+  expect(lossReview(plan,[]).eligibility.concentration[0].worst).toHaveLength(31);
+  const full = lossReview(plan,plan).eligibility;
+  expect(full.joint.retainedRank).toBeNull();
+  expect(full.criteria[2].state).toBe('revisar');
+  expect(full.concentration[0].worst).toHaveLength(0);
+});
