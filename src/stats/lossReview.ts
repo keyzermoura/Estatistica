@@ -80,7 +80,41 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
   if (singleton) messages.push(singleton + ' célula(s) com apenas um resultado. Não há repetição interna nessas células.');
   if (ids.size || unlinked) messages.push(ids.size + ' ID(s) externo(s) e ' + unlinked +
     ' linha(s) sem vínculo ficaram fora do diagnóstico.');
-  return { planned: plan.length, observed: observed.length, levels, affected, pairs,
+  const duplicates = affected.reduce((n, cell) => n + cell.duplicate.length, 0);
+  const identityIssue = duplicates + ids.size + unlinked > 0;
+  const unusable = plan.length - observed.length;
+  const unsupported = pairs.filter(pair => pair.lostRank > 0 || pair.components !== 1);
+  const zeroDf = pairs.filter(pair => pair.residualDf === 0);
+  const eligibility = {
+    schema: 'PE09-screening-1', scientificApproval: false, unusable,
+    lossPercent: plan.length ? 100 * unusable / plan.length : null,
+    criteria: [
+      {
+        label: 'Vínculos de execução',
+        state: identityIssue ? 'revisar' : observed.length ? 'observado' : 'sem suporte',
+        detail: `${duplicates} IDs previstos duplicados, ${ids.size} externos e ${unlinked} linhas sem vínculo.`,
+      },
+      {
+        label: 'Cobertura e seleção',
+        state: !observed.length ? 'sem suporte' : unusable ? 'revisar' : 'observado',
+        detail: unusable ? 'Confira exclusões, censura instrumental e a relação das faltas com o valor medido.'
+          : plan.length ? 'Cada ID previsto possui um resultado numérico único.' : 'Sem execuções planejadas.',
+      },
+      {
+        label: 'Contrastes planejados',
+        state: unsupported.length ? 'sem suporte' : 'observado',
+        detail: unsupported.length ? 'Suporte incompleto em ' + unsupported.map(p=>p.label).join(', ') + '. Revise os contrastes afetados.'
+          : 'Posto preservado nos três modelos aditivos por par.',
+      },
+      {
+        label: 'Repetição e variância',
+        state: zeroDf.length ? 'sem suporte' : singleton || unusable ? 'revisar' : 'observado',
+        detail: zeroDf.length ? 'Sem graus de liberdade residuais em ' + zeroDf.map(p=>p.label).join(', ') + '.'
+          : `${singleton} células com uma só medição. Verifique a precisão e o possível efeito das perdas na variância.`,
+      },
+    ],
+  };
+  return { planned: plan.length, observed: observed.length, levels, affected, pairs, eligibility,
     extras: [...ids.keys()], unlinked, messages };
 }
 

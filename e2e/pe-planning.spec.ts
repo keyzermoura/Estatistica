@@ -165,6 +165,9 @@ for (const destructive of [false, true]) {
     const exportedReview = JSON.parse(await readFile(await (await diagnostic).path(), 'utf8'));
     await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
     expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
+    await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
+    expect(exportedReview.review.eligibility).toMatchObject({unusable:143,scientificApproval:false});
+    expect(exportedReview.review.eligibility.lossPercent).toBeCloseTo(100*143/144);
     expect(exportedReview.review.pairs[0]).toMatchObject({
       retainedRank: 1,
       lostRank: destructive ? 4 : 3,

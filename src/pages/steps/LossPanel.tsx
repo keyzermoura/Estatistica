@@ -39,6 +39,24 @@ export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
       </button>
     </div>
     <p>Contagem por código planejado com ID único e valor numérico. O arquivo inclui justificativas salvas.</p>
+    <div className="rounded-lg border p-3">
+      <p className="text-sm font-medium">
+        {review.eligibility.unusable} de {review.planned} execuções sem resultado único utilizável
+        {review.eligibility.lossPercent !== null && ' (' + review.eligibility.lossPercent.toLocaleString('pt-BR',{maximumFractionDigits:2}) + '%)'}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <caption className="py-2 text-left font-semibold">Matriz de elegibilidade estatística</caption>
+          <thead><tr><th className="p-2">Critério</th><th className="p-2">Situação</th><th className="p-2">Evidência e revisão</th></tr></thead>
+          <tbody>{review.eligibility.criteria.map(row=><tr key={row.label} className="border-t align-top">
+            <th scope="row" className="p-2">{row.label}</th>
+            <td className="whitespace-nowrap p-2 font-medium">{row.state}</td>
+            <td className="p-2">{row.detail}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs">Triagem pelos IDs do plano. “Observado” indica apenas a condição verificada. A taxa de perda isolada não autoriza a análise. Confira também os desvios da coleta e a adequação do modelo.</p>
+    </div>
     <div className="overflow-x-auto">
       <table className="w-full text-right text-sm tabular-nums">
         <caption className="pb-2 text-left font-semibold">Efeito das perdas no modelo aditivo por par de fatores</caption>
