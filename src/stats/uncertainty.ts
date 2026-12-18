@@ -95,8 +95,18 @@ export function computeUncertainty(
   correlations: UncertaintyCorrelationInput[] = [],
 ): UncertaintyResult {
   const warnings: string[] = [];
+  if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
+    throw new Error('Nível de confiança deve estar entre zero e um.');
+  }
+  if (inputs.length === 0) throw new Error('Orçamento de incerteza vazio.');
+  for (const [index, item] of inputs.entries()) {
+    if (!Number.isFinite(item.value) || item.value < 0 ||
+        (item.divisor !== undefined && (!Number.isFinite(item.divisor) || item.divisor <= 0)) ||
+        (item.sensitivity !== undefined && !Number.isFinite(item.sensitivity))) {
+      throw new Error(`Fonte de incerteza inválida na posição ${index + 1}.`);
+    }
+  }
   const items: UncertaintyComputedItem[] = inputs
-    .filter((i) => Number.isFinite(i.value))
     .map((i, index) => {
       const divisor = i.divisor && i.divisor > 0 ? i.divisor : defaultDivisor(i.distribution);
       const sensitivity = i.sensitivity ?? 1;
@@ -135,8 +145,7 @@ export function computeUncertainty(
       const idxA = findIndex(corr.sourceA);
       const idxB = findIndex(corr.sourceB);
       if (idxA < 0 || idxB < 0) {
-        warnings.push(`Correlação ignorada: fonte não encontrada (${corr.sourceA} ↔ ${corr.sourceB}).`);
-        continue;
+        throw new Error(`Correlação inválida: fonte não encontrada (${corr.sourceA} ↔ ${corr.sourceB}).`);
       }
       if (idxA === idxB) {
         throw new Error(`Correlação inválida da fonte "${corr.sourceA}" consigo mesma.`);
