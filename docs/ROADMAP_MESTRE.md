@@ -132,3 +132,15 @@ F02/F03 · 100.000 avaliações pareadas em estudos sintéticos com perdas dispe
 F02/F04 · Painel e JSON destacam os níveis mais afetados. Das 256 máscaras do cubo binário verificadas por determinantes, oito conservaram o posto por pares e perderam suporte conjunto. Nenhum corte automático por percentual. Verificação local com 16 testes Python, 552 unitários e build com aviso de tamanho. Os 34 testes Chromium passaram antes do ajuste final do posto máximo em planos vazios.
 
 Próxima etapa proposta para revisão técnica. Comparar o modelo marginal com um modelo misto censurado e medir cobertura dos intervalos. Validar contrastes específicos de desenhos aninhados e perdas em níveis intermediários. G2, G3 e G4 permanecem sem aceite integral.
+
+## 18/12/2026 · PE-09 v6 · Modelo misto, cobertura e elegibilidade aninhada
+
+[PR #41](https://github.com/keyzermoura/Estatistica/pull/41) sobre #40 · [Relatório e CSV](https://github.com/keyzermoura/Estatistica/blob/e3690232852daa8a0de4e38be788797d6766e48e/docs/auditoria/VM_PE09_V6.md)
+
+F02/F04 · Modelo experimental gaussiano com intercepto aleatório e censura inferior conhecida. Em 500 estudos por taxa (5%, 10%, 20%, 25% e 30%), oito grupos, correlação 0,5, a cobertura do IC de 95% da média foi de 41,8–44,0% no marginal, 89,6–90,6% no misto normal e 94,4–95,0% no misto com aproximação t de 7 GL. Um ajuste misto inválido a 30%. A precisão Monte Carlo de aproximadamente um ponto percentual limita a interpretação.
+
+A matriz do aplicativo separa contraste entre origens e repetição interna por analista e lote. Verificação de 256 máscaras locais, painel, JSON e alertas no relatório. Sem mudança de parecer científico.
+
+Próxima etapa proposta para revisão técnica. Variar grupos, correlações e desequilíbrios, avaliar intervalos dos componentes de variância e integrar a hierarquia de origem, analista, lote e dia à simulação. G2, G3 e G4 permanecem pendentes.
+
+Verificação local com 556 testes unitários, 20 Python e build com aviso de tamanho. Chromium com 33/34 na execução integral e ambos os fluxos de planejamento aprovados após correção do seletor.
