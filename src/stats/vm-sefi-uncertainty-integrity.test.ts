@@ -49,3 +49,15 @@ describe('VM-SEFI C04 — matriz de correlação', () => {
     expect(() => computeUncertainty([source, source])).toThrow(/duplicados/);
   });
 });
+
+it('reproduz Welch–Satterthwaite fracionário da referência independente', () => {
+  const result = computeUncertainty([
+    {...source, id:'a', type:'A', value:0.02, dof:9},
+    {...source, id:'b', value:0.01},
+    {...source, id:'c', value:0.005},
+  ]);
+  expect(result.combined).toBeCloseTo(0.0229128784747792,12);
+  expect(result.effectiveDof).toBeCloseTo(15.50390625,10);
+  expect(result.coverageFactor).toBeCloseTo(2.1254316312320354,7);
+  expect(result.expanded).toBeCloseTo(0.048699756672871346,8);
+});
