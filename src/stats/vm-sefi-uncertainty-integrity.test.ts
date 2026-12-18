@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeUncertainty, type UncertaintyInputItem } from './uncertainty';
+import { computeUncertainty, typeAFromPrecisionExplicit, type UncertaintyInputItem } from './uncertainty';
 
 const source: UncertaintyInputItem = { id: 'a', source: 'Calibração', type: 'B', distribution: 'normal', value: 0.01 };
 
@@ -67,4 +67,26 @@ it.each([0,-1,NaN,-Infinity])('sinaliza GL Tipo B explícito inválido %s', (dof
   expect(result.dofComplete).toBe(false);
   expect(result.effectiveDof).toBeNull();
   expect(result.warnings.some(w => w.includes('Tipo B'))).toBe(true);
+});
+
+describe('INC-05 — mensurando explícito', () => {
+  it('preserva desvio-padrão individual e GL do estudo', () => {
+    const item = typeAFromPrecisionExplicit(0.03, {kind:'individual'}, 60);
+    expect(item.value).toBe(0.03);
+    expect(item.dof).toBe(60);
+  });
+  it('reduz somente média independente e preserva GL de origem', () => {
+    const item = typeAFromPrecisionExplicit(0.03, {kind:'independent_mean',n:9}, 60);
+    expect(item.value).toBeCloseTo(0.01,12);
+    expect(item.dof).toBe(60);
+  });
+  it('não inventa GL ausentes', () => {
+    expect(computeUncertainty([typeAFromPrecisionExplicit(0.03,{kind:'individual'},null)]).dofComplete).toBe(false);
+  });
+  it.each([0,-1,1.5,NaN,Infinity])('rejeita n inválido %s', n => {
+    expect(() => typeAFromPrecisionExplicit(0.03,{kind:'independent_mean',n},60)).toThrow();
+  });
+  it('rejeita desvio-padrão negativo', () => {
+    expect(() => typeAFromPrecisionExplicit(-0.03,{kind:'individual'},60)).toThrow();
+  });
 });
