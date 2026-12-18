@@ -239,6 +239,8 @@ describe('repositório e persistência SQLite', () => {
     replaceMeasurements(id, [changed], 'Ana', 'Revisão', undefined, 'Ruptura na garra');
     expect(getBundle(id)?.audit.find(e => (e.after as { replacements?: unknown } | null)?.replacements)?.after)
       .toMatchObject({ justification: 'Ruptura na garra',
+        reconciliation: {study:id, designId:design.id, planHash:expect.stringMatching(/^[a-f0-9]{64}$/), scientificApproval:false},
+        physicalBalance: {execution:{requiresReview:true, matched:1}},
         replacements: [{ run: run.plannedRunId, from: 'CP-001', to: 'CP-002' }] });
     replaceMeasurements(id, []);
     expect(() => addMeasurement(first)).toThrow(/consumido/);
