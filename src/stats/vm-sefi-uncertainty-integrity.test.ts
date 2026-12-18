@@ -23,3 +23,29 @@ describe('VM-SEFI C01 — integridade do orçamento', () => {
     expect(result.combined).toBeCloseTo(Math.sqrt(0.0005), 12);
   });
 });
+
+describe('VM-SEFI C04 — matriz de correlação', () => {
+  const items = ['a', 'b', 'c'].map(id => ({ ...source, id }));
+  it('rejeita matriz indefinida mesmo com variância combinada positiva', () => {
+    expect(() => computeUncertainty(items, 0.95, [
+      { sourceA: 'a', sourceB: 'b', correlation: 0.9 },
+      { sourceA: 'a', sourceB: 'c', correlation: 0.9 },
+      { sourceA: 'b', sourceB: 'c', correlation: -0.9 },
+    ])).toThrow(/semidefinida/);
+  });
+  it('aceita matriz singular válida com correlação perfeita', () => {
+    const result = computeUncertainty(items.slice(0, 2), 0.95, [
+      { sourceA: 'a', sourceB: 'b', correlation: 1 },
+    ]);
+    expect(result.combined).toBeCloseTo(0.02, 12);
+  });
+  it('aceita matriz definida positiva', () => {
+    const result = computeUncertainty(items, 0.95, [
+      { sourceA: 'a', sourceB: 'b', correlation: 0.5 },
+    ]);
+    expect(result.combined).toBeCloseTo(0.02, 12);
+  });
+  it('rejeita IDs duplicados', () => {
+    expect(() => computeUncertainty([source, source])).toThrow(/duplicados/);
+  });
+});
