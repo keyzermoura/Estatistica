@@ -164,3 +164,13 @@ F02/F04 · 15.000 estudos completos em 30 cenários com 4, 8 e 16 grupos e corre
 Piloto de máxima verossimilhança com 600 estudos censurados. Com oito grupos, ρ = 0,10 e alvo de 30% de censura, a cobertura do perfil entre grupos foi 92/100 no balanceado e 88/100 no desbalanceado. Próxima etapa proposta para revisão técnica com bootstrap que reaplique o limite instrumental, perfil residual censurado e maior replicação. A extensão à hierarquia experimental permanece pendente. Sem alteração no cálculo oficial ou liberação de G2, G3 e G4.
 
 Reprodução dos três CSV, 35 testes Python, 556 unitários e build com aviso de tamanho.
+
+## 18/12/2026 · PE-09 v9 · Perfil residual e bootstrap censurado
+
+[PR #44](https://github.com/keyzermoura/Estatistica/pull/44) sobre #43 · [Relatório e quatro CSV](https://github.com/keyzermoura/Estatistica/blob/91ad87d201b0a0989f6e40546abf7387e1c04618/docs/auditoria/VM_PE09_V9.md)
+
+F02/F04 · 2.400 estudos sintéticos em 12 cenários com oito grupos, ρ de 0, 0,10 e 0,50, desenhos 20/20 e 5/35 e alvos de 10% e 30% de censura inferior. O perfil da variância residual cobriu 2.281/2.400 (95,04%). Nos 720 estudos pareados, foram 688 acertos do perfil e 680 do bootstrap percentil com reaplicação do limite fixo. Os 143.280 reajustes foram válidos. Para a variância positiva entre grupos, o percentil cobriu 372/480 (77,5%).
+
+Priorizar a validação do perfil residual e testar calibração bootstrap da razão de verossimilhanças entre grupos sob censura, incluindo variância nula e outros números de grupos. A hierarquia experimental completa e o aceite de G2, G3 e G4 permanecem pendentes. Sem mudança no cálculo oficial.
+
+Verificação independente de 48 extremos, reprodução de 12 estudos, 43 testes Python, 556 testes unitários e build com aviso de tamanho.
