@@ -163,6 +163,8 @@ for (const destructive of [false, true]) {
     const diagnostic = page.waitForEvent('download', { timeout: 10000 });
     await page.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
     const exportedReview = JSON.parse(await readFile(await (await diagnostic).path(), 'utf8'));
+    await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
+    expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
     expect(exportedReview.review.pairs[0]).toMatchObject({
       retainedRank: 1,
       lostRank: destructive ? 4 : 3,

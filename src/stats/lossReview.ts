@@ -73,6 +73,9 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
     };
   });
   const affected = [...cells.values()].filter(c => c.observed < c.expected);
+  if (observed.length > 0 && affected.length > 0) {
+    messages.push('Investigue possível seleção pelo resultado. Mesmo com o posto preservado, perder valores altos ou baixos pode enviesar a média e a variância. Confira os registros originais e documente o motivo das perdas.');
+  }
   const singleton = affected.filter(c => c.observed === 1).length;
   if (singleton) messages.push(singleton + ' célula(s) com apenas um resultado. Não há repetição interna nessas células.');
   if (ids.size || unlinked) messages.push(ids.size + ' ID(s) externo(s) e ' + unlinked +
