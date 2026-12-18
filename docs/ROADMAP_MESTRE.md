@@ -154,3 +154,13 @@ F02/F04 · 18.000 tentativas em 36 cenários pareados com 4, 8 e 16 grupos, corr
 O componente entre grupos permanece em qualificação. Próxima etapa proposta para revisão técnica com perfil de verossimilhança, bootstrap paramétrico e variância nula, seguida da extensão à hierarquia experimental. Sem alteração no cálculo oficial ou liberação de G2, G3 e G4.
 
 Verificação local com 28 testes Python, 556 unitários e build com aviso de tamanho.
+
+## 18/12/2026 · PE-09 v8 · Perfil, bootstrap e variância nula
+
+[PR #43](https://github.com/keyzermoura/Estatistica/pull/43) sobre #42 · [Relatório e resultados](https://github.com/keyzermoura/Estatistica/blob/8459ceb774fe5bf7ded638d1dd6538d33416007e/docs/auditoria/VM_PE09_V8.md)
+
+F02/F04 · 15.000 estudos completos em 30 cenários com 4, 8 e 16 grupos e correlação intraclasse de 0, 0,001, 0,01, 0,10 e 0,50. Comparação de perfil REML e bootstrap paramétrico percentil com 499 reamostragens por estudo. Para ρ = 0,50, o perfil entre grupos cobriu 93,2–96,2% e o percentil 79,6–91,8%. A calibração bootstrap do teste de variância nula gerou 3,2–5,4% de falsos positivos. A potência para ρ = 0,01 ficou em 8,4–18,4%.
+
+Piloto de máxima verossimilhança com 600 estudos censurados. Com oito grupos, ρ = 0,10 e alvo de 30% de censura, a cobertura do perfil entre grupos foi 92/100 no balanceado e 88/100 no desbalanceado. Próxima etapa proposta para revisão técnica com bootstrap que reaplique o limite instrumental, perfil residual censurado e maior replicação. A extensão à hierarquia experimental permanece pendente. Sem alteração no cálculo oficial ou liberação de G2, G3 e G4.
+
+Reprodução dos três CSV, 35 testes Python, 556 unitários e build com aviso de tamanho.
