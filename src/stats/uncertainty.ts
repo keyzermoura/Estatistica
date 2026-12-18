@@ -240,7 +240,7 @@ export function computeUncertainty(
 
     if (denominator > 0 && combined > 0) {
       effectiveDof = combined ** 4 / denominator;
-      coverageFactor = tInv(1 - (1 - confidence) / 2, Math.max(1, Math.round(effectiveDof)));
+      coverageFactor = tInv(1 - (1 - confidence) / 2, effectiveDof);
     } else if (allInfiniteB && combined > 0) {
       effectiveDof = 1e6;
       coverageFactor = tInv(1 - (1 - confidence) / 2, 1e6);
