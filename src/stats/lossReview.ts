@@ -11,8 +11,9 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
   const ids = new Map<string, 'numeric' | 'pending' | 'duplicate'>();
   let unlinked = 0;
   for (const m of data) {
-    if (!m.plannedRunId) { unlinked++; continue; }
-    ids.set(m.plannedRunId, ids.has(m.plannedRunId) ? 'duplicate' :
+    const id = m.plannedRunId?.trim();
+    if (!id) { unlinked++; continue; }
+    ids.set(id, ids.has(id) ? 'duplicate' :
       Number.isFinite(m.value) ? 'numeric' : 'pending');
   }
   const groups: Record<Factor, Map<string, Entry>> = {
@@ -22,7 +23,7 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
   const factors = Object.keys(labels) as Factor[];
   const observed: RunRow[] = [];
   for (const run of plan) {
-    const id = run.plannedRunId;
+    const id = run.plannedRunId?.trim();
     if (!id) throw new Error('Execução do plano físico sem ID.');
     const state = ids.get(id) ?? 'missing';
     ids.delete(id);
@@ -56,17 +57,27 @@ export function lossReview(plan: RunRow[], data: Pick<Measurement, 'plannedRunId
         'Verifique a representatividade do material restante.' :
         'Comparações envolvendo níveis ausentes ficam sem suporte.'));
   }
-  for (const [first, second] of [['analyst','day'], ['analyst','lot'], ['day','lot']] as const) {
-    if (support(observed.map(r => [r[first], r[second]])).components > 1)
+  const axes = [['analyst','day'], ['analyst','lot'], ['day','lot']] as const;
+  const pairs = axes.map(([first, second]) => {
+    const project = (r: RunRow) => [r[first], r[second]] as const;
+    const plannedRank = support(plan.map(project)).additive;
+    const retained = support(observed.map(project));
+    if (retained.components > 1)
       messages.push(labels[first] + ' × ' + labels[second] +
         ' · grupos desconectados. Não há suporte para separar os efeitos entre esses grupos.');
-  }
+    return {
+      label: labels[first] + ' × ' + labels[second],
+      plannedRank, retainedRank: retained.additive,
+      lostRank: plannedRank - retained.additive,
+      components: retained.components, residualDf: retained.dfAdditive,
+    };
+  });
   const affected = [...cells.values()].filter(c => c.observed < c.expected);
   const singleton = affected.filter(c => c.observed === 1).length;
   if (singleton) messages.push(singleton + ' célula(s) com apenas um resultado. Não há repetição interna nessas células.');
   if (ids.size || unlinked) messages.push(ids.size + ' ID(s) externo(s) e ' + unlinked +
     ' linha(s) sem vínculo ficaram fora do diagnóstico.');
-  return { planned: plan.length, observed: observed.length, levels, affected,
+  return { planned: plan.length, observed: observed.length, levels, affected, pairs,
     extras: [...ids.keys()], unlinked, messages };
 }
 

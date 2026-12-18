@@ -25,6 +25,7 @@ import { fmt } from '../../stats/distributions';
 import { PowerCurveChart } from '../../components/charts';
 import { DesignRiskPanel } from '../../components/DesignRiskPanel';
 import { LiveDecisionImpact } from '../../components/DecisionGuidePanel';
+import { ResourceSimulation } from '../../components/ResourceSimulation';
 import { PhysicalComparison } from '../../components/PhysicalComparison';
 import { StudyDiagram } from '../../components/StudyDiagram';
 import { HelpTerm } from '../../components/StatisticalHelp';
@@ -1070,6 +1071,7 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         </div>
       </Card>}
 
+      {schedule && !issue && !stale && <ResourceSimulation locked={locked} created={bundle.design?.createdAt} seed={input.seed} key={JSON.stringify([bundle.validation.id,bundle.validation.version,bundle.design?.id,bundle.design?.createdAt,input.seed,schedule])} schedule={schedule} studyId={bundle.validation.id} studyVersion={String(bundle.validation.version)} designId={bundle.design && JSON.stringify(bundle.design.plan) === JSON.stringify(plan) ? bundle.design.id : null} />}
       <Card>
         <CardHeader
           title="Plano de execução"

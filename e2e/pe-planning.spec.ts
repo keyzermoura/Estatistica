@@ -18,7 +18,10 @@ for (const destructive of [false, true]) {
     await page.getByRole('button', { name: /Delineamento/ }).click();
     const totals = page.getByTestId('physical-counts');
     await expect(totals).toBeVisible();
-    const number = (name: RegExp) => page.getByRole('spinbutton', { name });
+    const number = (name: RegExp) =>
+      page
+        .getByRole('spinbutton', { name })
+        .and(page.locator('input:not(section[aria-label="Simulação de recursos"] input)'));
     const days = number(/^Dias/);
     await days.fill('0');
     await days.blur();
@@ -153,6 +156,18 @@ for (const destructive of [false, true]) {
     await expect(page.getByText(/sem parecer de conformidade/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Congelar resultados' })).toHaveCount(0);
     await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144');
+    const rankTable = page.getByRole('table', { name: /Efeito das perdas/ });
+    await expect(rankTable.getByRole('row').nth(1).getByRole('cell')).toHaveText(
+      destructive ? ['5', '1', '4', '1', '0'] : ['4', '1', '3', '1', '0'],
+    );
+    const diagnostic = page.waitForEvent('download', { timeout: 10000 });
+    await page.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
+    const exportedReview = JSON.parse(await readFile(await (await diagnostic).path(), 'utf8'));
+    expect(exportedReview.review.pairs[0]).toMatchObject({
+      retainedRank: 1,
+      lostRank: destructive ? 4 : 3,
+      residualDf: 0,
+    });
     await expect(
       page.getByText(/precisão registrados — 1.*144 execuções planejadas/),
     ).toBeVisible();
@@ -176,7 +191,10 @@ for (const changed of [false, true])
       await page.getByRole('button', { name: /Delineamento/ }).click();
       const totals = page.getByTestId('physical-counts');
       await expect(totals).toBeVisible();
-      const number = (name: RegExp) => page.getByRole('spinbutton', { name });
+      const number = (name: RegExp) =>
+        page
+          .getByRole('spinbutton', { name })
+          .and(page.locator('input:not(section[aria-label="Simulação de recursos"] input)'));
 
       await number(/^Dias/).fill('1');
       await number(/^Lotes/).fill('1');
@@ -184,6 +202,22 @@ for (const changed of [false, true])
       await number(/^Réplicas por amostra e dia/).fill('2');
       await number(changed ? /^Amostras por lote/ : /^Peças por lote/).fill('2');
       await page.getByRole('button', { name: 'Realeatorizar' }).click();
+      await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+      await expect(page.getByText('Delineamento salvo.')).toBeVisible();
+      const resourcePanel = page.getByRole('region', { name: 'Simulação de recursos' });
+      await resourcePanel.getByLabel('Fonte das premissas').fill('Homologação PE05 e PE08');
+      await resourcePanel.getByRole('button', { name: 'Salvar cenário', exact: true }).click();
+      await expect(
+        resourcePanel.getByText('Cenário salvo com persistência confirmada.'),
+      ).toBeVisible();
+      await page.reload();
+      await resourcePanel.getByRole('button', { name: 'Consultar cenários salvos' }).click();
+      await resourcePanel.getByRole('button', { name: 'Recuperar premissas' }).click();
+      await expect(resourcePanel.getByLabel('Fonte das premissas').last()).toHaveValue(
+        'Homologação PE05 e PE08',
+      );
+      await resourcePanel.getByRole('article').last().getByLabel('Dias', { exact: true }).fill('4');
+      await expect(number(/^Dias/)).toHaveValue('1');
       await page.getByRole('button', { name: 'Salvar e continuar' }).click();
       await page.getByRole('button', { name: 'Do plano' }).click();
       await page.getByRole('button', { name: /Preencher 8/ }).click();

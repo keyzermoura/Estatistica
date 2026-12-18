@@ -39,6 +39,20 @@ export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
       </button>
     </div>
     <p>Contagem por código planejado com ID único e valor numérico. O arquivo inclui justificativas salvas.</p>
+    <div className="overflow-x-auto">
+      <table className="w-full text-right text-sm tabular-nums">
+        <caption className="pb-2 text-left font-semibold">Efeito das perdas no modelo aditivo por par de fatores</caption>
+        <thead><tr>{['Fatores','Posto previsto','Posto restante','Perda de posto','Grupos conectados','GL residuais'].map((title,i)=>
+          <th key={title} className={'p-2 '+(i===0?'text-left':'')}>{title}</th>)}</tr></thead>
+        <tbody>{review.pairs.map(pair=><tr key={pair.label} className="border-t">
+          <th scope="row" className="p-2 text-left">{pair.label}</th>
+          <td className="p-2">{pair.plannedRank}</td><td className="p-2">{pair.retainedRank}</td>
+          <td className="p-2 font-semibold">{pair.lostRank}</td><td className="p-2">{pair.components}</td>
+          <td className="p-2">{pair.residualDf}</td>
+        </tr>)}</tbody>
+      </table>
+      <p className="mt-2 text-xs">A perda de posto indica quantas dimensões do modelo ficaram sem suporte. Os graus de liberdade residuais valem apenas para cada par, sem interação. O diagnóstico usa os códigos do plano e não autoriza inferência conjunta.</p>
+    </div>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
       {review.levels.map((l, i) => <button type="button" key={l.key} aria-pressed={level === i}
         onClick={() => { setLevel(i); setPage(0); }}
