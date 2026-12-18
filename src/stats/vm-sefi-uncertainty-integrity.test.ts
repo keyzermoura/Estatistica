@@ -61,3 +61,10 @@ it('reproduz Welch–Satterthwaite fracionário da referência independente', ()
   expect(result.coverageFactor).toBeCloseTo(2.1254316312320354,7);
   expect(result.expanded).toBeCloseTo(0.048699756672871346,8);
 });
+
+it.each([0,-1,NaN,-Infinity])('sinaliza GL Tipo B explícito inválido %s', (dof) => {
+  const result = computeUncertainty([{...source, dof}]);
+  expect(result.dofComplete).toBe(false);
+  expect(result.effectiveDof).toBeNull();
+  expect(result.warnings.some(w => w.includes('Tipo B'))).toBe(true);
+});
