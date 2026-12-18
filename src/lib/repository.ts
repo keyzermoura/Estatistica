@@ -1,5 +1,7 @@
 import { dispositions, executionKey, factorChanges, type Disposition, type Reasons } from './physicalReconciliation';
 import { checkConsumption, physicalBalance, planFingerprint } from './physicalReconciliation';
+import { isPhysicalDesign, physicalInputIssue, physicalSchedule } from '../stats/physicalSchedule';
+import { simulateResources } from '../stats/resourceSimulation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
@@ -1638,4 +1640,39 @@ export function getValidationSummaries(): Array<{
 
 export async function exportSqlite(): Promise<Uint8Array> {
   return criticalDatabase.readConfirmed(() => exportDatabase());
+}
+
+
+// PE-05: snapshots operacionais independentes do delineamento oficial.
+export function saveResourceScenario(validationId: string, studyVersion: number, designId: string, input: import('./types').DesignInput, assumptions: import('../stats/resourceSimulation').ResourceAssumptions) {
+  return transaction(() => {
+    const validation = getValidation(validationId);
+    if (!validation || validation.version !== studyVersion) throw new Error('Estudo ou versão desatualizada.');
+    assertUnlocked(validationId);
+    const design = getDesign(validationId);
+    if (!design || design.id !== designId || !design.plan.physicalSchedule) throw new Error('Planejamento físico oficial não encontrado.');
+    const actor = getDeclaredActor();
+    if (!actor.trim()) throw new Error('Identifique o responsável antes de salvar.');
+    if (!isPhysicalDesign(input) || (input.designType === 'nested_destructive') !== design.plan.physicalSchedule.destructive) throw new Error('Natureza do cenário incompatível.');
+    const issue = physicalInputIssue(input);
+    if (issue) throw new Error(issue);
+    const result = simulateResources(physicalSchedule(input), assumptions);
+    const payload = {schema:'PE05-snapshot-1', input, baseline:design.plan.physicalSchedule, baselineHash:sha256Sync(JSON.stringify(design)), result, scientificApproval:false};
+    const record = {id:uid('res'),validationId,studyVersion,designId,createdAt:nowIso(),actor,payload};
+    run('INSERT INTO resource_scenarios (id,validation_id,study_version,design_id,payload_json,created_at,actor) VALUES (?,?,?,?,?,?,?)',[record.id,validationId,studyVersion,designId,JSON.stringify(payload),record.createdAt,actor]);
+    logAudit(validationId,'resource_scenario','create',actor,undefined,record,'Simulação operacional independente');
+    return record;
+  });
+}
+export function listResourceScenarios(validationId: string) {
+  const validation = getValidation(validationId);
+  const design = getDesign(validationId);
+  const hash = design ? sha256Sync(JSON.stringify(design)) : null;
+  return rows('SELECT * FROM resource_scenarios WHERE validation_id=? ORDER BY created_at DESC, id DESC',[validationId]).map(r => {
+    const payload = json<{baselineHash?:string} | null>(r.payload_json,null);
+    return {id:str(r.id),validationId,studyVersion:num(r.study_version),designId:str(r.design_id),createdAt:str(r.created_at),actor:str(r.actor),payload,stale:!validation || !design || num(r.study_version)!==validation.version || str(r.design_id)!==design.id || !payload || payload.baselineHash!==hash};
+  });
+}
+export function getResourceScenario(validationId:string,id:string) {
+  return listResourceScenarios(validationId).find(s=>s.id===id) ?? null;
 }

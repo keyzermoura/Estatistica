@@ -126,7 +126,7 @@ describe('migração versionada do banco', () => {
 
     expect(result.from).toBe(0);
     expect(result.to).toBe(LATEST_SCHEMA_VERSION);
-    expect(result.applied).toEqual([1, 2, 3, 4, 5]);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
 
     const after = snapshotLegacy(db);
@@ -272,7 +272,7 @@ describe('migração versionada do banco', () => {
   it('é idempotente em execuções repetidas', async () => {
     const db = await openFixture();
     const first = initializeSchema(db);
-    expect(first.applied).toEqual([1, 2, 3, 4, 5]);
+    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6]);
 
     const second = applyMigrations(db);
     expect(second).toEqual({
@@ -286,8 +286,29 @@ describe('migração versionada do banco', () => {
       db,
       'SELECT version, description FROM schema_migrations ORDER BY version',
     );
-    expect(versions).toHaveLength(5);
-    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(versions).toHaveLength(6);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6]);
+    db.close();
+  });
+});
+
+describe('PE-05 schema v6', () => {
+  it('preserva snapshots ao migrar e reabrir um banco v5', async () => {
+    const db = await openFixture();
+    initializeSchema(db);
+    db.run('DROP TABLE resource_scenarios');
+    db.run('DELETE FROM schema_migrations WHERE version = 6');
+    const before = snapshotLegacy(db);
+    expect(applyMigrations(db).applied).toEqual([6]);
+    expect(snapshotLegacy(db)).toEqual(before);
+    expect(tableColumns(db, 'resource_scenarios')).toEqual(['id','validation_id','study_version','design_id','payload_json','created_at','actor']);
+    db.run("INSERT INTO resource_scenarios VALUES ('scenario1','val_old_b',1,NULL,'{}','2026-12-17','test')");
+    const SQL = await initSqlJs({locateFile: file => resolve(process.cwd(),'node_modules/sql.js/dist',file)});
+    const reopened = new SQL.Database(db.export());
+    expect(initializeSchema(reopened).applied).toEqual([]);
+    expect(query(reopened, 'SELECT * FROM resource_scenarios')).toEqual(query(db, 'SELECT * FROM resource_scenarios'));
+    expect(snapshotLegacy(reopened)).toEqual(before);
+    reopened.close();
     db.close();
   });
 });

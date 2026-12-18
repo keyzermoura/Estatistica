@@ -30,8 +30,8 @@ export function ResourceStudy({ plan, status }: { plan: PhysicalSchedule; status
   const [a, setA] = useState<Scenario>(initial);
   const [b, setB] = useState<Scenario | null>(null);
   return <section data-testid="pe05" className="space-y-3 border-t pt-4 text-sm">
-    <h3 className="font-semibold">Simular recursos · {plan.destructive ? 'Aninhado' : 'Cruzado'} · {status}</h3>
-    <p>O desenho selecionado fornece a carga diária. Cada dia repete essa carga.
+    <h3 className="font-semibold">Estimativa rápida · {plan.destructive ? 'Aninhado' : 'Cruzado'} · {status}</h3>
+    <p>Esta comparação é temporária. A reserva é em unidades e o preparo é por dia. Para salvar cenários, use a simulação de recursos do plano oficial. O desenho selecionado fornece a carga diária. Cada dia repete essa carga.
       A reserva inicial é zero. Informe as demais premissas ou deixe em branco se desconhecidas.</p>
     <div className="grid gap-4 md:grid-cols-2">
       {[a, b].map((item, i) => item && <fieldset key={i} data-testid={'resources-' + i}
