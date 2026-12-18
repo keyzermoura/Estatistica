@@ -212,7 +212,11 @@ export function computeUncertainty(
       (i.dof === null || i.dof === undefined || !Number.isFinite(i.dof) || i.dof <= 0),
   );
 
-  const dofComplete = !hasInvalidTypeA;
+  const hasInvalidTypeB = items.some(
+    (i) => i.contribution > 0 && i.type === 'B' && !isInfiniteB(i) &&
+      (i.dof === null || !Number.isFinite(i.dof) || i.dof <= 0),
+  );
+  const dofComplete = !hasInvalidTypeA && !hasInvalidTypeB;
 
   let denominator = 0;
   let effectiveDof: number | null = null;
@@ -223,9 +227,14 @@ export function computeUncertainty(
     // Não omitir do denominador (o que equivaleria a assumir GL = ∞).
     effectiveDof = null;
     coverageFactor = 2;
+    if (hasInvalidTypeA) {
     warnings.push(
       'Fonte(s) Tipo A com graus de liberdade ausentes ou inválidos: ν_eff não pôde ser calculado por Welch–Satterthwaite. Fator k = 2,000 adotado em caráter provisório.',
     );
+    }
+    if (hasInvalidTypeB) {
+      warnings.push('Fonte(s) Tipo B com graus de liberdade explícitos inválidos: ν_eff não calculado; k = 2 provisório, sem abrangência demonstrada.');
+    }
   } else {
     denominator = items.reduce((acc, i) => {
       if (i.contribution === 0) return acc;
