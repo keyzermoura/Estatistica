@@ -174,3 +174,13 @@ F02/F04 · 2.400 estudos sintéticos em 12 cenários com oito grupos, ρ de 0, 0
 Priorizar a validação do perfil residual e testar calibração bootstrap da razão de verossimilhanças entre grupos sob censura, incluindo variância nula e outros números de grupos. A hierarquia experimental completa e o aceite de G2, G3 e G4 permanecem pendentes. Sem mudança no cálculo oficial.
 
 Verificação independente de 48 extremos, reprodução de 12 estudos, 43 testes Python, 556 testes unitários e build com aviso de tamanho.
+
+## 18/12/2026 · PE-09 v10 · Calibração bootstrap e fronteira zero sob censura
+
+[PR #45](https://github.com/keyzermoura/Estatistica/pull/45) sobre #44 · [Relatório e seis arquivos CSV](https://github.com/keyzermoura/Estatistica/blob/ec8446066040c7a10003d2bd809bf9cd04a474ff/docs/auditoria/VM_PE09_V10.md)
+
+F02/F04 · Razão de verossimilhanças sob censura inferior de 30%, com 4, 8 e 16 grupos, desenhos 20/20 e 5/35. Calibração padronizada em 42 condições e validação independente em 4.800 estudos, 4.794 válidos. Para variância entre grupos de 0,50, a cobertura passou de 89,67% para 95,08%, com intervalos mais largos. Em nova campanha na fronteira, a calibração ampliada rejeitou indevidamente zero em 286/5.994 (4,77%).
+
+Manter em qualificação. A aproximação por tabela e o bootstrap ajustado por estudo concordaram em 36/36 casos predefinidos, mas em apenas 10/24 desafios selecionados perto do corte. Em 22/24 desafios, o intervalo de incerteza Monte Carlo incluiu 5%. Próxima etapa proposta com maior precisão perto do corte e outras taxas de censura. A hierarquia experimental completa e o aceite de G2, G3 e G4 seguem pendentes.
+
+Verificação local com 54 testes Python, 556 testes unitários e build com aviso de tamanho. Sem mudança no cálculo oficial.
