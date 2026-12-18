@@ -215,12 +215,54 @@ for (const destructive of [false, true]) {
       await isolated.close();
     }
     await page.goto(url);
+    if (destructive) {
+      const SQL = await initSqlJs();
+      const legacyDb = new SQL.Database(backup);
+      const [created, seed] = legacyDb.exec('SELECT created_at, seed FROM designs WHERE id=?', [
+        snapshot.designId,
+      ])[0].values[0];
+      legacyDb.close();
+      const context = {
+        study: snapshot.validationId,
+        version: snapshot.studyVersion,
+        design: snapshot.designId,
+        created,
+        seed,
+        baseline: json.baseline,
+      };
+      const key = 'vm:pe05:1:' + JSON.stringify(context);
+      const raw = JSON.stringify({
+        schema: 'PE05-local-1',
+        context,
+        savedAt: new Date().toISOString(),
+        scenarios: [
+          {
+            ...json.scenario,
+            assumptions: { ...json.scenario.assumptions, source: 'Cotação legada' },
+          },
+        ],
+      });
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [key, raw]);
+      await page.reload();
+      await resources.getByRole('button', { name: 'Consultar cópia local anterior' }).click();
+      await resources.getByRole('button', { name: 'Adicionar cenário local 1' }).click();
+      await expect(second.getByLabel('Fonte das premissas')).toHaveValue('Cotação legada');
+      await resources.getByRole('button', { name: 'Consultar cenários salvos' }).click();
+      await expect(resources.getByRole('listitem')).toHaveCount(1);
+      await second.getByRole('button', { name: 'Salvar cenário', exact: true }).click();
+      await expect(resources.getByRole('listitem')).toHaveCount(2);
+      await page.reload();
+      await resources.getByRole('button', { name: 'Consultar cenários salvos' }).click();
+      await expect(resources.getByRole('listitem')).toHaveCount(2);
+      expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(raw);
+    }
     await days.fill('5');
     await page.getByRole('button', { name: 'Realeatorizar' }).click();
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
     await expect(page.getByText('Delineamento salvo.')).toBeVisible();
     await resources.getByRole('button', { name: 'Consultar cenários salvos' }).click();
-    await expect(resources.getByText(/Desatualizado/)).toBeVisible();
-    await expect(resources.getByRole('button', { name: 'Recuperar premissas' })).toBeDisabled();
+    await expect(resources.getByText(/Desatualizado/)).toHaveCount(destructive ? 2 : 1);
+    for (const button of await resources.getByRole('button', { name: 'Recuperar premissas' }).all())
+      await expect(button).toBeDisabled();
   });
 }
