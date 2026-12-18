@@ -144,3 +144,13 @@ A matriz do aplicativo separa contraste entre origens e repetição interna por 
 Próxima etapa proposta para revisão técnica. Variar grupos, correlações e desequilíbrios, avaliar intervalos dos componentes de variância e integrar a hierarquia de origem, analista, lote e dia à simulação. G2, G3 e G4 permanecem pendentes.
 
 Verificação local com 556 testes unitários, 20 Python e build com aviso de tamanho. Chromium com 33/34 na execução integral e ambos os fluxos de planejamento aprovados após correção do seletor.
+
+## 18/12/2026 · PE-09 v7 · Variâncias e desbalanceamento
+
+[PR #42](https://github.com/keyzermoura/Estatistica/pull/42) sobre #41 · [Relatório e três CSV](https://github.com/keyzermoura/Estatistica/blob/68c87ccf8343edfd45b5165ec1a82809296e545d/docs/auditoria/VM_PE09_V7.md)
+
+F02/F04 · 18.000 tentativas em 36 cenários pareados com 4, 8 e 16 grupos, correlação intraclasse de 0,10, 0,50 e 0,80, grupos de 20 ou alternados de 5 e 35, sem censura e com alvo de 30%. Dos 17.006 ajustes válidos, sete produziram limite logarítmico não finito entre grupos. A cobertura condicional logarítmica variou de 93,5% a 97,4% para a variância residual e de 80,2% a 99,7% entre grupos. A referência independente em dados completos e 3.000 ajustes de sensibilidade complementam a análise.
+
+O componente entre grupos permanece em qualificação. Próxima etapa proposta para revisão técnica com perfil de verossimilhança, bootstrap paramétrico e variância nula, seguida da extensão à hierarquia experimental. Sem alteração no cálculo oficial ou liberação de G2, G3 e G4.
+
+Verificação local com 28 testes Python, 556 unitários e build com aviso de tamanho.
