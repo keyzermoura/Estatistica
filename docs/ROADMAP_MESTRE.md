@@ -106,3 +106,11 @@ Próxima entrega proposta para revisão em versão comum. Confrontar os simulado
 [PR #35](https://github.com/keyzermoura/Estatistica/pull/35) com as duas frentes dos PRs #33 e #34. [Relatório da versão 8fa9d31](https://github.com/keyzermoura/Estatistica/blob/8fa9d3154b998d803bd09a60473a5bba6c65562a/docs/auditoria/VM_PE05_PE08_HOMOLOGACAO.md). Na mesma base passaram 543 testes unitários e 34 testes Chromium, incluindo recuperação e congelamento no mesmo estudo. Build aprovado com aviso de tamanho. Posto e dois contrastes conferidos por eliminação inteira em 512 máscaras de uma grade 3 × 3. O resultado está limitado ao suporte estrutural por par de fatores.
 
 Próxima etapa proposta para F02 e F03: comparar viés e cobertura sob perdas aleatórias e dependentes do resultado, mantendo a taxa fixa. Avaliar separadamente modelos e critérios antes de conceder aceite. G3/G4 seguem em revisão. Sem publicação pública da aplicação ou merge na main.
+
+## 17/12/2026 · PE-09 · Perdas pareadas com taxa fixa
+
+[PR #36](https://github.com/keyzermoura/Estatistica/pull/36) sobre #35 · [Relatório e reprodução](https://github.com/keyzermoura/Estatistica/blob/3b13c6108fbbdb25e62bffb84c3511a68b3b7ade/docs/auditoria/VM_REML_MC_v3.md) · [CSV](https://github.com/keyzermoura/Estatistica/blob/3b13c6108fbbdb25e62bffb84c3511a68b3b7ade/docs/auditoria/VM_REML_MC_v3.csv).
+
+F02/F03 · 15.000 bases sintéticas e 60.000 ajustes, com 60 confrontos no motor experimental. Com 50% de perda em pares no cruzado, a cobertura da média caiu de 95,06% por sorteio para 61,04% ao perder o maior resultado. Efeito restrito às condições simuladas. Incluído alerta na tela e no diagnóstico JSON. Reprodução local confirmada, 9 testes Python, 545 unitários e 34 Chromium aprovados, build com aviso de tamanho. G2, G3 e G4 seguem sem aceite integral.
+
+Próxima etapa proposta para revisão técnica. Comparar taxas menores e seleção parcial por limiar. Distinguir sensibilidade analítica de critérios de liberação, com avaliação independente antes de qualquer mudança científica.
