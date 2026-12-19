@@ -173,6 +173,17 @@ for (const destructive of [false, true]) {
       await expect(page.getByLabel('Excedências')).toHaveCount(1);
       await page.getByRole('button',{name:'Limpar simulação'}).click();
       await expect(page.getByLabel('Ajustes válidos')).toHaveValue('');
+      const protocol = page.getByLabel('Protocolo de precisão');
+      await protocol.selectOption('extended');
+      for (const [n,hits] of [[49,2],[199,10],[799,40],[1999,100],[4999,250]]) {
+        const step = page.getByRole('group',{name:n+' tentativas acumuladas',exact:true});
+        await step.getByLabel('Ajustes válidos').fill(String(n));
+        await step.getByLabel('Excedências').fill(String(hits));
+      }
+      await expect(protocol).toBeDisabled();
+      await expect(page.getByText(/Inconclusivo.*4\.999/)).toBeVisible();
+      await page.getByRole('button',{name:'Limpar simulação'}).click();
+      await expect(protocol).toBeEnabled();
     }
     const diagnostic = page.waitForEvent('download', { timeout: 10000 });
     await page.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
