@@ -194,3 +194,15 @@ F02/F04 · Bootstrap adaptativo para a razão de verossimilhanças censurada com
 Simulador opcional de contagens acumuladas junto à matriz, sem alteração do parecer ou do JSON do estudo. As 230 etapas coincidiram com o cálculo Python. Verificação com 60 testes Python, 560 unitários, 34 Chromium e build com aviso de tamanho.
 
 Próxima etapa proposta para revisão técnica com uma campanha independente de maior precisão perto do corte, avaliação do erro do teste completo e extensão à hierarquia experimental. G2, G3 e G4 permanecem pendentes.
+
+## 19/12/2026 · PE-09 v12 · Precisão ampliada e erro do procedimento completo
+
+[PR #47](https://github.com/keyzermoura/Estatistica/pull/47) sobre #46 · [Relatório e cinco CSV](https://github.com/keyzermoura/Estatistica/blob/1d70a17554ebee897d911a27b4774d5b29975af3/docs/auditoria/VM_PE09_V12.md)
+
+F02/F04 · Protocolo independente de cinco etapas até 4.999 sorteios. Nos 24 desafios, a largura mediana do intervalo de Monte Carlo caiu 35,15%, com 16 inconclusivos em cada versão e aumento de 41.376 para 104.976 sorteios. Mantido o protocolo original como padrão. O simulador separa revisão numérica, continuidade e encerramento inconclusivo.
+
+Em 400 estudos independentes com oito grupos e censura alvo de 30%, houve 16 rejeições falsas (4%), 380 não rejeições e quatro inconclusivos (1%). A taxa por cenário variou de 2% a 7%. Os intervalos ainda são amplos para confirmar controle em cada desenho.
+
+Próxima etapa proposta para revisão técnica com mais estudos por cenário, avaliação de potência contra hipóteses falsas e variação do número de grupos e da censura. Hierarquia experimental completa e aceite de G2, G3 e G4 pendentes. Sem mudança no parecer oficial.
+
+Verificação com 67 testes Python, 562 unitários, 34 Chromium e build com aviso de tamanho.
