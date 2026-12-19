@@ -160,6 +160,20 @@ for (const destructive of [false, true]) {
     await expect(rankTable.getByRole('row').nth(1).getByRole('cell')).toHaveText(
       destructive ? ['5', '1', '4', '1', '0'] : ['4', '1', '3', '1', '0'],
     );
+    if (destructive) {
+      await page.getByText('Simular precisão do bootstrap adaptativo').click();
+      for (const [n, hits] of [[199,10],[799,40],[1999,100]]) {
+        const step = page.getByRole('group',{name:n+' tentativas acumuladas'});
+        await step.getByLabel('Ajustes válidos').fill(String(n));
+        await step.getByLabel('Excedências').fill(String(hits));
+      }
+      await expect(page.getByText(/Inconclusivo\. O intervalo ainda/)).toBeVisible();
+      await page.getByLabel('Excedências').first().fill('0');
+      await expect(page.getByText(/O teste rejeita a variância candidata/)).toBeVisible();
+      await expect(page.getByLabel('Excedências')).toHaveCount(1);
+      await page.getByRole('button',{name:'Limpar simulação'}).click();
+      await expect(page.getByLabel('Ajustes válidos')).toHaveValue('');
+    }
     const diagnostic = page.waitForEvent('download', { timeout: 10000 });
     await page.getByRole('button', { name: 'Exportar diagnóstico JSON' }).click();
     const exportedReview = JSON.parse(await readFile(await (await diagnostic).path(), 'utf8'));

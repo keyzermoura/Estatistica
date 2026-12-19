@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ValidationBundle } from '../../lib/types';
 import { exportReview, lossReview } from '../../stats/lossReview';
+import { BootstrapPrecision } from './BootstrapPrecision';
 
 export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
   const [level, setLevel] = useState(0);
@@ -76,6 +77,7 @@ export function LossPanel({ bundle }: { bundle: ValidationBundle }) {
         </table>
       </div>
       <p className="mt-2 text-xs">Triagem pelos IDs do plano. “Observado” indica apenas a condição verificada. A taxa de perda isolada não autoriza a análise. Confira também os desvios da coleta e a adequação do modelo.</p>
+      <BootstrapPrecision key={JSON.stringify([bundle.validation.id,bundle.validation.version,bundle.design?.id])} />
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-right text-sm tabular-nums">
