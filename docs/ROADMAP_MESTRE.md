@@ -184,3 +184,13 @@ F02/F04 · Razão de verossimilhanças sob censura inferior de 30%, com 4, 8 e 1
 Manter em qualificação. A aproximação por tabela e o bootstrap ajustado por estudo concordaram em 36/36 casos predefinidos, mas em apenas 10/24 desafios selecionados perto do corte. Em 22/24 desafios, o intervalo de incerteza Monte Carlo incluiu 5%. Próxima etapa proposta com maior precisão perto do corte e outras taxas de censura. A hierarquia experimental completa e o aceite de G2, G3 e G4 seguem pendentes.
 
 Verificação local com 54 testes Python, 556 testes unitários e build com aviso de tamanho. Sem mudança no cálculo oficial.
+
+## 18/12/2026 · PE-09 v11 · Bootstrap adaptativo e triagem de precisão
+
+[PR #46](https://github.com/keyzermoura/Estatistica/pull/46) sobre #45 · [Relatório e três CSV](https://github.com/keyzermoura/Estatistica/blob/0a983d86ce4dde8de726840cb0a1a89b9f3d35f4/docs/auditoria/VM_PE09_V11.md)
+
+F02/F04 · Bootstrap adaptativo para a razão de verossimilhanças censurada com verificações aos 199, 799 e 1.999 sorteios acumulados e controle de Bonferroni por candidato. Avaliação de 36 estudos sob 5%, 10%, 20% e 30% de censura alvo, além de 24 desafios selecionados na v10. Em 168 trajetórias, 86.783 de 86.832 reamostragens válidas. Redução de 74,14% frente a executar 1.999 sorteios para todas. Nos desafios, 16/24 permaneceram inconclusivos.
+
+Simulador opcional de contagens acumuladas junto à matriz, sem alteração do parecer ou do JSON do estudo. As 230 etapas coincidiram com o cálculo Python. Verificação com 60 testes Python, 560 unitários, 34 Chromium e build com aviso de tamanho.
+
+Próxima etapa proposta para revisão técnica com uma campanha independente de maior precisão perto do corte, avaliação do erro do teste completo e extensão à hierarquia experimental. G2, G3 e G4 permanecem pendentes.
