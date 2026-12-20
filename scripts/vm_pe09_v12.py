@@ -41,10 +41,15 @@ def trial(case):
     rng = np.random.default_rng([SEED+1,int(panel=='challenge'),*params])
     meta = dict(panel=panel,groups=g,design='5-35' if u else '20-20',icc=i/100,study=j+1,
                 censored=int(sizes.sum()-np.isfinite(y).sum()))
+    return adaptive_trial(y,sizes,LIMIT,i/100,rng,meta)
+
+
+def adaptive_trial(y,sizes,limit,candidate,rng,meta):
+    """Run the five-look protocol under the candidate, independent of data truth."""
     try:
-        fun = objective(y,sizes,LIMIT)
+        fun = objective(y,sizes,limit)
         theta,free = unrestricted(fun,[np.nanmean(y),-.2,.05])
-        null,fixed = constrained(fun,i/100,theta)
+        null,fixed = constrained(fun,candidate,theta)
         observed = statistic(fixed,free)
     except ERRORS:
         return [dict(**meta,observed=None,attempts=0,valid=0,exceed=0,
@@ -52,10 +57,10 @@ def trial(case):
     path = []
     previous = valid = k = 0
     for n in LOOKS:
-        _,samples = generate(rng,sizes,LIMIT,null,n-previous)
+        _,samples = generate(rng,sizes,limit,null,n-previous)
         for sample in samples:
             try:
-                value = fast_lr(sample,sizes,LIMIT,i/100)
+                value = fast_lr(sample,sizes,limit,candidate)
             except ERRORS:
                 continue
             valid += 1
