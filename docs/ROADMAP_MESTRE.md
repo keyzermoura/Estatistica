@@ -214,3 +214,11 @@ Verificação com 67 testes Python, 562 unitários, 34 Chromium e build com avis
 F02/F04 · 140.000 avaliações, incluindo 1.000 estudos por cenário na grade principal com 4, 8 e 16 grupos e censura alvo de 5%, 10%, 20% e 30%. Erro tipo I de 3,4% a 6,4%. Potência de 6,8–14,7% para b = 0,01, 39,2–90,8% para 0,10 e 87,7–100% para 0,50. Com 160 leituras e censura de 30%, a repetição encontrou 68,95% em 8 × 20 para b = 0,10, sem superioridade estabelecida. Bootstrap adaptativo em 600 estudos da grade com 586/588 decisões concordantes, 11 inconclusivos e uma falha numérica.
 
 Passaram 77 testes Python, 562 unitários, 35 de navegador (um em repetição isolada após timeout) e build. Próxima etapa de pesquisa prevê ampliar a verificação adaptativa em desenhos desbalanceados e dimensionar estudos para efeitos pequenos. G2/G3/G4 pendentes. Sem alteração no motor oficial.
+
+## 20/12/2026 · PE-09 v14 · Dimensionamento e matriz de potência sob censura
+
+[PR #49](https://github.com/keyzermoura/Estatistica/pull/49) sobre #48 · [Relatório e dados](https://github.com/keyzermoura/Estatistica/blob/a794c8274c0d42504d498a59c18ff409d253f2a3/docs/auditoria/VM_PE09_V14.md)
+
+F02/F04 · Matriz experimental de 30 cenários integrada ao painel de perdas. Em 32.994 avaliações com censura de 30% e ICC alternativa de 1%, os desenhos 24 × 190 e 32 × 150 atenderam às metas de 80% e 90%, com potência de 95,95% e 95,70%. O primeiro perdeu duas calibrações. Apenas o segundo não teve falhas em nenhuma etapa. A campanha não determina o mínimo amostral. Bootstrap em 480 estudos de grupos 5/35 com 459 concordâncias em 460 decisões comparáveis, 18 inconclusivos e duas falhas numéricas.
+
+Passaram 82 testes Python, 562 unitários, quatro de navegador do planejamento e build. Sem mudança no parecer. G2/G3/G4 pendentes. A próxima etapa prevê investigar falhas numéricas, refinar a busca perto de 80% e 90% e confirmar os candidatos com nova calibração e bootstrap ajustado.
