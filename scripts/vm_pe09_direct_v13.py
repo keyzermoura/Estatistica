@@ -24,13 +24,13 @@ def trial(case):
     return adaptive_trial(y,sizes,limit,0.,rng,meta)[-1]
 
 
-def summary(rows):
+def summary(rows,cases=CASES,effects=(0,10)):
     with (ROOT/'VM_PE09_NULL_v13.csv').open(encoding='utf8') as stream:
         cuts = {(int(r['groups']),r['design'],int(r['target'])):float(r['critical'])
                 for r in csv.DictReader(stream)}
-    for g,u,rate in CASES:
+    for g,u,rate in cases:
         name = '5-35' if u else '20-20'
-        for i in (0,10):
+        for i in effects:
             batch = [r for r in rows if r['groups']==g and r['design']==name and
                      r['target']==rate and r['truth']==i/100]
             states = {s:sum(r['state']==s for r in batch)
