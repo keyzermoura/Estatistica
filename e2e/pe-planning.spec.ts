@@ -191,6 +191,13 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
     expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
     await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
+    await page.getByText('Potência para efeito pequeno · PE-09 v14').click();
+    const matrix = page.getByRole('table',{name:'Metas de potência por desenho'});
+    await expect(matrix.locator('tbody tr')).toHaveCount(12);
+    await expect(matrix).toContainText('16 × 270');
+    await page.getByLabel('Censura simulada').selectOption('5');
+    await expect(matrix.locator('tbody tr')).toHaveCount(6);
+    await expect(matrix).not.toContainText('16 × 270');
     expect(exportedReview.review.eligibility).toMatchObject({unusable:143,scientificApproval:false});
     expect(exportedReview.review.eligibility.lossPercent).toBeCloseTo(100*143/144);
     await expect(page.getByRole('table',{name:'Maior perda dentro de cada fator'})).toContainText('100%');

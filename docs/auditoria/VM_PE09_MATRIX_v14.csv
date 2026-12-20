@@ -1,0 +1,31 @@
+groups,design,target,total,source,type1,power,calibrationLost,failures,low,high,goal80,goal90,bootstrap,rejected,unresolved
+16,190-190,30,3040,SIZE_v14,0.0386666667,0.872,0,1,0.8565614517,0.8863385023,rever erro I,rever erro I,,,
+16,270-270,30,4320,SIZE_v14,0.0506666667,0.9525,0,4,0.9422429973,0.9614024537,rever ajuste,rever ajuste,,,
+32,110-110,30,3520,SIZE_v14,0.0526666667,0.8565,0,1,0.8403632892,0.8715835769,rever ajuste,rever ajuste,,,
+32,150-150,30,4800,SIZE_v14,0.0446666667,0.957,0,0,0.9471655822,0.9654641956,atingida,atingida,,,
+24,135-135,30,3240,SIZE_v14,0.0566666667,0.8585,1,1,0.8424497714,0.8734910577,rever ajuste,rever ajuste,,,
+24,190-190,30,4560,SIZE_v14,0.0453333333,0.9595,2,0,0.949911451,0.9677094434,atingida,atingida,,,
+4,20-20,5,80,POWER_v13,0.044,0.076,0,0,0.0603436612,0.0942043236,insuficiente,insuficiente,,,
+4,20-20,10,80,POWER_v13,0.047,0.08,0,0,0.0639419828,0.098579779,insuficiente,insuficiente,,,
+4,20-20,20,80,POWER_v13,0.041,0.072,0,0,0.0567586876,0.0898157492,insuficiente,insuficiente,,,
+4,20-20,30,80,POWER_v13,0.034,0.068,0,0,0.0531880998,0.0854130502,rever erro I,rever erro I,,,
+4,5-35,5,80,POWER_v13,0.048,0.089,2,1,0.0720824645,0.1083810001,rever ajuste,rever ajuste,,,
+4,5-35,10,80,POWER_v13,0.043,0.081,2,2,0.0648435397,0.099671699,rever ajuste,rever ajuste,,,
+4,5-35,20,80,POWER_v13,0.046,0.088,5,0,0.0711751343,0.107294765,insuficiente,insuficiente,,,
+4,5-35,30,80,POWER_v13,0.041,0.073,4,6,0.0576536252,0.0909141754,rever ajuste,rever ajuste,,,
+8,20-20,5,160,POWER_v13,0.058,0.123,0,0,0.1032769096,0.1449722387,insuficiente,insuficiente,,,
+8,20-20,10,160,POWER_v13,0.058,0.121,0,0,0.1014258072,0.1428357627,insuficiente,insuficiente,,,
+8,20-20,20,160,POWER_v13,0.059,0.12,0,0,0.1005009237,0.1417668638,insuficiente,insuficiente,,,
+8,20-20,30,160,POWER_v13,0.052,0.108,0,0,0.089439033,0.1289037609,insuficiente,insuficiente,,,
+8,5-35,5,160,POWER_v13,0.054,0.132,0,0,0.111628013,0.1545654466,insuficiente,insuficiente,60,10,3
+8,5-35,10,160,POWER_v13,0.054,0.125,0,0,0.1051297616,0.1471069828,insuficiente,insuficiente,,,
+8,5-35,20,160,POWER_v13,0.058,0.121,0,0,0.1014258072,0.1428357627,insuficiente,insuficiente,,,
+8,5-35,30,160,POWER_v13,0.057,0.116,0,0,0.0968059553,0.1374867505,insuficiente,insuficiente,60,7,2
+16,20-20,5,320,POWER_v13,0.049,0.122,0,0,0.1023511374,0.1439042194,insuficiente,insuficiente,,,
+16,20-20,10,320,POWER_v13,0.064,0.138,0,0,0.1172135823,0.1609429216,insuficiente,insuficiente,,,
+16,20-20,20,320,POWER_v13,0.054,0.119,0,0,0.0995764918,0.140697518,insuficiente,insuficiente,,,
+16,20-20,30,320,POWER_v13,0.05,0.111,0,0,0.0921979072,0.1321260618,insuficiente,insuficiente,,,
+16,5-35,5,320,POWER_v13,0.054,0.147,0,0,0.1256172111,0.1704840799,insuficiente,insuficiente,60,7,3
+16,5-35,10,320,POWER_v13,0.051,0.146,0,0,0.1246820383,0.1694253755,insuficiente,insuficiente,,,
+16,5-35,20,320,POWER_v13,0.054,0.143,0,0,0.1218786429,0.1662471566,insuficiente,insuficiente,,,
+16,5-35,30,320,POWER_v13,0.049,0.136,0,0,0.1153501776,0.1588186309,insuficiente,insuficiente,60,5,5
