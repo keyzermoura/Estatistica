@@ -206,3 +206,11 @@ Em 400 estudos independentes com oito grupos e censura alvo de 30%, houve 16 rej
 Próxima etapa proposta para revisão técnica com mais estudos por cenário, avaliação de potência contra hipóteses falsas e variação do número de grupos e da censura. Hierarquia experimental completa e aceite de G2, G3 e G4 pendentes. Sem mudança no parecer oficial.
 
 Verificação com 67 testes Python, 562 unitários, 34 Chromium e build com aviso de tamanho.
+
+## 20/12/2026 · PE-09 v13 · Potência sob censura e distribuição de leituras
+
+[PR #48](https://github.com/keyzermoura/Estatistica/pull/48) sobre #47 · [Relatório, painel e sete CSV](https://github.com/keyzermoura/Estatistica/blob/f069ae60a5638c5537edbb75a8d4a1f5cb376978/docs/auditoria/VM_PE09_V13.md)
+
+F02/F04 · 140.000 avaliações, incluindo 1.000 estudos por cenário na grade principal com 4, 8 e 16 grupos e censura alvo de 5%, 10%, 20% e 30%. Erro tipo I de 3,4% a 6,4%. Potência de 6,8–14,7% para b = 0,01, 39,2–90,8% para 0,10 e 87,7–100% para 0,50. Com 160 leituras e censura de 30%, a repetição encontrou 68,95% em 8 × 20 para b = 0,10, sem superioridade estabelecida. Bootstrap adaptativo em 600 estudos da grade com 586/588 decisões concordantes, 11 inconclusivos e uma falha numérica.
+
+Passaram 77 testes Python, 562 unitários, 35 de navegador (um em repetição isolada após timeout) e build. Próxima etapa de pesquisa prevê ampliar a verificação adaptativa em desenhos desbalanceados e dimensionar estudos para efeitos pequenos. G2/G3/G4 pendentes. Sem alteração no motor oficial.
