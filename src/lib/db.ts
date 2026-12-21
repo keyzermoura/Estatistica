@@ -8,11 +8,14 @@
 
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import { get, set, del } from 'idb-keyval';
-import { initializeSchema } from './schema';
+import { get, set, del, setMany } from 'idb-keyval';
+import { initializeSchema, getSchemaVersion, LATEST_SCHEMA_VERSION } from './schema';
 import { PersistenceController } from './persistenceController';
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
+const MIGRATION_BACKUP_KEY = STORAGE_KEY + '.pre-v7';
+const IMPORT_BACKUP_KEY = STORAGE_KEY + '.pre-import';
+let importing = false;
 let SQL: SqlJsStatic | null = null;
 let database: Database | null = null;
 let initialization: Promise<Database> | null = null;
@@ -27,7 +30,7 @@ function newController(): PersistenceController {
 let txDepth = 0;
 let mutationGuard: () => void = () => {};
 export function setMutationGuard(guard: () => void): void { mutationGuard = guard; }
-function assertMutationAllowed(): void { mutationGuard(); }
+function assertMutationAllowed(): void { if (importing) throw new Error('Importação em andamento'); mutationGuard(); }
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
@@ -133,9 +136,14 @@ async function initializeDatabase(): Promise<Database> {
     const persisted = await get<Uint8Array>(STORAGE_KEY);
     candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
     candidate.run('PRAGMA foreign_keys = ON');
+    const previousVersion = getSchemaVersion(candidate);
     initializeSchema(candidate);
     // Não publicar a instância até confirmar a gravação do schema.
-    await set(STORAGE_KEY, candidate.export());
+    if (persisted?.byteLength && previousVersion < LATEST_SCHEMA_VERSION) {
+      await setMany([[MIGRATION_BACKUP_KEY, persisted], [STORAGE_KEY, candidate.export()]]);
+    } else {
+      await set(STORAGE_KEY, candidate.export());
+    }
     database = candidate;
     candidate = null;
     controller = newController();
@@ -192,15 +200,46 @@ export function exportDatabase(): Uint8Array {
 
 export async function importDatabase(bytes: Uint8Array): Promise<void> {
   assertMutationAllowed();
-  if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  const next = new SQL.Database(bytes);
-  next.run('PRAGMA foreign_keys = ON');
-  initializeSchema(next);
-  database = next;
-  txDepth = 0;
-  controller.mark();
-  await persist();
-  listeners.forEach((listener) => listener());
+  if (txDepth !== 0) throw new Error('Importação durante transação');
+  importing = true;
+  let next: Database | null = null;
+  try {
+    if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    next = new SQL.Database(bytes);
+    next.run('PRAGMA foreign_keys = ON');
+    initializeSchema(next);
+    const serialized = next.export();
+    const check = new SQL.Database(serialized);
+    try { initializeSchema(check); } finally { check.close(); }
+    await flush();
+    const previous = database;
+    if (!memoryOnly) {
+      setPersistenceStatus('saving');
+      const backup = previous?.export() ?? await get<Uint8Array>(STORAGE_KEY);
+      if (backup?.byteLength) {
+        await setMany([[IMPORT_BACKUP_KEY, backup], [STORAGE_KEY, serialized]]);
+      } else {
+        await set(STORAGE_KEY, serialized);
+      }
+    }
+    database = next;
+    next = null;
+    controller = newController();
+    txDepth = 0;
+    previous?.close();
+    setPersistenceStatus(memoryOnly ? 'memory_only' : 'saved');
+  } catch (error) {
+    next?.close();
+    setPersistenceStatus(memoryOnly ? 'memory_only' : 'error');
+    throw error;
+  } finally {
+    importing = false;
+  }
+  listeners.forEach(listener => listener());
+}
+
+export async function exportRecoveryBackup(kind: 'migration' | 'import'): Promise<Uint8Array | undefined> {
+  return get<Uint8Array>(kind === 'migration' ? MIGRATION_BACKUP_KEY : IMPORT_BACKUP_KEY);
 }
 
 export async function resetDatabase(): Promise<void> {
