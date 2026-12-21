@@ -1,4 +1,4 @@
-import { precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
+import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -134,6 +134,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     try {
       if (!precisionEvidence.sd.trim()) throw new Error('Informe o desvio-padrão do estudo.');
       const p = precisionEvidence;
+      assertPrecisionUnit(p.unit, bundle.method.unit ?? '');
       const item = precisionContributionFromEvidence({
         studyId:p.studyId, evidenceId:p.evidenceId, unit:p.unit, sd:Number(p.sd),
         studyDof:p.df.trim() ? Number(p.df) : null,
