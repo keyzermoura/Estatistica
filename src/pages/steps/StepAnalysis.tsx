@@ -1,4 +1,4 @@
-import { diagnoseContributionCoverage, type ContributionCoverage } from '../../stats/uncertaintyOverlap';
+import { diagnoseContributionCoverage } from '../../stats/uncertaintyOverlap';
 import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -129,10 +129,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   );
 
   const [items, setItems] = useState<UncertaintyItem[]>(bundle.uncertainty);
-  const [coverage, setCoverage] = useState<ContributionCoverage[]>([]);
   const coverageFindings = useMemo(() => diagnoseContributionCoverage(items.map(item =>
-    coverage.find(entry => entry.id === item.id) ?? {id:item.id,studyId:'',evidenceId:'',effects:[]}
-  )), [items,coverage]);
+    item.evidence ? {id:item.id,studyId:item.evidence.studyId,evidenceId:item.evidence.evidenceId,effects:item.evidence.effects} : {id:item.id,studyId:'',evidenceId:'',effects:[]}
+  )), [items]);
   const [declaredEffects, setDeclaredEffects] = useState('');
   const [precisionEvidence, setPrecisionEvidence] = useState({studyId:'', evidenceId:'', unit:'', sd:'', df:'', target:'individual', n:'', justification:''});
   const addEvidencePrecision = () => {
@@ -149,12 +148,12 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       const id = uid('u');
       const effects = [...new Set(declaredEffects.split(',').map(e=>e.trim()).filter(Boolean))];
       if (!effects.length) throw new Error('Declare os efeitos contemplados pelo estudo.');
-      setCoverage(prev => [...prev,{id,studyId:p.studyId,evidenceId:p.evidenceId,effects}]);
       setItems(prev => [...prev, {
         id, validationId:bundle.validation.id, source:item.source, type:item.type,
         distribution:item.distribution, value:item.value, divisor:item.divisor ?? 1,
         sensitivity:item.sensitivity ?? 1, stdUncertainty:item.value/(item.divisor ?? 1),
         dof:item.dof ?? null, notes:item.notes ?? '',
+        evidence:{studyId:p.studyId,evidenceId:p.evidenceId,unit:p.unit,effects,target:p.target==='individual'?'individual':'mean',n:p.target==='individual'?1:Number(p.n),independenceJustification:p.justification,studySd:Number(p.sd),studyDof:p.df.trim()?Number(p.df):null},
       }]);
       toast.push('Contribuição adicionada ao rascunho. Revise unidade, evidências e possível dupla contagem antes de salvar.');
     } catch (error) {
@@ -209,7 +208,6 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
   useEffect(() => {
     setItems(bundle.uncertainty);
-    setCoverage([]);
   }, [bundle.uncertainty]);
 
   useEffect(() => {
@@ -1048,7 +1046,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
             </> : null}
           </div>
           <label className="block text-sm">Efeitos contemplados (separados por vírgula; ex.: repetibilidade, analista, dia)<input className="block w-full rounded border p-2" value={declaredEffects} onChange={e=>setDeclaredEffects(e.target.value)}/></label>
-          <p className="text-sm">Cobertura declarada apenas nesta sessão; ainda não persistida.</p>
+          <p className="text-sm">Cobertura declarada será armazenada ao salvar o orçamento.</p>
           {coverageFindings.length ? <div role="status" className="rounded border p-2 text-sm">
             <strong>Diagnóstico preliminar de cobertura</strong>
             {coverageFindings.map((f,i)=><p key={i}>{f.kind==='duplicate_evidence'?'Possível duplicidade de evidência':f.kind==='possible_overlap'?'Possível sobreposição':'Cobertura desconhecida'}: {f.ids.map(id=>items.find(item=>item.id===id)?.source || id).join(' × ')} {f.effects.join(', ')}</p>)}
