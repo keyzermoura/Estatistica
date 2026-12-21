@@ -191,11 +191,15 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
     expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
     await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
-    await page.getByText('Potência para efeito pequeno · PE-09 v14').click();
+    await page.getByText('Potência para efeito pequeno · PE-09 v15').click();
+    const confirmation = page.getByRole('table',{name:/Duas calibrações independentes/});
+    await expect(confirmation.locator('tbody tr')).toHaveCount(8);
+    await expect(confirmation).toContainText('24 × 165');
     const matrix = page.getByRole('table',{name:'Metas de potência por desenho'});
     await expect(matrix.locator('tbody tr')).toHaveCount(12);
     await expect(matrix).toContainText('16 × 270');
     await page.getByLabel('Censura simulada').selectOption('5');
+    await expect(confirmation).toHaveCount(0);
     await expect(matrix.locator('tbody tr')).toHaveCount(6);
     await expect(matrix).not.toContainText('16 × 270');
     expect(exportedReview.review.eligibility).toMatchObject({unusable:143,scientificApproval:false});

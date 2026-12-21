@@ -1,12 +1,21 @@
 """Analytic score of the censored Gaussian likelihood in PE-09 v6."""
 import numpy as np
 from scipy.optimize import minimize
-from scipy.special import log_ndtr
+from scipy.special import log_ndtr, erfcx
 from vm_pe09_v6 import rule
 from vm_pe09_v10 import lr, statistic, ERRORS
 
 
-def score(y,sizes,limit):
+def mills(z,cdf):
+    # Avoid subtracting two large log tails when the optimizer explores tiny scales.
+    left = z < -8
+    out = np.empty_like(z)
+    out[left] = np.sqrt(2/np.pi)/erfcx(-z[left]/np.sqrt(2))
+    out[~left] = np.exp(-.5*z[~left]**2-cdf[~left])/np.sqrt(2*np.pi)
+    return out
+
+
+def score(y,sizes,limit,stable=False):
     # Inputs are generated internally. Outside sizes, NaN is padding.
     m = np.isfinite(y).sum(1)
     n = m.sum()
@@ -29,6 +38,14 @@ def score(y,sizes,limit):
         grad = np.array([-r.sum(),n-ss/e+np.sum(t-1-t*d*r),.5*term.sum()])
         # Conditional CDF argument after analytically integrating observed values.
         center = (limit-mu-(1-t)*d)/s
+        if stable and b==0:
+            c = log_ndtr(center)
+            a = k*mills(center,c)
+            val -= np.dot(k,c)
+            grad[0] += a.sum()/s
+            grad[1] += np.dot(a,center)
+            grad[2] += np.sum(a*r/s-.5*(a*a-a*mills(center,c)-a*center)/e)
+            return val,grad
         noise = np.sqrt(b/v)[:,None]*nodes
         z = center[:,None]-noise
         cdf = log_ndtr(z)
@@ -37,7 +54,10 @@ def score(y,sizes,limit):
         prob = np.exp(mass-peak[:,None])
         total = prob.sum(1)
         val -= np.sum(peak+np.log(total))
-        derivative = k[:,None]*(prob/total[:,None])*np.exp(-.5*z*z-cdf)/np.sqrt(2*np.pi)
+        if stable:
+            derivative = k[:,None]*(prob/total[:,None])*mills(z,cdf)
+        else:
+            derivative = k[:,None]*(prob/total[:,None])*np.exp(-.5*z*z-cdf)/np.sqrt(2*np.pi)
         a = derivative.sum(1)
         h = (derivative*noise).sum(1)
         grad[0] += np.sum(a*t/s)
