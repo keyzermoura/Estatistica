@@ -42,7 +42,7 @@ export const uncertaintyAnalysis: AnalysisModule = ({ parameter, criteria, conte
   const isDofIncomplete = result.dofComplete === false;
   const verdict = isDofIncomplete ? 'not_evaluated' : evaluated.verdict;
   const dofIncompleteNote = isDofIncomplete
-    ? 'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).'
+    ? 'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes ou inválidos, ou fontes Tipo B com graus de liberdade explícitos inválidos, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).'
     : null;
   return {
     key: parameter.key,
@@ -52,7 +52,7 @@ export const uncertaintyAnalysis: AnalysisModule = ({ parameter, criteria, conte
     summary: parameterSummary(
       parameter.label,
       verdict,
-      `u_c = ${result.combined.toPrecision(4)}; U = ${result.expanded.toPrecision(4)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${result.coverageFactor.toFixed(3)}${isDofIncomplete ? ' provisório' : ''}, ν_eff ≈ ${result.effectiveDof?.toFixed(1) ?? (isDofIncomplete ? '— [incompleto]' : '—')}).${isDofIncomplete ? ' GL Tipo A ausentes: conformidade não avaliada.' : ''}`,
+      `u_c = ${result.combined.toPrecision(4)}; U = ${result.expanded.toPrecision(4)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${result.coverageFactor.toFixed(3)}${isDofIncomplete ? ' provisório' : ''}, ν_eff ≈ ${result.effectiveDof?.toFixed(1) ?? (isDofIncomplete ? '— [incompleto]' : '—')}).${isDofIncomplete ? ' GL Tipo A ausentes ou inválidos, ou GL Tipo B inválidos: conformidade não avaliada.' : ''}`,
     ),
     metrics: [
       buildMetric(parameter, 'expanded', result.expanded, criteria, 'U = k·u_c', result.reference),
