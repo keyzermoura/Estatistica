@@ -222,3 +222,13 @@ Passaram 77 testes Python, 562 unitários, 35 de navegador (um em repetição is
 F02/F04 · Matriz experimental de 30 cenários integrada ao painel de perdas. Em 32.994 avaliações com censura de 30% e ICC alternativa de 1%, os desenhos 24 × 190 e 32 × 150 atenderam às metas de 80% e 90%, com potência de 95,95% e 95,70%. O primeiro perdeu duas calibrações. Apenas o segundo não teve falhas em nenhuma etapa. A campanha não determina o mínimo amostral. Bootstrap em 480 estudos de grupos 5/35 com 459 concordâncias em 460 decisões comparáveis, 18 inconclusivos e duas falhas numéricas.
 
 Passaram 82 testes Python, 562 unitários, quatro de navegador do planejamento e build. Sem mudança no parecer. G2/G3/G4 pendentes. A próxima etapa prevê investigar falhas numéricas, refinar a busca perto de 80% e 90% e confirmar os candidatos com nova calibração e bootstrap ajustado.
+
+## 20/12/2026 · PE-09 v15 · Estabilidade numérica e confirmação independente
+
+[PR #50](https://github.com/keyzermoura/Estatistica/pull/50) sobre #49 · [Relatório e dados](https://github.com/keyzermoura/Estatistica/blob/2706b0d9833cb891c384c18b8e90c049dc85326d/docs/auditoria/VM_PE09_V15.md)
+
+F02/F04 · Recuperados dez ajustes, 11 reajustes internos e dois estudos desbalanceados da v14. Com ICC alternativa de 1% e censura de 30%, duas rodadas independentes totalizaram 87.984 avaliações em oito desenhos. Menores totais que passaram na triagem para 80% e 90% foram 24 × 120 e 24 × 165, respectivamente. O painel de perdas exibe as duas rodadas e mantém o histórico. Sem alteração no parecer.
+
+O bootstrap adaptativo teve 141.680 reajustes válidos em 320 estudos novos, dez inconclusivos e nenhuma falha numérica. Com 20 estudos por hipótese e desenho, ainda falta precisão para certificar as metas pelo procedimento adaptativo. Próxima etapa prevê ampliar a amostra externa nos dois candidatos e investigar os casos limítrofes 32 × 95 e 32 × 130. G2/G3/G4 pendentes.
+
+Passaram 88 testes Python, 562 unitários, quatro testes de navegador do planejamento e build com aviso de tamanho do pacote.
