@@ -1,3 +1,4 @@
+import { precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -127,6 +128,29 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   );
 
   const [items, setItems] = useState<UncertaintyItem[]>(bundle.uncertainty);
+  const [precisionEvidence, setPrecisionEvidence] = useState({studyId:'', evidenceId:'', unit:'', sd:'', df:'', target:'individual', n:'', justification:''});
+  const addEvidencePrecision = () => {
+    if (locked) return;
+    try {
+      if (!precisionEvidence.sd.trim()) throw new Error('Informe o desvio-padrão do estudo.');
+      const p = precisionEvidence;
+      const item = precisionContributionFromEvidence({
+        studyId:p.studyId, evidenceId:p.evidenceId, unit:p.unit, sd:Number(p.sd),
+        studyDof:p.df.trim() ? Number(p.df) : null,
+        target:p.target === 'individual' ? {kind:'individual'} : {kind:'independent_mean',n:Number(p.n),independenceJustification:p.justification},
+      });
+      setItems(prev => [...prev, {
+        id:uid('u'), validationId:bundle.validation.id, source:item.source, type:item.type,
+        distribution:item.distribution, value:item.value, divisor:item.divisor ?? 1,
+        sensitivity:item.sensitivity ?? 1, stdUncertainty:item.value/(item.divisor ?? 1),
+        dof:item.dof ?? null, notes:item.notes ?? '',
+      }]);
+      toast.push('Contribuição adicionada ao rascunho. Revise unidade, evidências e possível dupla contagem antes de salvar.');
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Evidência inválida.', 'danger');
+    }
+  };
+
   const [savingUncertainty, setSavingUncertainty] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [conformityRule, setConformityRule] = useState<NonNullable<ReportConfig['conformityRule']>>(
@@ -997,6 +1021,23 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         />
       ) : null}
 
+      {activeTab === 'uncertainty' && !locked ? (
+        <section className="rounded-lg border p-4 space-y-3">
+          <h3 className="font-semibold">Contribuição de precisão com evidência</h3>
+          <p className="text-sm">Informe dados do estudo na unidade do mensurando. A inclusão não comprova independência nem ausência de dupla contagem.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([['studyId','Identificador do estudo'],['evidenceId','Identificador da evidência'],['unit','Unidade'],['sd','Desvio-padrão'],['df','GL do estudo (vazio se desconhecido)']] as const).map(([key,label])=>(
+              <label key={key} className="text-sm">{label}<input className="block w-full rounded border p-2" value={precisionEvidence[key]} onChange={e=>setPrecisionEvidence(p=>({...p,[key]:e.target.value}))}/></label>
+            ))}
+            <label className="text-sm">Resultado reportado<select className="block w-full rounded border p-2" value={precisionEvidence.target} onChange={e=>setPrecisionEvidence(p=>({...p,target:e.target.value}))}><option value="individual">Individual</option><option value="mean">Média independente</option></select></label>
+            {precisionEvidence.target === 'mean' ? <>
+              <label className="text-sm">Número de resultados<input className="block w-full rounded border p-2" value={precisionEvidence.n} onChange={e=>setPrecisionEvidence(p=>({...p,n:e.target.value}))}/></label>
+              <label className="text-sm">Justificativa de independência<input className="block w-full rounded border p-2" value={precisionEvidence.justification} onChange={e=>setPrecisionEvidence(p=>({...p,justification:e.target.value}))}/></label>
+            </> : null}
+          </div>
+          <button type="button" className="rounded border px-3 py-2" onClick={addEvidencePrecision}>Adicionar contribuição ao rascunho</button>
+        </section>
+      ) : null}
       {activeTab === 'uncertainty' ? (
         <AnalysisUncertaintyTab
           items={items}
