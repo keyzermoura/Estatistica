@@ -483,18 +483,25 @@ export function computeTopDownUncertainty(
   if (!Number.isFinite(input.intermediatePrecisionSd) || input.intermediatePrecisionSd < 0) {
     throw new Error('O desvio-padrão de precisão intermediária u(Rw) deve ser um número não negativo.');
   }
-  const nPairs = Math.min(input.measuredValues.length, input.referenceValues.length);
-  const diffs: number[] = [];
-  for (let i = 0; i < nPairs; i++) {
-    const m = input.measuredValues[i];
-    const r = input.referenceValues[i];
-    if (Number.isFinite(m) && Number.isFinite(r)) {
-      diffs.push(m - r);
-    }
+  if (input.measuredValues.length !== input.referenceValues.length) {
+    throw new Error('Quantidades de valores medidos e de referência incompatíveis.');
   }
-  const refUn = (input.referenceUncertainties ?? []).filter(
-    (u) => Number.isFinite(u) && u > 0,
-  );
+  const nPairs = input.measuredValues.length;
+  if (nPairs < 2) throw new Error('São necessários pelo menos dois pares para estimar a dispersão da tendência.');
+  const diffs = input.measuredValues.map((m, i) => {
+    const r = input.referenceValues[i];
+    if (!Number.isFinite(m) || !Number.isFinite(r) || !Number.isFinite(m-r)) {
+      throw new Error(`Par medido × referência inválido na posição ${i + 1}.`);
+    }
+    return m-r;
+  });
+  const refUn = input.referenceUncertainties ?? [];
+  if (!refUn.length || refUn.some(u => !Number.isFinite(u) || u <= 0)) {
+    throw new Error('Informe incertezas expandidas de referência positivas e finitas.');
+  }
+  if (input.refCoverageFactor !== undefined && (!Number.isFinite(input.refCoverageFactor) || input.refCoverageFactor <= 0)) {
+    throw new Error('Fator de abrangência da referência inválido.');
+  }
   const uRef = refUn.length
     ? Math.sqrt(refUn.reduce((acc, u) => acc + (u / kRef) ** 2, 0) / refUn.length)
     : 0;
