@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { precisionContributionFromEvidence, type PrecisionEvidence } from './uncertaintyEvidence';
+import { assertPrecisionUnit, precisionContributionFromEvidence, type PrecisionEvidence } from './uncertaintyEvidence';
 import { computeUncertainty } from './uncertainty';
 
 const base: PrecisionEvidence = {studyId:'EST-01', evidenceId:'REF-01', unit:'mm', sd:0.03, studyDof:60, target:{kind:'individual'}};
@@ -24,4 +24,10 @@ describe('VM-SEFI precision evidence', () => {
   it('preserves incomplete degrees of freedom', () => {
     expect(computeUncertainty([precisionContributionFromEvidence({...base,studyDof:null})]).dofComplete).toBe(false);
   });
+});
+
+describe('VM-SEFI unit compatibility', () => {
+  it('accepts identical units',()=>expect(()=>assertPrecisionUnit('mm','mm')).not.toThrow());
+  it('accepts surrounding whitespace',()=>expect(()=>assertPrecisionUnit(' mm ','mm')).not.toThrow());
+  it.each([['mm','N'],['cm','mm'],['','mm'],['mm',''],['MPa','mPa']])('rejects %s versus %s',(a,b)=>expect(()=>assertPrecisionUnit(a,b)).toThrow());
 });
