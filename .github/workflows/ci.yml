@@ -24,6 +24,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: VM-SEFI consumer inventory
+        if: github.ref == 'refs/heads/fix/vm-sefi-c01-c04-integridade'
+        run: |
+          git rev-parse HEAD
+          git grep -n -E 'typeAFromPrecision|computeTopDownUncertainty|dofComplete|ev_pct|uncertaintyItems' -- src || test "$?" -eq 1
+
+      - name: VM-SEFI dependency security diagnostic
+        if: github.ref == 'refs/heads/fix/vm-sefi-c01-c04-integridade'
+        run: |
+          npm audit --json > vm-sefi-audit.json || true
+          node -e 'const a=require("./vm-sefi-audit.json"); if(a.error || !a.metadata) { console.error(a.error || "Missing audit metadata"); process.exit(1); } console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2));'
+        continue-on-error: true
+
       - name: Typecheck
         run: npx tsc -b
 
