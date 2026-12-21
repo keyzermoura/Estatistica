@@ -1,0 +1,152 @@
+[
+  {
+    "m": 120,
+    "goal": 0.8,
+    "minimum": 295,
+    "assurance": 0.6782898498644236,
+    "primary": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 6,
+        "low": 0.008857361276904578,
+        "rate": 0.024,
+        "high": 0.05150326110530953,
+        "half": 0.021322949914202475,
+        "precise": true,
+        "unresolved": 4
+      },
+      "power": {
+        "n": 350,
+        "reject": 276,
+        "low": 0.7420056803707573,
+        "rate": 0.7885714285714286,
+        "high": 0.830177937316671,
+        "half": 0.04408612847295684,
+        "precise": false,
+        "unresolved": 4
+      }
+    },
+    "independent": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 7,
+        "low": 0.011330013795658534,
+        "rate": 0.028,
+        "high": 0.05683724527305365,
+        "half": 0.02275361573869756,
+        "precise": true,
+        "unresolved": 3
+      },
+      "power": {
+        "n": 350,
+        "reject": 277,
+        "low": 0.7450491668799882,
+        "rate": 0.7914285714285715,
+        "high": 0.8327986188368572,
+        "half": 0.0438747259784345,
+        "precise": false,
+        "unresolved": 3
+      }
+    },
+    "upper": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 10,
+        "low": 0.019345498505149102,
+        "rate": 0.04,
+        "high": 0.07232935549038065,
+        "half": 0.026491928492615772,
+        "precise": true,
+        "unresolved": 0
+      },
+      "power": {
+        "n": 350,
+        "reject": 280,
+        "low": 0.7541986200925997,
+        "rate": 0.8,
+        "high": 0.840641389903837,
+        "half": 0.04322138490561861,
+        "precise": false,
+        "unresolved": 0
+      }
+    }
+  },
+  {
+    "m": 165,
+    "goal": 0.9,
+    "minimum": 189,
+    "assurance": 0.11682295063661684,
+    "primary": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 10,
+        "low": 0.019345498505149102,
+        "rate": 0.04,
+        "high": 0.07232935549038065,
+        "half": 0.026491928492615772,
+        "precise": true,
+        "unresolved": 7
+      },
+      "power": {
+        "n": 200,
+        "reject": 182,
+        "low": 0.8614917915262039,
+        "rate": 0.91,
+        "high": 0.9457857455439397,
+        "half": 0.04214697700886788,
+        "precise": false,
+        "unresolved": 5
+      }
+    },
+    "independent": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 10,
+        "low": 0.019345498505149102,
+        "rate": 0.04,
+        "high": 0.07232935549038065,
+        "half": 0.026491928492615772,
+        "precise": true,
+        "unresolved": 7
+      },
+      "power": {
+        "n": 200,
+        "reject": 184,
+        "low": 0.8733351439779183,
+        "rate": 0.92,
+        "high": 0.9535823916004219,
+        "half": 0.040123623811251785,
+        "precise": false,
+        "unresolved": 3
+      }
+    },
+    "upper": {
+      "state": "inconclusiva",
+      "null": {
+        "n": 250,
+        "reject": 17,
+        "low": 0.0401084949153655,
+        "rate": 0.068,
+        "high": 0.10664383604137125,
+        "half": 0.03326767056300287,
+        "precise": false,
+        "unresolved": 0
+      },
+      "power": {
+        "n": 200,
+        "reject": 187,
+        "low": 0.8914127634961823,
+        "rate": 0.935,
+        "high": 0.964939291343018,
+        "half": 0.03676326392341789,
+        "precise": true,
+        "unresolved": 0
+      }
+    }
+  }
+]

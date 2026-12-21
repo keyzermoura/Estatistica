@@ -191,7 +191,18 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
     expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
     await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
-    await page.getByText('Potência para efeito pequeno · PE-09 v16').click();
+    await page.getByText('Potência para efeito pequeno · PE-09 v17').click();
+    const precision = page.getByRole('region',{name:'Precisão externa e inconclusivos'});
+    await expect(precision.getByRole('article')).toHaveCount(2);
+    await expect(precision).toContainText('295 rejeições em 350 estudos');
+    await expect(precision).toContainText('189 rejeições em 200 estudos');
+    const treatment = precision.getByRole('combobox');
+    await treatment.selectOption('independent');
+    await expect(precision.getByRole('status')).toContainText('4.999 novos sorteios');
+    await treatment.selectOption('upper');
+    await expect(precision.getByRole('status')).toContainText('Cenário hipotético');
+    await treatment.selectOption('primary');
+    await expect(precision.getByRole('status')).toContainText('Resultado principal');
     const adaptive = page.getByRole('region',{name:'Confirmação por bootstrap adaptativo'});
     await expect(adaptive.getByRole('article')).toHaveCount(4);
     await expect(adaptive).toContainText('24 × 120');
@@ -204,6 +215,7 @@ for (const destructive of [false, true]) {
     await expect(matrix).toContainText('16 × 270');
     for (const rate of ['20','10','5']) {
       await page.getByLabel('Censura simulada').selectOption(rate);
+      await expect(precision).toHaveCount(0);
       await expect(adaptive.getByRole('article')).toHaveCount(2);
       await expect(adaptive).toContainText('censura de '+rate+'%');
       await expect(adaptive).toContainText('32 × 95');
