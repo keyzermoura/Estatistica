@@ -269,7 +269,7 @@ describe('Veredito de conformidade do parâmetro Incerteza quando GL é incomple
     expect(resIncomplete.verdict).toBe('not_evaluated');
     expect(resIncomplete.notes.length).toBeGreaterThan(0);
     expect(resIncomplete.notes[0]).toContain('permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes');
-    expect(resIncomplete.summary).toContain('GL Tipo A ausentes: conformidade não avaliada');
+    expect(resIncomplete.summary).toContain('GL Tipo A ausentes ou inválidos, ou GL Tipo B inválidos: conformidade não avaliada');
 
     // Caso 2: GL Tipo A completo -> avalia normalmente critério (pass)
     const completeContext = {
@@ -335,7 +335,7 @@ describe('Veredito de conformidade do parâmetro Incerteza quando GL é incomple
 
     expect(resIncomplete.verdict).toBe('not_evaluated');
     expect(resIncomplete.notes.some((n) => n.includes('permanece Não Avaliado'))).toBe(true);
-    expect(resIncomplete.summary).toContain('GL Tipo A ausentes: conformidade não avaliada');
+    expect(resIncomplete.summary).toContain('GL Tipo A ausentes ou inválidos, ou GL Tipo B inválidos: conformidade não avaliada');
 
     // Orçamento completo com GL
     const completeBudget = dimensionalUncertaintyBudget({
@@ -363,4 +363,15 @@ describe('Veredito de conformidade do parâmetro Incerteza quando GL é incomple
     expect(resComplete.verdict).toBe('pass');
     expect(resComplete.notes.some((n) => n.includes('permanece Não Avaliado'))).toBe(false);
   });
+});
+
+it('bloqueia veredito analítico e dimensional com GL Tipo B inválido', () => {
+  const context = { uncertaintyItems: [{id:'u-b',source:'Calibração',type:'B',distribution:'normal',value:0.01,divisor:1,sensitivity:1,dof:-1}], observedMean:10,options:{tolerance:0.1,unit:'mm'} } as any;
+  const criteria = [{id:'u',parameter:'uncertainty',metric:'expanded',operator:'<=',limit:1}] as any;
+  const analytical = uncertaintyAnalysis({parameter:ANALYTICAL_PROFILE.parameters.find(p=>p.key==='uncertainty')!,criteria,context});
+  const dimensional = dimensionalUncertaintyAnalysis({parameter:DIMENSIONAL_PROFILE.parameters.find(p=>p.key==='uncertainty')!,criteria,context});
+  for (const result of [analytical,dimensional]) {
+    expect(result.verdict).toBe('not_evaluated');
+    expect(result.summary).toContain('GL Tipo B inválidos');
+  }
 });
