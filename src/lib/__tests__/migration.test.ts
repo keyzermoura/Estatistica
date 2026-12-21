@@ -126,7 +126,7 @@ describe('migração versionada do banco', () => {
 
     expect(result.from).toBe(0);
     expect(result.to).toBe(LATEST_SCHEMA_VERSION);
-    expect(result.applied).toEqual([1, 2, 3, 4, 5]);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6]);
     expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
 
     const after = snapshotLegacy(db);
@@ -272,7 +272,7 @@ describe('migração versionada do banco', () => {
   it('é idempotente em execuções repetidas', async () => {
     const db = await openFixture();
     const first = initializeSchema(db);
-    expect(first.applied).toEqual([1, 2, 3, 4, 5]);
+    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6]);
 
     const second = applyMigrations(db);
     expect(second).toEqual({
@@ -287,7 +287,7 @@ describe('migração versionada do banco', () => {
       'SELECT version, description FROM schema_migrations ORDER BY version',
     );
     expect(versions).toHaveLength(5);
-    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6]);
     db.close();
   });
 });
