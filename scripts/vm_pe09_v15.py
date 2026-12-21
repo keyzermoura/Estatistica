@@ -56,28 +56,28 @@ def primary(y,sizes,limit=LIMIT):
         free = solve(full,theta,bounds+[(0.,None)])
         return statistic(null.fun,free.fun),theta
 
-def sample(g,m,phase,rng):
+def sample(g,m,phase,rng,limit=LIMIT):
     b = .01 if phase==2 else 0.
     y = rng.normal(size=(g,m))*np.sqrt(1-b)+rng.normal(size=(g,1))*np.sqrt(b)
-    return np.where(y<LIMIT,np.nan,y)
+    return np.where(y<limit,np.nan,y)
 
 def batch(key):
-    g,m,rep,p,j = key
+    g,m,rep,p,j,limit = (*key,LIMIT) if len(key)==5 else key
     rng = np.random.default_rng([172650,g,m,rep,p,j])
     sizes = np.full(g,m)
     out = []
     for _ in range(min(25,COUNTS[p]-j)):
-        y = sample(g,m,p,rng)
+        y = sample(g,m,p,rng,limit)
         try:
-            out.append(fit(y,sizes)[0])
+            out.append(fit(y,sizes,limit)[0])
         except ERRORS:
             out.append(np.nan)
     return out
 
-def campaign(pool,g,m,rep):
+def campaign(pool,g,m,rep,limit=LIMIT):
     parts = []
     for p,n in enumerate(COUNTS):
-        parts.append(np.concatenate(list(pool.map(batch,[(g,m,rep,p,j) for j in range(0,n,25)]))))
+        parts.append(np.concatenate(list(pool.map(batch,[(g,m,rep,p,j,limit) for j in range(0,n,25)]))))
     cut = cutoff(parts[0])
     for p,x in enumerate(parts[1:]):
         yield dict(groups=g,m=m,total=g*m,rep=rep,truth=p/100,critical=cut,

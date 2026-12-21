@@ -5,18 +5,18 @@ from vm_pe09_v13 import simulate
 
 COUNT = 20
 
-def adaptive(y,sizes,rng):
+def adaptive(y,sizes,rng,limit=LIMIT):
     try:
-        observed,null = fit(y,sizes)
+        observed,null = fit(y,sizes,limit)
     except ERRORS:
         return dict(observed=None,attempts=0,valid=0,exceed=0,lower=0.,upper=1.,
                     state='numerical',fits=0)
     previous = valid = hits = 0
     for n in LOOKS:
-        _,draws = generate(rng,sizes,LIMIT,null,n-previous)
+        _,draws = generate(rng,sizes,limit,null,n-previous)
         for draw in draws:
             try:
-                value = fit(draw,sizes)[0]
+                value = fit(draw,sizes,limit)[0]
             except ERRORS:
                 continue
             valid += 1

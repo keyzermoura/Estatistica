@@ -191,14 +191,25 @@ for (const destructive of [false, true]) {
     await expect(page.getByTestId('pe08-loss')).toContainText('seleção pelo resultado');
     expect(exportedReview.review.messages.join()).toContain('seleção pelo resultado');
     await expect(page.getByRole('table',{name:'Matriz de elegibilidade estatística'})).toContainText('sem suporte');
-    await page.getByText('Potência para efeito pequeno · PE-09 v15').click();
+    await page.getByText('Potência para efeito pequeno · PE-09 v16').click();
+    const adaptive = page.getByRole('region',{name:'Confirmação por bootstrap adaptativo'});
+    await expect(adaptive.getByRole('article')).toHaveCount(4);
+    await expect(adaptive).toContainText('24 × 120');
+    await expect(adaptive).toContainText('24 × 165');
     const confirmation = page.getByRole('table',{name:/Duas calibrações independentes/});
     await expect(confirmation.locator('tbody tr')).toHaveCount(8);
     await expect(confirmation).toContainText('24 × 165');
     const matrix = page.getByRole('table',{name:'Metas de potência por desenho'});
     await expect(matrix.locator('tbody tr')).toHaveCount(12);
     await expect(matrix).toContainText('16 × 270');
-    await page.getByLabel('Censura simulada').selectOption('5');
+    for (const rate of ['20','10','5']) {
+      await page.getByLabel('Censura simulada').selectOption(rate);
+      await expect(adaptive.getByRole('article')).toHaveCount(2);
+      await expect(adaptive).toContainText('censura de '+rate+'%');
+      await expect(adaptive).toContainText('32 × 95');
+      await expect(adaptive).toContainText('32 × 130');
+      await expect(adaptive).not.toContainText('24 × 120');
+    }
     await expect(confirmation).toHaveCount(0);
     await expect(matrix.locator('tbody tr')).toHaveCount(6);
     await expect(matrix).not.toContainText('16 × 270');
