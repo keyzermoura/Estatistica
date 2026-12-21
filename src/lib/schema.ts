@@ -12,11 +12,12 @@
  *   3 — encadeamento da auditoria.
  *   4 — fabricante.
  *   5 — vínculo opcional entre medição e execução planejada.
+ *   6 — evidência estruturada de incerteza.
  */
 
 import type { Database } from 'sql.js';
 
-export const LATEST_SCHEMA_VERSION = 5;
+export const LATEST_SCHEMA_VERSION = 6;
 
 export const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -133,6 +134,7 @@ CREATE TABLE IF NOT EXISTS uncertainty_items (
   sensitivity REAL DEFAULT 1,
   std_uncertainty REAL DEFAULT 0,
   dof REAL,
+  evidence_json TEXT,
   notes TEXT DEFAULT '',
   FOREIGN KEY(validation_id) REFERENCES validations(id)
 );
@@ -328,6 +330,13 @@ const MIGRATIONS: Migration[] = [
     description: 'Identidade da execução planejada, independente da ordem',
     up: (db, addedColumns) => {
       addColumnIfMissing(db, 'measurements', 'planned_run_id', 'TEXT', addedColumns);
+    },
+  },
+  {
+    version: 6,
+    description: 'Evidência estruturada de incerteza',
+    up: (db, addedColumns) => {
+      addColumnIfMissing(db, 'uncertainty_items', 'evidence_json', 'TEXT', addedColumns);
     },
   },
 ];

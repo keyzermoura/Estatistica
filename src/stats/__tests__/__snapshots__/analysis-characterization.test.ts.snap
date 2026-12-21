@@ -1868,7 +1868,7 @@ exports[`caracterização da análise analítica > reproduz o resultado completo
           "label": "Incerteza expandida",
           "reference": "JCGM 100:2008 (GUM), cláusulas 5 e G; EURACHEM/CITAC (2012)",
           "unit": "",
-          "value": 0.429046196,
+          "value": 0.429397325,
           "verdict": "pass",
         },
         {
@@ -1878,24 +1878,24 @@ exports[`caracterização da análise analítica > reproduz o resultado completo
           "label": "Incerteza expandida relativa",
           "reference": "JCGM 100:2008 (GUM), cláusulas 5 e G; EURACHEM/CITAC (2012)",
           "unit": "%",
-          "value": 2.85811675,
+          "value": 2.86045582,
           "verdict": "pass",
         },
       ],
       "n": 1,
       "notes": [],
       "rawMetrics": {
-        "expanded": 0.429046196,
-        "relativeExpanded": 2.85811675,
+        "expanded": 0.429397325,
+        "relativeExpanded": 2.86045582,
       },
       "reference": "JCGM 100:2008 (GUM), cláusulas 5 e G; EURACHEM/CITAC (2012)",
       "results": {
         "uncertainty": {
           "combined": 0.206881609,
           "confidence": 0.95,
-          "coverageFactor": 2.07387307,
+          "coverageFactor": 2.07557031,
           "effectiveDof": 21.69402,
-          "expanded": 0.429046196,
+          "expanded": 0.429397325,
           "items": [
             {
               "contribution": 0.2,
@@ -1946,7 +1946,7 @@ exports[`caracterização da análise analítica > reproduz o resultado completo
           "warnings": [],
         },
       },
-      "summary": "Incerteza de medição: atende aos critérios cadastrados. u_c = 0.2069; U = 0.4290 (k = 2.074, ν_eff ≈ 21.7).",
+      "summary": "Incerteza de medição: atende aos critérios cadastrados. u_c = 0.2069; U = 0.4294 (k = 2.076, ν_eff ≈ 21.7).",
       "tables": [
         {
           "columns": [
@@ -3325,9 +3325,9 @@ exports[`caracterização da análise analítica > reproduz o resultado completo
     "uncertainty": {
       "combined": 0.206881609,
       "confidence": 0.95,
-      "coverageFactor": 2.07387307,
+      "coverageFactor": 2.07557031,
       "effectiveDof": 21.69402,
-      "expanded": 0.429046196,
+      "expanded": 0.429397325,
       "items": [
         {
           "contribution": 0.2,

@@ -95,8 +95,18 @@ export function computeUncertainty(
   correlations: UncertaintyCorrelationInput[] = [],
 ): UncertaintyResult {
   const warnings: string[] = [];
+  if (!Number.isFinite(confidence) || confidence <= 0 || confidence >= 1) {
+    throw new Error('Nível de confiança deve estar entre zero e um.');
+  }
+  if (inputs.length === 0) throw new Error('Orçamento de incerteza vazio.');
+  for (const [index, item] of inputs.entries()) {
+    if (!Number.isFinite(item.value) || item.value < 0 ||
+        (item.divisor !== undefined && (!Number.isFinite(item.divisor) || item.divisor <= 0)) ||
+        (item.sensitivity !== undefined && !Number.isFinite(item.sensitivity))) {
+      throw new Error(`Fonte de incerteza inválida na posição ${index + 1}.`);
+    }
+  }
   const items: UncertaintyComputedItem[] = inputs
-    .filter((i) => Number.isFinite(i.value))
     .map((i, index) => {
       const divisor = i.divisor && i.divisor > 0 ? i.divisor : defaultDivisor(i.distribution);
       const sensitivity = i.sensitivity ?? 1;
@@ -117,6 +127,9 @@ export function computeUncertainty(
       };
     });
 
+  if (new Set(items.map(i => i.id)).size !== items.length) {
+    throw new Error('Identificadores de fontes de incerteza duplicados.');
+  }
   const diagVariance = items.reduce((acc, i) => acc + i.contribution * i.contribution, 0);
   let covarianceTerm = 0;
   let hasCorrelation = false;
@@ -127,6 +140,7 @@ export function computeUncertainty(
       if (byId >= 0) return byId;
       return items.findIndex((it) => it.source === key);
     };
+    const matrix = items.map((_, i) => items.map((__, j): number => i === j ? 1 : 0));
     const seenPairs = new Set<string>();
     for (const corr of correlations) {
       if (!Number.isFinite(corr.correlation) || corr.correlation < -1 || corr.correlation > 1) {
@@ -135,8 +149,7 @@ export function computeUncertainty(
       const idxA = findIndex(corr.sourceA);
       const idxB = findIndex(corr.sourceB);
       if (idxA < 0 || idxB < 0) {
-        warnings.push(`Correlação ignorada: fonte não encontrada (${corr.sourceA} ↔ ${corr.sourceB}).`);
-        continue;
+        throw new Error(`Correlação inválida: fonte não encontrada (${corr.sourceA} ↔ ${corr.sourceB}).`);
       }
       if (idxA === idxB) {
         throw new Error(`Correlação inválida da fonte "${corr.sourceA}" consigo mesma.`);
@@ -148,6 +161,7 @@ export function computeUncertainty(
         throw new Error(`Par de correlação duplicado (${corr.sourceA} ↔ ${corr.sourceB}).`);
       }
       seenPairs.add(pairKey);
+      matrix[a][b] = matrix[b][a] = corr.correlation;
       if (corr.correlation !== 0) {
         hasCorrelation = true;
         const itemA = items[a];
@@ -155,6 +169,24 @@ export function computeUncertainty(
         const signedA = itemA.sensitivity * itemA.stdUncertainty;
         const signedB = itemB.sensitivity * itemB.stdUncertainty;
         covarianceTerm += 2 * signedA * signedB * corr.correlation;
+      }
+    }
+    // LDL-style Schur complement, allowing singular PSD matrices.
+    const tolerance = 1e-12 * Math.max(1, items.length);
+    for (let k = 0; k < matrix.length; k++) {
+      const pivot = matrix[k][k];
+      if (pivot < -tolerance) throw new Error('Matriz de correlação não positiva semidefinida.');
+      if (pivot <= tolerance) {
+        for (let i = k + 1; i < matrix.length; i++) {
+          if (Math.abs(matrix[i][k]) > tolerance) throw new Error('Matriz de correlação não positiva semidefinida.');
+        }
+        continue;
+      }
+      for (let i = k + 1; i < matrix.length; i++) {
+        for (let j = i; j < matrix.length; j++) {
+          matrix[j][i] -= matrix[i][k] * matrix[j][k] / pivot;
+          matrix[i][j] = matrix[j][i];
+        }
       }
     }
   }
@@ -180,7 +212,11 @@ export function computeUncertainty(
       (i.dof === null || i.dof === undefined || !Number.isFinite(i.dof) || i.dof <= 0),
   );
 
-  const dofComplete = !hasInvalidTypeA;
+  const hasInvalidTypeB = items.some(
+    (i) => i.contribution > 0 && i.type === 'B' && !isInfiniteB(i) &&
+      (i.dof === null || !Number.isFinite(i.dof) || i.dof <= 0),
+  );
+  const dofComplete = !hasInvalidTypeA && !hasInvalidTypeB;
 
   let denominator = 0;
   let effectiveDof: number | null = null;
@@ -191,9 +227,14 @@ export function computeUncertainty(
     // Não omitir do denominador (o que equivaleria a assumir GL = ∞).
     effectiveDof = null;
     coverageFactor = 2;
+    if (hasInvalidTypeA) {
     warnings.push(
       'Fonte(s) Tipo A com graus de liberdade ausentes ou inválidos: ν_eff não pôde ser calculado por Welch–Satterthwaite. Fator k = 2,000 adotado em caráter provisório.',
     );
+    }
+    if (hasInvalidTypeB) {
+      warnings.push('Fonte(s) Tipo B com graus de liberdade explícitos inválidos: ν_eff não calculado; k = 2 provisório, sem abrangência demonstrada.');
+    }
   } else {
     denominator = items.reduce((acc, i) => {
       if (i.contribution === 0) return acc;
@@ -208,7 +249,7 @@ export function computeUncertainty(
 
     if (denominator > 0 && combined > 0) {
       effectiveDof = combined ** 4 / denominator;
-      coverageFactor = tInv(1 - (1 - confidence) / 2, Math.max(1, Math.round(effectiveDof)));
+      coverageFactor = tInv(1 - (1 - confidence) / 2, effectiveDof);
     } else if (allInfiniteB && combined > 0) {
       effectiveDof = 1e6;
       coverageFactor = tInv(1 - (1 - confidence) / 2, 1e6);
@@ -289,6 +330,29 @@ export function typeAFromPrecision(
     sensitivity: 1,
     dof: Math.max(1, n - 1),
     notes: `s = ${sdPooled.toPrecision(4)}; n = ${n}`,
+  };
+}
+
+/** Contribuição de precisão com mensurando e GL de origem explícitos.
+ * A redução por sqrt(n) pressupõe resultados independentes com variância comum.
+ * Componentes compartilhados ou correlacionados exigem modelo específico.
+ */
+export function typeAFromPrecisionExplicit(
+  sdPooled: number,
+  target: { kind: 'individual' } | { kind: 'independent_mean'; n: number },
+  studyDof: number | null,
+  source = 'Precisão intermediária (Tipo A)',
+): UncertaintyInputItem {
+  if (!Number.isFinite(sdPooled) || sdPooled < 0) throw new Error('Desvio-padrão inválido.');
+  if (target.kind !== 'individual' && target.kind !== 'independent_mean') throw new Error('Mensurando não suportado.');
+  const n = target.kind === 'individual' ? 1 : target.n;
+  if (!Number.isInteger(n) || n < 1) throw new Error('Número de resultados inválido.');
+  if (studyDof !== null && (!Number.isFinite(studyDof) || studyDof <= 0)) throw new Error('GL do estudo inválidos.');
+  return {
+    source, type: 'A', distribution: 'normal',
+    value: sdPooled / Math.sqrt(n), divisor: 1, sensitivity: 1,
+    dof: studyDof,
+    notes: `Mensurando: ${target.kind}; n = ${n}; GL do estudo = ${studyDof ?? 'não informado'}`,
   };
 }
 
@@ -419,18 +483,25 @@ export function computeTopDownUncertainty(
   if (!Number.isFinite(input.intermediatePrecisionSd) || input.intermediatePrecisionSd < 0) {
     throw new Error('O desvio-padrão de precisão intermediária u(Rw) deve ser um número não negativo.');
   }
-  const nPairs = Math.min(input.measuredValues.length, input.referenceValues.length);
-  const diffs: number[] = [];
-  for (let i = 0; i < nPairs; i++) {
-    const m = input.measuredValues[i];
-    const r = input.referenceValues[i];
-    if (Number.isFinite(m) && Number.isFinite(r)) {
-      diffs.push(m - r);
-    }
+  if (input.measuredValues.length !== input.referenceValues.length) {
+    throw new Error('Quantidades de valores medidos e de referência incompatíveis.');
   }
-  const refUn = (input.referenceUncertainties ?? []).filter(
-    (u) => Number.isFinite(u) && u > 0,
-  );
+  const nPairs = input.measuredValues.length;
+  if (nPairs < 2) throw new Error('São necessários pelo menos dois pares para estimar a dispersão da tendência.');
+  const diffs = input.measuredValues.map((m, i) => {
+    const r = input.referenceValues[i];
+    if (!Number.isFinite(m) || !Number.isFinite(r) || !Number.isFinite(m-r)) {
+      throw new Error(`Par medido × referência inválido na posição ${i + 1}.`);
+    }
+    return m-r;
+  });
+  const refUn = input.referenceUncertainties ?? [];
+  if (!refUn.length || refUn.some(u => !Number.isFinite(u) || u <= 0)) {
+    throw new Error('Informe incertezas expandidas de referência positivas e finitas.');
+  }
+  if (input.refCoverageFactor !== undefined && (!Number.isFinite(input.refCoverageFactor) || input.refCoverageFactor <= 0)) {
+    throw new Error('Fator de abrangência da referência inválido.');
+  }
   const uRef = refUn.length
     ? Math.sqrt(refUn.reduce((acc, u) => acc + (u / kRef) ** 2, 0) / refUn.length)
     : 0;
