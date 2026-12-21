@@ -377,54 +377,42 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   const synthesizeTopDown = () => {
     if (locked) return;
     const ipParam = analysis.parameters.find((p) => p.key === 'intermediate_precision');
-    const repParam = analysis.parameters.find((p) => p.key === 'repeatability');
-    const sIp =
-      ipParam?.rawMetrics.sd ??
-      repParam?.rawMetrics.sr ??
-      analysis.qc.iso5725?.pooled.sR ??
-      analysis.qc.descriptive.sd;
-    if (sIp === null || !Number.isFinite(sIp) || sIp < 0) {
-      toast.push(
-        'Não há dados numéricos suficientes para estimar a precisão intermediária s_IP (u(Rw)).',
-        'danger',
-      );
+    const sIp = ipParam?.rawMetrics.sd;
+    if (sIp == null || !Number.isFinite(sIp) || sIp < 0) {
+      toast.push('É necessária uma estimativa explícita de precisão intermediária; repetibilidade ou dispersão descritiva não a substituem.', 'danger');
       return;
     }
     const pooledDf = ipParam?.results?.pooledDf;
-    const dofIp =
-      typeof pooledDf === 'number' && Number.isFinite(pooledDf) && pooledDf > 0
-        ? pooledDf
-        : analysis.qc.descriptive.n > 1
-          ? analysis.qc.descriptive.n - 1
-          : null;
-
+    const dofIp = typeof pooledDf === 'number' && Number.isFinite(pooledDf) && pooledDf > 0 ? pooledDf : null;
     const measuredValues: number[] = [];
     const referenceValues: number[] = [];
     const referenceUncertainties: number[] = [];
     for (const m of bundle.measurements) {
       const ref = referenceOf(m);
-      if (m.value !== null && Number.isFinite(m.value) && ref !== null) {
-        measuredValues.push(m.value);
-        referenceValues.push(ref);
-        if (
-          m.refUncertainty !== null &&
-          m.refUncertainty !== undefined &&
-          Number.isFinite(m.refUncertainty) &&
-          m.refUncertainty > 0
-        ) {
-          referenceUncertainties.push(m.refUncertainty);
-        }
+      if (ref === null) continue;
+      if (m.value === null || !Number.isFinite(m.value) || !Number.isFinite(ref) ||
+          m.refUncertainty == null || !Number.isFinite(m.refUncertainty) || m.refUncertainty <= 0) {
+        toast.push('Par de referência incompleto ou inválido. Revise os resultados e as incertezas de referência.', 'danger');
+        return;
       }
+      measuredValues.push(m.value);
+      referenceValues.push(ref);
+      referenceUncertainties.push(m.refUncertainty);
     }
-
-    const td = computeTopDownUncertainty({
-      intermediatePrecisionSd: sIp,
-      intermediatePrecisionDof: dofIp,
-      measuredValues,
-      referenceValues,
-      referenceUncertainties,
-      confidence: bundle.design?.input.confidence ?? 0.95,
-    });
+    let td: ReturnType<typeof computeTopDownUncertainty>;
+    try {
+      td = computeTopDownUncertainty({
+        intermediatePrecisionSd: sIp,
+        intermediatePrecisionDof: dofIp,
+        measuredValues,
+        referenceValues,
+        referenceUncertainties,
+        confidence: bundle.design?.input.confidence ?? 0.95,
+      });
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Orçamento Top-Down inválido.', 'danger');
+      return;
+    }
     const manualItems = items.filter((item) => !item.source.includes('Eurachem Top-Down'));
     const topDownItems: UncertaintyItem[] = td.items.map((src) => ({
       id: uid('u'),
