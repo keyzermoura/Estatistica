@@ -1,3 +1,4 @@
+import { diagnoseContributionCoverage, type ContributionCoverage } from '../../stats/uncertaintyOverlap';
 import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { criticalDatabase } from '../../lib/criticalDatabase';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -128,6 +129,11 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   );
 
   const [items, setItems] = useState<UncertaintyItem[]>(bundle.uncertainty);
+  const [coverage, setCoverage] = useState<ContributionCoverage[]>([]);
+  const coverageFindings = useMemo(() => diagnoseContributionCoverage(items.map(item =>
+    coverage.find(entry => entry.id === item.id) ?? {id:item.id,studyId:'',evidenceId:'',effects:[]}
+  )), [items,coverage]);
+  const [declaredEffects, setDeclaredEffects] = useState('');
   const [precisionEvidence, setPrecisionEvidence] = useState({studyId:'', evidenceId:'', unit:'', sd:'', df:'', target:'individual', n:'', justification:''});
   const addEvidencePrecision = () => {
     if (locked) return;
@@ -140,8 +146,12 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         studyDof:p.df.trim() ? Number(p.df) : null,
         target:p.target === 'individual' ? {kind:'individual'} : {kind:'independent_mean',n:Number(p.n),independenceJustification:p.justification},
       });
+      const id = uid('u');
+      const effects = [...new Set(declaredEffects.split(',').map(e=>e.trim()).filter(Boolean))];
+      if (!effects.length) throw new Error('Declare os efeitos contemplados pelo estudo.');
+      setCoverage(prev => [...prev,{id,studyId:p.studyId,evidenceId:p.evidenceId,effects}]);
       setItems(prev => [...prev, {
-        id:uid('u'), validationId:bundle.validation.id, source:item.source, type:item.type,
+        id, validationId:bundle.validation.id, source:item.source, type:item.type,
         distribution:item.distribution, value:item.value, divisor:item.divisor ?? 1,
         sensitivity:item.sensitivity ?? 1, stdUncertainty:item.value/(item.divisor ?? 1),
         dof:item.dof ?? null, notes:item.notes ?? '',
@@ -199,6 +209,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
   useEffect(() => {
     setItems(bundle.uncertainty);
+    setCoverage([]);
   }, [bundle.uncertainty]);
 
   useEffect(() => {
@@ -1036,6 +1047,12 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
               <label className="text-sm">Justificativa de independência<input className="block w-full rounded border p-2" value={precisionEvidence.justification} onChange={e=>setPrecisionEvidence(p=>({...p,justification:e.target.value}))}/></label>
             </> : null}
           </div>
+          <label className="block text-sm">Efeitos contemplados (separados por vírgula; ex.: repetibilidade, analista, dia)<input className="block w-full rounded border p-2" value={declaredEffects} onChange={e=>setDeclaredEffects(e.target.value)}/></label>
+          <p className="text-sm">Cobertura declarada apenas nesta sessão; ainda não persistida.</p>
+          {coverageFindings.length ? <div role="status" className="rounded border p-2 text-sm">
+            <strong>Diagnóstico preliminar de cobertura</strong>
+            {coverageFindings.map((f,i)=><p key={i}>{f.kind==='duplicate_evidence'?'Possível duplicidade de evidência':f.kind==='possible_overlap'?'Possível sobreposição':'Cobertura desconhecida'}: {f.ids.map(id=>items.find(item=>item.id===id)?.source || id).join(' × ')} {f.effects.join(', ')}</p>)}
+          </div> : <p className="text-sm">Nenhum alerta entre os efeitos declarados; não comprova ausência de dupla contagem.</p>}
           <button type="button" className="rounded border px-3 py-2" onClick={addEvidencePrecision}>Adicionar contribuição ao rascunho</button>
         </section>
       ) : null}
