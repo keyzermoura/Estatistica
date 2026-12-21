@@ -712,7 +712,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
     const sigmaRep = mixedStudy.budget.repeatability.sd;
     const dfRep = mixedStudy.budget.repeatability.df;
     const totalVar = mixedStudy.components.reduce((sum, c) => sum + c.variance, 0);
-    const evPct = totalVar > 0 ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+    const evPct = totalVar > 0 ? (100 * sigmaRep) / Math.sqrt(totalVar) : null;
     const raw = {
       ev_pct: evPct,
       sigma_rep: sigmaRep,
@@ -745,7 +745,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
           'ev_pct',
           raw.ev_pct,
           criteria,
-          '%EV = 100·σ²_rep/σ²_total',
+          '%EV = 100·σ_rep/σ_total',
           MIXED_ANOVA_REFERENCE,
         ),
       ],
@@ -779,7 +779,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
     const dfRep = result.anova.dfE;
     const totalVar = result.components.find((c) => c.key === 'total')?.variance ?? 0;
     const evPct =
-      totalVar > 0 && sigmaRep !== null ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+      totalVar > 0 && sigmaRep !== null ? (100 * sigmaRep) / Math.sqrt(totalVar) : null;
     const grrMetric = result.metrics.find((m) => m.key === 'grr_pct');
     const ndcMetric = result.metrics.find((m) => m.key === 'ndc');
 
@@ -809,7 +809,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
           'ev_pct',
           raw.ev_pct,
           criteria,
-          '%EV = 100·σ²_rep/σ²_total',
+          '%EV = 100·σ_rep/σ_total',
           NESTED_ANOVA_REFERENCE,
         ),
         buildMetric(
