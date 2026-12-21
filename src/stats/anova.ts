@@ -218,6 +218,7 @@ export interface TwoWayInputRow {
 }
 
 export interface VarianceComponents {
+  rawMoments?: { repeatability: number; betweenA: number; betweenB: number; interaction: number };
   repeatability: number;
   betweenA: number;
   betweenB: number;
@@ -320,11 +321,13 @@ export function anovaTwoWay(
   let components: VarianceComponents | null = null;
   if (effects === 'random' && balanced && dfE > 0 && n > 0) {
     const s2e = msE;
-    const s2ab = Math.max(0, (msAB - msE) / n);
-    const s2a = Math.max(0, (msA - msAB) / (bN * n));
-    const s2b = Math.max(0, (msB - msAB) / (aN * n));
+    const rawMoments = { repeatability: s2e, interaction: (msAB-msE)/n, betweenA: (msA-msAB)/(bN*n), betweenB: (msB-msAB)/(aN*n) };
+    const s2ab = Math.max(0, rawMoments.interaction);
+    const s2a = Math.max(0, rawMoments.betweenA);
+    const s2b = Math.max(0, rawMoments.betweenB);
     const sum = s2e + s2ab + s2a + s2b;
     components = {
+      rawMoments,
       repeatability: s2e,
       betweenA: s2a,
       betweenB: s2b,
@@ -336,9 +339,9 @@ export function anovaTwoWay(
       percentInteraction: sum > 0 ? (100 * s2ab) / sum : 0,
       method: 'Componentes de variância por momentos (ANOVA)',
       reference: 'ISO 5725-2:2019; Searle, Casella & McCulloch (1992)',
-      warnings: balanced
-        ? ['Componentes negativos foram truncados em zero.']
-        : ['Aproximação para desenho desbalanceado.'],
+      warnings: Object.values(rawMoments).some(v => v < 0)
+        ? ['Componentes negativos foram truncados em zero; estimativas brutas preservadas.']
+        : [],
     };
   }
   return {
