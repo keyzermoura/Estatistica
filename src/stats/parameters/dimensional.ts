@@ -1871,7 +1871,7 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     summary: parameterSummary(
       parameter.label,
       verdict,
-      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${fmt(result.coverageFactor)}${isDofIncomplete ? ' provisório' : ''}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.${isDofIncomplete ? ' GL Tipo A ausentes: conformidade não avaliada.' : ''}`,
+      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${fmt(result.coverageFactor)}${isDofIncomplete ? ' provisório' : ''}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.${isDofIncomplete ? ' GL Tipo A ausentes ou inválidos, ou GL Tipo B inválidos: conformidade não avaliada.' : ''}`,
     ),
     metrics: [
       buildMetric(
@@ -1969,7 +1969,7 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     notes: [
       ...(isDofIncomplete
         ? [
-            'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).',
+            'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes ou inválidos, ou fontes Tipo B com graus de liberdade explícitos inválidos, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).',
           ]
         : []),
       ...(tolerance === null
