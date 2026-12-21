@@ -41,3 +41,14 @@ it('distingue denominadores F fixos e aleatórios na referência A2', () => {
   [0.020285499624342593,0.04982526278057676,0.03703703703703703].forEach((p,i) => expect(fixed.rows[i].p).toBeCloseTo(p,6));
   [0.4285714285714286,0.42264973081037427,0.03703703703703703].forEach((p,i) => expect(random.rows[i].p).toBeCloseTo(p,6));
 });
+
+it('preserva estimativa negativa bruta antes do truncamento', () => {
+  const y = [[[5,7],[9,11]],[[10,12],[8,10]],[[9,11],[13,15]]];
+  const data = y.flatMap((p,a) => p.flatMap((cell,b) => cell.map(value => ({a:String(a),b:String(b),value}))));
+  // A2 has zero analyst component; removing the analyst main effect leaves MS_B=0.
+  const centered = data.map(d => ({...d,value:d.value+(d.b==='0'?1:-1)}));
+  const result = anovaTwoWay(centered,0.05,'random');
+  expect(result.components?.rawMoments?.betweenB).toBeCloseTo(-2,12);
+  expect(result.components?.betweenB).toBe(0);
+  expect(result.components?.warnings.some(w=>w.includes('truncados'))).toBe(true);
+});
