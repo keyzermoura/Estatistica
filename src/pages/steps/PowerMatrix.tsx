@@ -2,13 +2,14 @@ import { useState } from 'react';
 import rows from './power-v14.json';
 import confirmation from './power-v15.json';
 import adaptive from './power-v16.json';
+import { ExternalPrecision } from './ExternalPrecision';
 
 const percent = (x:number) => x.toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2});
 
 export function PowerMatrix() {
   const [rate,setRate] = useState(30);
   return <details className="my-3 rounded-lg border p-3 text-sm">
-    <summary className="cursor-pointer font-semibold">Potência para efeito pequeno · PE-09 v16</summary>
+    <summary className="cursor-pointer font-semibold">Potência para efeito pequeno · PE-09 v17</summary>
     <p className="my-2">Referência simulada para grupos independentes, intercepto aleatório gaussiano e
       correlação intraclasse de 1%. A censura inferior difere de uma perda de coleta.
       Esta tabela não avalia os dados atuais nem altera o parecer.</p>
@@ -17,8 +18,9 @@ export function PowerMatrix() {
         {[5,10,20,30].map(x=><option key={x} value={x}>{x}%</option>)}
       </select>
     </label>
+    {rate===30 && <ExternalPrecision />}
     <section className="my-4" aria-label="Confirmação por bootstrap adaptativo">
-      <h4 className="font-semibold">Bootstrap adaptativo · censura de {rate}%</h4>
+      <h4 className="font-semibold">Bootstrap adaptativo · censura de {rate}% · histórico v16</h4>
       <p className="mt-1 text-xs">A meta exige que o limite inferior do IC de potência alcance o alvo e o IC do erro tipo I inclua 5%,
         sem falhas numéricas externas. Contamos os estudos sem decisão no denominador. Os ICs de 95% são pontuais.</p>
       <div className="mt-3 grid gap-3 xl:grid-cols-2">
