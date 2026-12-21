@@ -293,6 +293,7 @@ function mapUncertainty(r: Row): UncertaintyItem {
     divisor: num(r.divisor, 1),
     sensitivity: num(r.sensitivity, 1),
     stdUncertainty: num(r.std_uncertainty),
+    ...(r.evidence_json ? { evidence: json<UncertaintyItem['evidence']>(r.evidence_json, undefined) } : {}),
     dof: maybeNum(r.dof),
     notes: str(r.notes),
   };
@@ -1159,8 +1160,8 @@ export function replaceUncertainty(
     run('DELETE FROM uncertainty_items WHERE validation_id = ?', [validationId]);
     for (const item of items) {
       run(
-        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes, evidence_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.id,
           validationId,
@@ -1173,6 +1174,7 @@ export function replaceUncertainty(
           item.stdUncertainty,
           item.dof,
           item.notes,
+          item.evidence ? JSON.stringify(item.evidence) : null,
         ],
       );
     }
