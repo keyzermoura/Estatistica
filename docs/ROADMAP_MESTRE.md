@@ -232,3 +232,13 @@ F02/F04 · Recuperados dez ajustes, 11 reajustes internos e dois estudos desbala
 O bootstrap adaptativo teve 141.680 reajustes válidos em 320 estudos novos, dez inconclusivos e nenhuma falha numérica. Com 20 estudos por hipótese e desenho, ainda falta precisão para certificar as metas pelo procedimento adaptativo. Próxima etapa prevê ampliar a amostra externa nos dois candidatos e investigar os casos limítrofes 32 × 95 e 32 × 130. G2/G3/G4 pendentes.
 
 Passaram 88 testes Python, 562 unitários, quatro testes de navegador do planejamento e build com aviso de tamanho do pacote.
+
+## 20/12/2026 · PE-09 v16 · Bootstrap adaptativo e sensibilidade à censura
+
+[PR #51](https://github.com/keyzermoura/Estatistica/pull/51) sobre #50 · [Relatório e dados](https://github.com/keyzermoura/Estatistica/blob/e1c4e9a3a3922432209bc8a01e5659cb65011145/docs/auditoria/VM_PE09_V16.md)
+
+F02/F04 · 1.040 avaliações adaptativas, 421.010 reajustes válidos, 24 inconclusivos e nenhuma falha numérica. Para ICC de 1% e censura de 30%, 100 estudos por hipótese e desenho estimaram potência de 85% em 24 × 120 e 92% em 24 × 165. Os limites inferiores foram 76,47% e 84,84%. Os dois desenhos continuam candidatos, sem confirmação adaptativa.
+
+Com mais 65.988 avaliações da grade, 32 × 95 e 32 × 130 atingiram suas metas a 5%, 10% e 20% de censura e permaneceram inconclusivos a 30%. Nenhum dos dez cenários obteve confirmação conjunta. Painel atualizado sem alterar o parecer. Próxima etapa prevê dimensionar a amostra externa por precisão e quantificar o impacto dos inconclusivos. G2/G3/G4 pendentes.
+
+Passaram 93 testes Python, 562 unitários, quatro testes de navegador do planejamento e build com aviso de tamanho do pacote.
