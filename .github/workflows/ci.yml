@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/vm-integrated-baseline-v1]
   pull_request:
     branches: [main, fix/vm-persistence-controller, fix/vm-critical-operations, feat/vm-pe01-03-planejamento-experimental, feat/vm-pe04-07-comparacao-coleta]
   workflow_dispatch:
