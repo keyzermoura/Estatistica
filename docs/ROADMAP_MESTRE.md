@@ -242,3 +242,13 @@ F02/F04 · 1.040 avaliações adaptativas, 421.010 reajustes válidos, 24 inconc
 Com mais 65.988 avaliações da grade, 32 × 95 e 32 × 130 atingiram suas metas a 5%, 10% e 20% de censura e permaneceram inconclusivos a 30%. Nenhum dos dez cenários obteve confirmação conjunta. Painel atualizado sem alterar o parecer. Próxima etapa prevê dimensionar a amostra externa por precisão e quantificar o impacto dos inconclusivos. G2/G3/G4 pendentes.
 
 Passaram 93 testes Python, 562 unitários, quatro testes de navegador do planejamento e build com aviso de tamanho do pacote.
+
+## 20/12/2026 · PE-09 v17 · Precisão externa e impacto dos inconclusivos
+
+[PR #52](https://github.com/keyzermoura/Estatistica/pull/52) sobre #51 · [Relatório e dados](https://github.com/keyzermoura/Estatistica/blob/f1f4b26e90ac56c9deaf77f32ac6004a4a4d38b9/docs/auditoria/VM_PE09_V17.md)
+
+F02/F04 · 1.050 estudos externos novos com ICC alternativa de 1% e censura de 30%. Planejamento pela meia largura média do IC de 95%, com alvos de 3 p.p. para erro tipo I e 4 p.p. para potência. Em 24 × 120 observamos potência de 78,86% (IC 74,20–83,02%) e em 24 × 165, 91% (86,15–94,58%). A precisão observada atingiu o alvo apenas sob H0. As duas metas de potência continuam inconclusivas.
+
+Dos 20 inconclusivos, quatro passaram a rejeição e 16 continuaram sem decisão na repetição independente. Nem o cenário extremo confirma as metas. O painel preserva o resultado principal. Para controlar a largura em qualquer contagem, a grade conservadora prevê 625 estudos sob H1 e 1.100 sob H0 por desenho. Próxima etapa prevê investigar desenhos com margem adicional, revisar projeções e pré-especificar uma confirmação independente. G2/G3/G4 pendentes. Sem alteração do parecer.
+
+Passaram 98 testes Python, 562 unitários, quatro testes de navegador do planejamento e build com aviso de tamanho do pacote.
