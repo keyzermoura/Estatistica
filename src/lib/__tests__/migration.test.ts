@@ -286,8 +286,22 @@ describe('migração versionada do banco', () => {
       db,
       'SELECT version, description FROM schema_migrations ORDER BY version',
     );
-    expect(versions).toHaveLength(5);
+    expect(versions).toHaveLength(6);
     expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6]);
+    db.close();
+  });
+});
+
+describe('VM-SEFI migration V6', () => {
+  it('preserves historical uncertainty and migrates a V5 database idempotently', async () => {
+    const db = await openFixture();
+    initializeSchema(db);
+    db.run('ALTER TABLE uncertainty_items DROP COLUMN evidence_json');
+    db.run('DELETE FROM schema_migrations WHERE version = 6');
+    db.run("INSERT INTO uncertainty_items (id,validation_id,source,type,distribution,value) VALUES ('legacy-u','val_old_b','historical','A','normal',0.03)");
+    expect(applyMigrations(db).applied).toEqual([6]);
+    expect(query(db,"SELECT value,evidence_json FROM uncertainty_items WHERE id='legacy-u'")).toEqual([{value:0.03,evidence_json:null}]);
+    expect(applyMigrations(db).applied).toEqual([]);
     db.close();
   });
 });
