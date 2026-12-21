@@ -173,6 +173,29 @@ describe('repositório e persistência SQLite', () => {
     db.close();
   });
 
+  it('VM-SEFI persists structured uncertainty evidence and audit trail', () => {
+    const method=saveMethod(makeMethod('vm-evidence'));
+    const {id}=createValidation(method.id,'Evidence','Ana');
+    const evidence={studyId:'S1',evidenceId:'E1',unit:'mg/L',effects:['day'],target:'individual' as const,n:1,independenceJustification:'',studySd:0.03,studyDof:60};
+    const item={id:'u-evidence',validationId:id,source:'Precision',type:'A' as const,distribution:'normal' as const,value:0.03,divisor:1,sensitivity:1,stdUncertainty:0.03,dof:60,notes:'',evidence};
+    expect(replaceUncertainty(id,[item],'Ana')[0].evidence).toEqual(evidence);
+    expect(getBundle(id)?.uncertainty[0].evidence).toEqual(evidence);
+    expect(listAudit(id).find(e=>e.entity==='uncertainty'&&e.action==='replace')?.after).toMatchObject([item]);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('rejects malformed evidence without replacing existing records', () => {
+    const method=saveMethod(makeMethod('vm-invalid'));
+    const {id}=createValidation(method.id,'Evidence','Ana');
+    const item={id:'u-invalid',validationId:id,source:'Precision',type:'A' as const,distribution:'normal' as const,value:0.03,divisor:1,sensitivity:1,stdUncertainty:0.03,dof:60,notes:''};
+    replaceUncertainty(id,[item]);
+    expect(()=>replaceUncertainty(id,[{...item,evidence:{} as NonNullable<import('../types').UncertaintyItem['evidence']>}])).toThrow();
+    expect(getBundle(id)?.uncertainty).toEqual([item]);
+    expect(()=>replaceUncertainty(id,[{...item,validationId:'other'}])).toThrow();
+    db.run("UPDATE uncertainty_items SET evidence_json='invalid' WHERE id='u-invalid'");
+    expect(()=>getBundle(id)).toThrow();
+  });
+
   it('PE-05 preserva o plano, isola estudos e audita snapshots', () => {
     const method = saveMethod({...makeMethod('pe5'),family:'physical-destructive'});
     const study = createValidation(method.id,'Simulação','Ana');
