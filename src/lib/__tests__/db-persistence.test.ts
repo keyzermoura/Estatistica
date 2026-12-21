@@ -6,7 +6,7 @@ import initSqlJs from 'sql.js';
 import { initDb, setDatabaseForTests, run, flush, getPersistenceStatus, transaction, exportDatabase } from '../db';
 
 const storage = vi.hoisted(() => ({
-  get: vi.fn(), set: vi.fn(), del: vi.fn(),
+  get: vi.fn(), set: vi.fn(), del: vi.fn(), setMany: vi.fn(),
 }));
 vi.mock('idb-keyval', () => storage);
 vi.mock('sql.js', async (importOriginal) => {
@@ -220,5 +220,64 @@ describe('A.2 — guarda compartilhada de mutações', () => {
     expect(criticalDatabase.state).toBe('pending');
     expect(() => run('INSERT INTO a2_guard VALUES (2)')).toThrow('bloqueadas');
     await criticalDatabase.recover();
+  });
+});
+
+describe('V7 — staged import and recovery', () => {
+  beforeEach(() => {
+    setDatabaseForTests(null);
+    vi.resetAllMocks();
+    storage.get.mockResolvedValue(undefined);
+    storage.set.mockResolvedValue(undefined);
+    storage.setMany.mockResolvedValue(undefined);
+  });
+  afterEach(() => setDatabaseForTests(null));
+
+  async function candidate() {
+    const SQL = await initSqlJs();
+    const db = new SQL.Database(exportDatabase());
+    db.run('UPDATE v7_probe SET value=2');
+    const bytes = db.export();
+    db.close();
+    return bytes;
+  }
+
+  it('preserves active database when atomic write fails', async () => {
+    const active = await initDb();
+    run('CREATE TABLE v7_probe(value INTEGER)');
+    run('INSERT INTO v7_probe VALUES (1)');
+    await flush();
+    const bytes = await candidate();
+    storage.setMany.mockRejectedValueOnce(new Error('quota'));
+    await expect(importDatabase(bytes)).rejects.toThrow('quota');
+    expect(await initDb()).toBe(active);
+    expect(active.exec('SELECT value FROM v7_probe')[0].values).toEqual([[1]]);
+    expect(getPersistenceStatus()).toBe('error');
+    active.close();
+  });
+
+  it('publishes candidate after backup and persistence', async () => {
+    await initDb();
+    run('CREATE TABLE v7_probe(value INTEGER)');
+    run('INSERT INTO v7_probe VALUES (1)');
+    await flush();
+    await importDatabase(await candidate());
+    const active = await initDb();
+    expect(active.exec('SELECT value FROM v7_probe')[0].values).toEqual([[2]]);
+    const entries = storage.setMany.mock.calls.at(-1)![0];
+    const SQL = await initSqlJs();
+    const backup = new SQL.Database(entries[0][1]);
+    expect(backup.exec('SELECT value FROM v7_probe')[0].values).toEqual([[1]]);
+    expect(entries[0][0]).toContain('.pre-import');
+    expect(getPersistenceStatus()).toBe('saved');
+    backup.close(); active.close();
+  });
+
+  it('rejects invalid candidate without writing replacement', async () => {
+    const active = await initDb();
+    await expect(importDatabase(new Uint8Array(512).fill(255))).rejects.toThrow();
+    expect(await initDb()).toBe(active);
+    expect(storage.setMany).not.toHaveBeenCalled();
+    active.close();
   });
 });
