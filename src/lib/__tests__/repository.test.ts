@@ -166,6 +166,17 @@ describe('repositório e persistência SQLite', () => {
     db.close();
   });
 
+  it('VM-SEFI persists structured uncertainty evidence and audit trail', () => {
+    const method=saveMethod(makeMethod('vm-evidence'));
+    const {id}=createValidation(method.id,'Evidence','Ana');
+    const evidence={studyId:'S1',evidenceId:'E1',unit:'mg/L',effects:['day'],target:'individual' as const,n:1,independenceJustification:'',studySd:0.03,studyDof:60};
+    const item={id:'u-evidence',validationId:id,source:'Precision',type:'A' as const,distribution:'normal' as const,value:0.03,divisor:1,sensitivity:1,stdUncertainty:0.03,dof:60,notes:'',evidence};
+    expect(replaceUncertainty(id,[item],'Ana')[0].evidence).toEqual(evidence);
+    expect(getBundle(id)?.uncertainty[0].evidence).toEqual(evidence);
+    expect(listAudit(id).find(e=>e.entity==='uncertainty'&&e.action==='replace')?.after).toMatchObject([item]);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
   it('PE-07 registra arquivo, versão e linhas no mesmo evento e recusa origem inconsistente', async () => {
     const method = saveMethod(makeMethod('pe7'));
     const { id, version } = createValidation(method.id, 'Medidas fictícias', 'Ana');
