@@ -23,3 +23,10 @@ export function precisionContributionFromEvidence(evidence: PrecisionEvidence): 
     evidence.target.kind === 'independent_mean' ? 'Independência: ' + evidence.target.independenceJustification : '',
   ].filter(Boolean).join('; ') };
 }
+
+/** Conservative unit check: no implicit conversion or dimensional equivalence. */
+export function assertPrecisionUnit(unit: string, measurandUnit: string): void {
+  if (!unit.trim() || !measurandUnit.trim() || unit.trim() !== measurandUnit.trim()) {
+    throw new Error('A unidade da contribuição deve coincidir com a unidade do mensurando. Converta os dados explicitamente antes de incluir.');
+  }
+}
