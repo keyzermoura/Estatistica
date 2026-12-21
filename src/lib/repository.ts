@@ -286,6 +286,24 @@ function mapAnalysis(r: Row): AnalysisRecord {
   };
 }
 
+function parseUncertaintyEvidence(raw: unknown): UncertaintyItem['evidence'] {
+  if (raw === null || raw === undefined) return undefined;
+  const e = JSON.parse(String(raw)) as NonNullable<UncertaintyItem['evidence']>;
+  if (!e || typeof e !== 'object' ||
+      ![e.studyId,e.evidenceId,e.unit].every(v=>typeof v==='string' && v.trim().length>0) ||
+      !Array.isArray(e.effects) || !e.effects.every(v=>typeof v==='string' && v.trim().length>0) ||
+      !['individual','mean'].includes(e.target) ||
+      !Number.isInteger(e.n) || e.n<1 ||
+      typeof e.independenceJustification!=='string' ||
+      (e.target==='individual' && e.n!==1) ||
+      (e.target==='mean' && (e.n<2 || !e.independenceJustification.trim())) ||
+      !Number.isFinite(e.studySd) || e.studySd<0 ||
+      (e.studyDof!==null && (!Number.isFinite(e.studyDof) || e.studyDof<=0))) {
+    throw new Error('Metadados de evidência de incerteza inválidos');
+  }
+  return e;
+}
+
 function mapUncertainty(r: Row): UncertaintyItem {
   return {
     id: str(r.id),
@@ -297,6 +315,7 @@ function mapUncertainty(r: Row): UncertaintyItem {
     divisor: num(r.divisor, 1),
     sensitivity: num(r.sensitivity, 1),
     stdUncertainty: num(r.std_uncertainty),
+    ...(r.evidence_json != null ? { evidence: parseUncertaintyEvidence(r.evidence_json) } : {}),
     dof: maybeNum(r.dof),
     notes: str(r.notes),
   };
@@ -1223,13 +1242,17 @@ export function replaceUncertainty(
   actor = 'sistema',
 ): UncertaintyItem[] {
   assertUnlocked(validationId);
+  for (const item of items) {
+    if (item.validationId !== validationId) throw new Error('Evidência pertence a outro estudo');
+    if (item.evidence !== undefined) parseUncertaintyEvidence(JSON.stringify(item.evidence));
+  }
   const before = listUncertainty(validationId);
   transaction(() => {
     run('DELETE FROM uncertainty_items WHERE validation_id = ?', [validationId]);
     for (const item of items) {
       run(
-        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes, evidence_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.id,
           validationId,
@@ -1242,6 +1265,7 @@ export function replaceUncertainty(
           item.stdUncertainty,
           item.dof,
           item.notes,
+          item.evidence ? JSON.stringify(item.evidence) : null,
         ],
       );
     }
