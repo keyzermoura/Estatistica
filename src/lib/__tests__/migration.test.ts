@@ -100,7 +100,7 @@ function snapshotLegacy(db: Database) {
     ),
   };
   for (const table of LEGACY_TABLES) {
-    snapshot[table] = query(db, `SELECT * FROM ${table} ORDER BY rowid`);
+    snapshot[table] = query(db, `SELECT * FROM ${table} ORDER BY rowid`).map(row => { if (table === 'uncertainty_items') delete row.evidence_json; return row; });
   }
   return snapshot;
 }
@@ -126,7 +126,7 @@ describe('migração versionada do banco', () => {
 
     expect(result.from).toBe(0);
     expect(result.to).toBe(LATEST_SCHEMA_VERSION);
-    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(result.applied).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(getSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
 
     const after = snapshotLegacy(db);
@@ -272,7 +272,7 @@ describe('migração versionada do banco', () => {
   it('é idempotente em execuções repetidas', async () => {
     const db = await openFixture();
     const first = initializeSchema(db);
-    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(first.applied).toEqual([1, 2, 3, 4, 5, 6, 7]);
 
     const second = applyMigrations(db);
     expect(second).toEqual({
@@ -286,8 +286,8 @@ describe('migração versionada do banco', () => {
       db,
       'SELECT version, description FROM schema_migrations ORDER BY version',
     );
-    expect(versions).toHaveLength(6);
-    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(versions).toHaveLength(7);
+    expect(versions.map((row) => row.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     db.close();
   });
 });
@@ -297,9 +297,9 @@ describe('PE-05 schema v6', () => {
     const db = await openFixture();
     initializeSchema(db);
     db.run('DROP TABLE resource_scenarios');
-    db.run('DELETE FROM schema_migrations WHERE version = 6');
+    db.run('DELETE FROM schema_migrations WHERE version >= 6');
     const before = snapshotLegacy(db);
-    expect(applyMigrations(db).applied).toEqual([6]);
+    expect(applyMigrations(db).applied).toEqual([6, 7]);
     expect(snapshotLegacy(db)).toEqual(before);
     expect(tableColumns(db, 'resource_scenarios')).toEqual(['id','validation_id','study_version','design_id','payload_json','created_at','actor']);
     db.run("INSERT INTO resource_scenarios VALUES ('scenario1','val_old_b',1,NULL,'{}','2026-12-17','test')");
@@ -309,6 +309,53 @@ describe('PE-05 schema v6', () => {
     expect(query(reopened, 'SELECT * FROM resource_scenarios')).toEqual(query(db, 'SELECT * FROM resource_scenarios'));
     expect(snapshotLegacy(reopened)).toEqual(before);
     reopened.close();
+    db.close();
+  });
+});
+
+describe('V7 reconciliation', () => {
+  for (const origin of ['v5','v6-metrology','v6-resources','v6-both']) {
+    it('preserves records from '+origin, async () => {
+      const db=await openFixture();
+      initializeSchema(db);
+      db.run("INSERT INTO uncertainty_items (id,validation_id,source,type,distribution,value,evidence_json) VALUES ('v7-u','val_old_b','precision','A','normal',0.03,'{}')");
+      db.run("INSERT INTO resource_scenarios VALUES ('v7-r','val_old_b',1,NULL,'{}','2026-12-21','test')");
+      db.run('DELETE FROM schema_migrations WHERE version=7');
+      if(origin==='v5'||origin==='v6-resources') db.run('ALTER TABLE uncertainty_items DROP COLUMN evidence_json');
+      if(origin==='v5'||origin==='v6-metrology') db.run('DROP TABLE resource_scenarios');
+      if(origin==='v5') db.run('DELETE FROM schema_migrations WHERE version=6');
+      const before=snapshotLegacy(db);
+      expect(applyMigrations(db).applied).toEqual(origin==='v5'?[6,7]:[7]);
+      expect(snapshotLegacy(db)).toEqual(before);
+      expect(query(db,"SELECT evidence_json FROM uncertainty_items WHERE id='v7-u'")).toEqual([{evidence_json:origin==='v5'||origin==='v6-resources'?null:'{}'}]);
+      expect(query(db,"SELECT id FROM resource_scenarios WHERE id='v7-r'")).toEqual(origin==='v5'||origin==='v6-metrology'?[]:[{id:'v7-r'}]);
+      expect(applyMigrations(db).applied).toEqual([]);
+      db.close();
+    });
+  }
+  it('rejects future versions without changing migration records', async () => {
+    const db=await openFixture(); initializeSchema(db);
+    db.run("INSERT INTO schema_migrations VALUES (8,'2026-12-21','future')");
+    const before=query(db,'SELECT * FROM schema_migrations');
+    expect(()=>initializeSchema(db)).toThrow();
+    expect(query(db,'SELECT * FROM schema_migrations')).toEqual(before);
+    db.close();
+  });
+  it('rolls back V7 if existing resource structure is incompatible', async () => {
+    const db=await openFixture(); initializeSchema(db);
+    db.run('DELETE FROM schema_migrations WHERE version=7');
+    db.run('ALTER TABLE uncertainty_items DROP COLUMN evidence_json');
+    db.run('DROP TABLE resource_scenarios');
+    db.run('CREATE TABLE resource_scenarios (validation_id TEXT, study_version INTEGER)');
+    expect(()=>applyMigrations(db)).toThrow();
+    expect(getSchemaVersion(db)).toBe(6);
+    expect(tableColumns(db,'uncertainty_items')).not.toContain('evidence_json');
+    db.close();
+  });
+  it('rejects a damaged schema already marked V7', async () => {
+    const db=await openFixture(); initializeSchema(db);
+    db.run('DROP INDEX idx_resource_scenarios_study');
+    expect(()=>initializeSchema(db)).toThrow();
     db.close();
   });
 });
