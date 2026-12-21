@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeUncertainty, typeAFromPrecisionExplicit, type UncertaintyInputItem } from './uncertainty';
+import { computeUncertainty, computeTopDownUncertainty, typeAFromPrecisionExplicit, type UncertaintyInputItem } from './uncertainty';
 
 const source: UncertaintyInputItem = { id: 'a', source: 'Calibração', type: 'B', distribution: 'normal', value: 0.01 };
 
@@ -89,4 +89,16 @@ describe('INC-05 — mensurando explícito', () => {
   it('rejeita desvio-padrão negativo', () => {
     expect(() => typeAFromPrecisionExplicit(-0.03,{kind:'individual'},60)).toThrow();
   });
+});
+
+describe('INC-06/07 — integridade top-down', () => {
+  const base = {intermediatePrecisionSd:0.02, intermediatePrecisionDof:20, measuredValues:[1,2],referenceValues:[1,2],referenceUncertainties:[0.02],refCoverageFactor:2};
+  it('rejeita comprimentos diferentes',()=>expect(()=>computeTopDownUncertainty({...base,referenceValues:[1]})).toThrow());
+  it('rejeita ausência de pares',()=>expect(()=>computeTopDownUncertainty({...base,measuredValues:[],referenceValues:[]})).toThrow());
+  it('rejeita par único',()=>expect(()=>computeTopDownUncertainty({...base,measuredValues:[1],referenceValues:[1]})).toThrow());
+  it('rejeita par não finito',()=>expect(()=>computeTopDownUncertainty({...base,measuredValues:[1,NaN]})).toThrow());
+  it('rejeita ausência de incerteza da referência',()=>expect(()=>computeTopDownUncertainty({...base,referenceUncertainties:[]})).toThrow());
+  it.each([0,-1,NaN,Infinity])('rejeita incerteza de referência inválida %s',u=>expect(()=>computeTopDownUncertainty({...base,referenceUncertainties:[u]})).toThrow());
+  it('rejeita fator de abrangência inválido',()=>expect(()=>computeTopDownUncertainty({...base,refCoverageFactor:0})).toThrow());
+  it('preserva cálculo válido',()=>expect(computeTopDownUncertainty(base).combined).toBeCloseTo(Math.sqrt(0.0005),12));
 });
