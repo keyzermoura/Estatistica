@@ -1,3 +1,4 @@
+import { analysisInputHashV2 } from '../../lib/analysisInputHash';
 import { diagnoseContributionCoverage } from '../../stats/uncertaintyOverlap';
 import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { budgetReview } from '../../stats/budgetReview';
@@ -54,7 +55,7 @@ import {
   computeHistogramWithNormalCurve,
   computeNormalProbabilityPlot,
 } from '../../stats/normality';
-import { cn, objectHash, uid } from '../../lib/utils';
+import { cn, uid } from '../../lib/utils';
 import type { DecisionGuideId } from '../../lib/decisionGuides';
 import { StepShell } from '../../components/wizard';
 import {
@@ -661,7 +662,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           validationId: bundle.validation.id,
           parameterKey: parameter.key,
           kind: 'auto' as const,
-          inputHash: await objectHash({
+          inputHash: await analysisInputHashV2({
             ...(context ? { experimentalContext: context } : {}),
             hashVersion: 2,
             method: bundle.method,
