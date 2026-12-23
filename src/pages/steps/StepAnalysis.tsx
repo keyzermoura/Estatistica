@@ -1,3 +1,5 @@
+import { diagnoseContributionCoverage } from '../../stats/uncertaintyOverlap';
+import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { budgetReview } from '../../stats/budgetReview';
 import { PhysicalImpactPanel } from './PhysicalImpactPanel';
 import { criticalDatabase } from '../../lib/criticalDatabase';
@@ -132,6 +134,38 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   );
 
   const [items, setItems] = useState<UncertaintyItem[]>(bundle.uncertainty);
+  const coverageFindings = useMemo(() => diagnoseContributionCoverage(items.map(item =>
+    item.evidence ? {id:item.id,studyId:item.evidence.studyId,evidenceId:item.evidence.evidenceId,effects:item.evidence.effects} : {id:item.id,studyId:'',evidenceId:'',effects:[]}
+  )), [items]);
+  const [declaredEffects, setDeclaredEffects] = useState('');
+  const [precisionEvidence, setPrecisionEvidence] = useState({studyId:'', evidenceId:'', unit:'', sd:'', df:'', target:'individual', n:'', justification:''});
+  const addEvidencePrecision = () => {
+    if (locked) return;
+    try {
+      if (!precisionEvidence.sd.trim()) throw new Error('Informe o desvio-padrão do estudo.');
+      const p = precisionEvidence;
+      assertPrecisionUnit(p.unit, bundle.method.unit ?? '');
+      const item = precisionContributionFromEvidence({
+        studyId:p.studyId, evidenceId:p.evidenceId, unit:p.unit, sd:Number(p.sd),
+        studyDof:p.df.trim() ? Number(p.df) : null,
+        target:p.target === 'individual' ? {kind:'individual'} : {kind:'independent_mean',n:Number(p.n),independenceJustification:p.justification},
+      });
+      const id = uid('u');
+      const effects = [...new Set(declaredEffects.split(',').map(e=>e.trim()).filter(Boolean))];
+      if (!effects.length) throw new Error('Declare os efeitos contemplados pelo estudo.');
+      setItems(prev => [...prev, {
+        id, validationId:bundle.validation.id, source:item.source, type:item.type,
+        distribution:item.distribution, value:item.value, divisor:item.divisor ?? 1,
+        sensitivity:item.sensitivity ?? 1, stdUncertainty:item.value/(item.divisor ?? 1),
+        dof:item.dof ?? null, notes:item.notes ?? '',
+        evidence:{studyId:p.studyId,evidenceId:p.evidenceId,unit:p.unit,effects,target:p.target==='individual'?'individual':'mean',n:p.target==='individual'?1:Number(p.n),independenceJustification:p.justification,studySd:Number(p.sd),studyDof:p.df.trim()?Number(p.df):null},
+      }]);
+      toast.push('Contribuição adicionada ao rascunho. Revise unidade, evidências e possível dupla contagem antes de salvar.');
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Evidência inválida.', 'danger');
+    }
+  };
+
   const [savingUncertainty, setSavingUncertainty] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [conformityRule, setConformityRule] = useState<NonNullable<ReportConfig['conformityRule']>>(
@@ -1132,6 +1166,29 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           <p>Triagem pelos nomes das fontes. Nenhum termo foi excluído do cálculo.</p>
         </section>
       )}
+      {activeTab === 'uncertainty' && !locked ? (
+        <section className="rounded-lg border p-4 space-y-3">
+          <h3 className="font-semibold">Contribuição de precisão com evidência</h3>
+          <p className="text-sm">Informe dados do estudo na unidade do mensurando. A inclusão não comprova independência nem ausência de dupla contagem.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([['studyId','Identificador do estudo'],['evidenceId','Identificador da evidência'],['unit','Unidade'],['sd','Desvio-padrão'],['df','GL do estudo (vazio se desconhecido)']] as const).map(([key,label])=>(
+              <label key={key} className="text-sm">{label}<input className="block w-full rounded border p-2" value={precisionEvidence[key]} onChange={e=>setPrecisionEvidence(p=>({...p,[key]:e.target.value}))}/></label>
+            ))}
+            <label className="text-sm">Resultado reportado<select className="block w-full rounded border p-2" value={precisionEvidence.target} onChange={e=>setPrecisionEvidence(p=>({...p,target:e.target.value}))}><option value="individual">Individual</option><option value="mean">Média independente</option></select></label>
+            {precisionEvidence.target === 'mean' ? <>
+              <label className="text-sm">Número de resultados<input className="block w-full rounded border p-2" value={precisionEvidence.n} onChange={e=>setPrecisionEvidence(p=>({...p,n:e.target.value}))}/></label>
+              <label className="text-sm">Justificativa de independência<input className="block w-full rounded border p-2" value={precisionEvidence.justification} onChange={e=>setPrecisionEvidence(p=>({...p,justification:e.target.value}))}/></label>
+            </> : null}
+          </div>
+          <label className="block text-sm">Efeitos contemplados (separados por vírgula; ex.: repetibilidade, analista, dia)<input className="block w-full rounded border p-2" value={declaredEffects} onChange={e=>setDeclaredEffects(e.target.value)}/></label>
+          <p className="text-sm">Cobertura declarada será armazenada ao salvar o orçamento.</p>
+          {coverageFindings.length ? <div role="status" className="rounded border p-2 text-sm">
+            <strong>Diagnóstico preliminar de cobertura</strong>
+            {coverageFindings.map((f,i)=><p key={i}>{f.kind==='duplicate_evidence'?'Possível duplicidade de evidência':f.kind==='possible_overlap'?'Possível sobreposição':'Cobertura desconhecida'}: {f.ids.map(id=>items.find(item=>item.id===id)?.source || id).join(' × ')} {f.effects.join(', ')}</p>)}
+          </div> : <p className="text-sm">Nenhum alerta entre os efeitos declarados; não comprova ausência de dupla contagem.</p>}
+          <button type="button" className="rounded border px-3 py-2" onClick={addEvidencePrecision}>Adicionar contribuição ao rascunho</button>
+        </section>
+      ) : null}
       {activeTab === 'uncertainty' ? (
         <AnalysisUncertaintyTab
           items={items}
