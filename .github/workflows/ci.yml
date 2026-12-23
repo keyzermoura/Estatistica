@@ -15,10 +15,10 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
@@ -43,6 +43,9 @@ jobs:
           npm audit --json > npm-audit-candidate.json || true
           node -e 'const a=require("./npm-audit-candidate.json"); if(a.error || !a.metadata) throw new Error("Audit unavailable"); console.log(JSON.stringify(a.metadata,null,2)); console.log(JSON.stringify(a.vulnerabilities,null,2))'
           git diff -- package.json package-lock.json > dependency-remediation.patch
+          git diff --stat -- package.json package-lock.json
+          git diff -- package.json package-lock.json
+          npm ls cross-spawn dompurify minimatch postcss-selector-parser semver nanoid --all
 
       - name: Upload candidate dependency remediation
         if: always()
