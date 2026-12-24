@@ -53,3 +53,19 @@ jobs:
 
       - name: Build production bundle
         run: npm run build
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run browser qualification
+        run: npm run test:e2e -- --project=chromium --retries=0
+
+      - name: Upload browser qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chromium-qualification
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: warn
