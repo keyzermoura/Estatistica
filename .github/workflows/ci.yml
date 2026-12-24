@@ -36,27 +36,11 @@ jobs:
           name: npm-audit
           path: npm-audit.json
 
-      - name: Prepare candidate dependency remediation
-        run: |
-          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
-          npm ci
-          npm audit --json > npm-audit-candidate.json || true
-          node -e 'const a=require("./npm-audit-candidate.json"); if(a.error || !a.metadata) throw new Error("Audit unavailable"); console.log(JSON.stringify(a.metadata,null,2)); console.log(JSON.stringify(a.vulnerabilities,null,2))'
-          git diff -- package.json package-lock.json > dependency-remediation.patch
-          git diff --stat -- package.json package-lock.json
-          git diff -- package.json package-lock.json
-          npm ls cross-spawn dompurify minimatch postcss-selector-parser semver nanoid --all
+      - name: Enforce dependency security gate
+        run: npm audit --audit-level=low
 
-      - name: Upload candidate dependency remediation
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: dependency-remediation-candidate
-          path: |
-            package.json
-            package-lock.json
-            npm-audit-candidate.json
-            dependency-remediation.patch
+      - name: Verify reproducible lockfile
+        run: git diff --exit-code -- package.json package-lock.json
 
       - name: Typecheck
         run: npx tsc -b
