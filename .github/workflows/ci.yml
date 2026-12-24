@@ -60,6 +60,13 @@ jobs:
       - name: Run browser qualification
         run: npm run test:e2e -- --project=chromium --retries=0
 
+      - name: Print browser failure contexts
+        if: failure()
+        run: |
+          if [ -d test-results ]; then
+            find test-results -name error-context.md -type f -print -exec cat {} \;
+          fi
+
       - name: Upload browser qualification evidence
         if: always()
         uses: actions/upload-artifact@v4
