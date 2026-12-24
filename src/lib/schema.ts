@@ -17,7 +17,7 @@
 
 import type { Database } from 'sql.js';
 
-export const LATEST_SCHEMA_VERSION = 6;
+export const LATEST_SCHEMA_VERSION = 7;
 
 export const SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -273,6 +273,21 @@ export function listAppliedMigrations(db: Database): number[] {
   return result[0]?.values.map((row) => Number(row[0])) ?? [];
 }
 
+function assertIntegratedSchema(db: Database): void {
+  const evidence = db.exec('PRAGMA table_info(uncertainty_items)')[0]?.values.find(r => r[1] === 'evidence_json');
+  if (!evidence || String(evidence[2]).toUpperCase() !== 'TEXT' || Number(evidence[3]) !== 0) throw new Error('Schema V7: evidence_json incompatível');
+  const expected = ['id','validation_id','study_version','design_id','payload_json','created_at','actor'];
+  const info = db.exec('PRAGMA table_info(resource_scenarios)')[0]?.values ?? [];
+  if (info.length !== expected.length || expected.some((name,i) => info[i]?.[1] !== name || String(info[i]?.[2]).toUpperCase() !== (i===2?'INTEGER':'TEXT') || Number(info[i]?.[3]) !== ([1,2,4,5,6].includes(i)?1:0) || Number(info[i]?.[5]) !== (i===0?1:0))) throw new Error('Schema V7: resource_scenarios incompatível');
+  const fk = db.exec('PRAGMA foreign_key_list(resource_scenarios)')[0]?.values ?? [];
+  if (!fk.some(r => r[2]==='validations' && r[3]==='validation_id' && r[4]==='id' && r[6]==='CASCADE')) throw new Error('Schema V7: chave estrangeira incompatível');
+  const idx = db.exec('PRAGMA index_info(idx_resource_scenarios_study)')[0]?.values ?? [];
+  const indexes = db.exec('PRAGMA index_list(resource_scenarios)')[0]?.values ?? [];
+  if (!indexes.some(r=>r[1]==='idx_resource_scenarios_study' && Number(r[2])===0 && Number(r[4])===0) || idx.length!==2 || idx[0][2]!=='validation_id' || idx[1][2]!=='study_version') throw new Error('Schema V7: índice incompatível');
+  const integrity = db.exec('PRAGMA integrity_check')[0]?.values ?? [];
+  if (integrity.length!==1 || integrity[0][0]!=='ok' || (db.exec('PRAGMA foreign_key_check')[0]?.values.length ?? 0)>0) throw new Error('Schema V7: integridade do banco inválida');
+}
+
 const MIGRATIONS: Migration[] = [
   {
     version: 1,
@@ -348,6 +363,25 @@ const MIGRATIONS: Migration[] = [
       db.run('CREATE INDEX IF NOT EXISTS idx_resource_scenarios_study ON resource_scenarios(validation_id, study_version)');
     },
   },
+  {
+    version: 7,
+    description: 'Reconciliação PE-05 e VM-SEFI',
+    up: (db, addedColumns) => {
+      addColumnIfMissing(db, 'uncertainty_items', 'evidence_json', 'TEXT', addedColumns);
+      db.run(`CREATE TABLE IF NOT EXISTS resource_scenarios (
+        id TEXT PRIMARY KEY,
+        validation_id TEXT NOT NULL,
+        study_version INTEGER NOT NULL,
+        design_id TEXT,
+        payload_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        FOREIGN KEY(validation_id) REFERENCES validations(id) ON DELETE CASCADE
+      )`);
+      db.run('CREATE INDEX IF NOT EXISTS idx_resource_scenarios_study ON resource_scenarios(validation_id, study_version)');
+      assertIntegratedSchema(db);
+    },
+  },
 ];
 
 /**
@@ -355,8 +389,9 @@ const MIGRATIONS: Migration[] = [
  * É idempotente: uma segunda chamada não encontra versões pendentes.
  */
 export function applyMigrations(db: Database): MigrationResult {
-  ensureMigrationsTable(db);
   const from = getSchemaVersion(db);
+  if (from > LATEST_SCHEMA_VERSION) throw new Error('Versão futura de banco incompatível');
+  ensureMigrationsTable(db);
   const applied: number[] = [];
   const addedColumns: string[] = [];
 
@@ -377,6 +412,7 @@ export function applyMigrations(db: Database): MigrationResult {
     }
   }
 
+  assertIntegratedSchema(db);
   return {
     from,
     to: getSchemaVersion(db),
@@ -390,6 +426,9 @@ export function applyMigrations(db: Database): MigrationResult {
  * Use ao abrir/criar o banco e ao importar um `.sqlite`.
  */
 export function initializeSchema(db: Database): MigrationResult {
+  const version = getSchemaVersion(db);
+  if (version > LATEST_SCHEMA_VERSION) throw new Error('Versão futura de banco incompatível');
+  if (version === LATEST_SCHEMA_VERSION) assertIntegratedSchema(db);
   db.run(SCHEMA);
   return applyMigrations(db);
 }

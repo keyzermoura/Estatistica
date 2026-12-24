@@ -382,7 +382,20 @@ export type UncertaintyDistribution =
   | 'u_shaped'
   | 'none';
 
+export interface UncertaintyEvidenceMetadata {
+  studyId: string;
+  evidenceId: string;
+  unit: string;
+  effects: string[];
+  target: 'individual' | 'mean';
+  n: number;
+  independenceJustification: string;
+  studySd: number;
+  studyDof: number | null;
+}
+
 export interface UncertaintyItem {
+  evidence?: UncertaintyEvidenceMetadata;
   id: string;
   validationId: string;
   source: string;

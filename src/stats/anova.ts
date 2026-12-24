@@ -218,6 +218,7 @@ export interface TwoWayInputRow {
 }
 
 export interface VarianceComponents {
+  rawMoments?: { repeatability: number; betweenA: number; betweenB: number; interaction: number };
   repeatability: number;
   betweenA: number;
   betweenB: number;
@@ -236,6 +237,7 @@ export interface VarianceComponents {
 export function anovaTwoWay(
   data: TwoWayInputRow[],
   alpha = 0.05,
+  effects: 'fixed' | 'random' = 'fixed',
 ): AnovaResult & { components: VarianceComponents | null } {
   const aLevels = [...new Set(data.map((d) => d.a))];
   const bLevels = [...new Set(data.map((d) => d.b))];
@@ -249,7 +251,7 @@ export function anovaTwoWay(
   const cellSizes = [...cells.values()].map((v) => v.length);
   const n = cellSizes.length ? Math.min(...cellSizes) : 0;
   const balanced = cellSizes.length === aLevels.length * bLevels.length && cellSizes.every((s) => s === n);
-  if (aLevels.length < 2 || bLevels.length < 2 || n < 1) {
+  if (aLevels.length < 2 || bLevels.length < 2 || n < 2 || !balanced || data.some(d => !Number.isFinite(d.value))) {
     return {
       rows: [],
       totalSs: NaN,
@@ -259,8 +261,8 @@ export function anovaTwoWay(
       alpha,
       method: 'ANOVA de dois fatores',
       reference: 'Montgomery, cap. 5',
-      interpretation: 'São necessários dois fatores com pelo menos dois níveis e células não vazias.',
-      warnings: ['Dados insuficientes.'],
+      interpretation: 'Modelo não avaliável: requer dois fatores, células completas e balanceadas, pelo menos duas réplicas por célula e valores finitos.',
+      warnings: ['Delineamento não suportado pela ANOVA cruzada balanceada.'],
       components: null,
     };
   }
@@ -294,33 +296,38 @@ export function anovaTwoWay(
   const dfA = aN - 1;
   const dfB = bN - 1;
   const dfAB = dfA * dfB;
-  const dfE = data.length - aN * bN * n;
+  // Complete balanced design: each cell contributes n - 1 residual degrees of freedom.
+  const dfE = aN * bN * (n - 1);
   const msA = ssa / dfA;
   const msB = ssb / dfB;
   const msAB = ssab / dfAB;
   const msE = dfE > 0 ? sse / dfE : NaN;
-  const fA = msE > 0 ? msA / msE : null;
-  const fB = msE > 0 ? msB / msE : null;
+  const mainDenominator = effects === 'random' ? msAB : msE;
+  const mainDf = effects === 'random' ? dfAB : dfE;
+  const fA = mainDenominator > 0 ? msA / mainDenominator : null;
+  const fB = mainDenominator > 0 ? msB / mainDenominator : null;
   const fAB = msE > 0 ? msAB / msE : null;
   const warnings: string[] = [];
   if (!balanced) warnings.push('Delineamento desbalanceado: a decomposição apresentada é aproximada; use modelo misto/REML.');
   if (dfE < 1) warnings.push('Sem graus de liberdade residuais: não é possível testar efeitos.');
   const total = ssa + ssb + ssab + sse;
   const rows: AnovaRow[] = [
-    { source: 'Fator A', df: dfA, ss: ssa, ms: msA, f: fA, p: pFromF(fA, dfA, dfE), eta2: total ? ssa / total : null },
-    { source: 'Fator B', df: dfB, ss: ssb, ms: msB, f: fB, p: pFromF(fB, dfB, dfE), eta2: total ? ssb / total : null },
+    { source: 'Fator A', df: dfA, ss: ssa, ms: msA, f: fA, p: pFromF(fA, dfA, mainDf), eta2: total ? ssa / total : null },
+    { source: 'Fator B', df: dfB, ss: ssb, ms: msB, f: fB, p: pFromF(fB, dfB, mainDf), eta2: total ? ssb / total : null },
     { source: 'A × B', df: dfAB, ss: ssab, ms: msAB, f: fAB, p: pFromF(fAB, dfAB, dfE), eta2: total ? ssab / total : null },
     { source: 'Erro', df: dfE, ss: sse, ms: msE, f: null, p: null },
     { source: 'Total', df: data.length - 1, ss: total, ms: null, f: null, p: null },
   ];
   let components: VarianceComponents | null = null;
-  if (balanced && dfE > 0 && n > 0) {
+  if (effects === 'random' && balanced && dfE > 0 && n > 0) {
     const s2e = msE;
-    const s2ab = Math.max(0, (msAB - msE) / n);
-    const s2a = Math.max(0, (msA - msAB) / (bN * n));
-    const s2b = Math.max(0, (msB - msAB) / (aN * n));
+    const rawMoments = { repeatability: s2e, interaction: (msAB-msE)/n, betweenA: (msA-msAB)/(bN*n), betweenB: (msB-msAB)/(aN*n) };
+    const s2ab = Math.max(0, rawMoments.interaction);
+    const s2a = Math.max(0, rawMoments.betweenA);
+    const s2b = Math.max(0, rawMoments.betweenB);
     const sum = s2e + s2ab + s2a + s2b;
     components = {
+      rawMoments,
       repeatability: s2e,
       betweenA: s2a,
       betweenB: s2b,
@@ -332,9 +339,9 @@ export function anovaTwoWay(
       percentInteraction: sum > 0 ? (100 * s2ab) / sum : 0,
       method: 'Componentes de variância por momentos (ANOVA)',
       reference: 'ISO 5725-2:2019; Searle, Casella & McCulloch (1992)',
-      warnings: balanced
-        ? ['Componentes negativos foram truncados em zero.']
-        : ['Aproximação para desenho desbalanceado.'],
+      warnings: Object.values(rawMoments).some(v => v < 0)
+        ? ['Componentes negativos foram truncados em zero; estimativas brutas preservadas.']
+        : [],
     };
   }
   return {
@@ -344,14 +351,16 @@ export function anovaTwoWay(
     msError: Number.isFinite(msE) ? msE : null,
     balanced,
     alpha,
-    method: balanced ? 'ANOVA de dois fatores cruzados balanceada' : 'ANOVA de dois fatores (aproximação)',
+    method: effects === 'random' ? 'ANOVA cruzada balanceada — efeitos aleatórios' : 'ANOVA cruzada balanceada — efeitos fixos',
     reference: 'Montgomery (2020), cap. 5; ISO 5725-2:2019, cláusula 5',
     interpretation:
-      fAB !== null && pFromF(fAB, dfAB, dfE) !== null && pFromF(fAB, dfAB, dfE)! < alpha
+      fA === null || fB === null || fAB === null
+        ? 'Inferência incompleta: denominador F nulo ou não estimável.'
+        : fAB !== null && pFromF(fAB, dfAB, dfE) !== null && pFromF(fAB, dfAB, dfE)! < alpha
         ? 'Há interação significativa entre os fatores; interprete os efeitos principais com cautela.'
-        : fA !== null && pFromF(fA, dfA, dfE)! < alpha
+        : fA !== null && pFromF(fA, dfA, mainDf)! < alpha
           ? 'O fator A apresenta efeito significativo.'
-          : fB !== null && pFromF(fB, dfB, dfE)! < alpha
+          : fB !== null && pFromF(fB, dfB, mainDf)! < alpha
             ? 'O fator B apresenta efeito significativo.'
             : 'Não há efeitos significativos detectados nos fatores avaliados.',
     warnings,
