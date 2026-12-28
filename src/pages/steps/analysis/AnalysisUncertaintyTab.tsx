@@ -27,6 +27,7 @@ export function AnalysisUncertaintyTab({
   toleranceProfile,
   profileId,
   uncertaintyPreview,
+  uncertaintyError,
   mcResult,
   mcTrials,
   setMcTrials,
@@ -52,7 +53,8 @@ export function AnalysisUncertaintyTab({
   uncertaintyDefinition?: { label: string };
   toleranceProfile: boolean;
   profileId: string;
-  uncertaintyPreview: UncertaintyResult;
+  uncertaintyPreview: UncertaintyResult | null;
+  uncertaintyError: string | null;
   mcResult: MonteCarloResult | null;
   mcTrials: number;
   setMcTrials: Dispatch<SetStateAction<number>>;
@@ -118,7 +120,7 @@ export function AnalysisUncertaintyTab({
               size="sm"
               onClick={saveUncertainty}
               loading={savingUncertainty}
-              disabled={locked}
+              disabled={locked || Boolean(uncertaintyError)}
             >
               <Save className="h-3.5 w-3.5" /> Salvar orçamento
             </Button>
@@ -286,14 +288,20 @@ export function AnalysisUncertaintyTab({
           </div>
         )}
 
-        {uncertaintyPreview.dofComplete === false ? (
+        {uncertaintyError ? (
+          <Alert tone="danger" title="Orçamento de incerteza inválido">
+            {uncertaintyError} Corrija as fontes antes de salvar ou calcular.
+          </Alert>
+        ) : null}
+
+        {uncertaintyPreview?.dofComplete === false ? (
           <Alert tone="warning" title="Graus de liberdade ausentes em fonte(s) Tipo A">
             Fontes Tipo A requerem informação de graus de liberdade válidos (n − 1 ou ν do estudo).
             Conforme JCGM 100:2008 (§G.4), o ν_eff não pode ser calculado omitindo fontes e o fator k = 2,000 foi adotado em caráter provisório.
           </Alert>
         ) : null}
 
-        {items.length ? (
+        {uncertaintyPreview ? (
           <div className="grid gap-3 lg:grid-cols-3">
             <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
               <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
@@ -357,7 +365,7 @@ export function AnalysisUncertaintyTab({
           </div>
         ) : null}
 
-        {uncertaintyPreview.warnings.length ? (
+        {uncertaintyPreview && uncertaintyPreview.warnings.length ? (
           <div className="space-y-1">
             {uncertaintyPreview.warnings.map((warning) => (
               <p
@@ -455,14 +463,14 @@ export function AnalysisUncertaintyTab({
                   variant="outline"
                   onClick={runMonteCarlo}
                   loading={mcRunning}
-                  disabled={locked || mcRunning}
+                  disabled={locked || mcRunning || !uncertaintyPreview}
                 >
                   <Sigma className="h-3.5 w-3.5" /> Simular Monte Carlo
                 </Button>
               </div>
             </div>
 
-            {mcResult ? (
+            {mcResult && uncertaintyPreview ? (
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-lg bg-ink-50 p-2.5 text-xs dark:bg-ink-900/60">
                   <span className="text-ink-500">u_c (Monte Carlo)</span>
