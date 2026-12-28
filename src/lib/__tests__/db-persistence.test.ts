@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { criticalDatabase } from '../criticalDatabase';
-import { importDatabase, resetDatabase } from '../db';
+import { importDatabase, resetDatabase, exportRecoveryBackup } from '../db';
+import { initializeSchema, getSchemaVersion } from '../schema';
 import { CriticalOperations } from '../criticalOperations';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import initSqlJs from 'sql.js';
@@ -279,5 +282,120 @@ describe('V7 — staged import and recovery', () => {
     expect(await initDb()).toBe(active);
     expect(storage.setMany).not.toHaveBeenCalled();
     active.close();
+  });
+});
+
+describe('VM-INT-07 — recuperação de backups e isolamento do candidato', () => {
+  beforeEach(() => {
+    setDatabaseForTests(null);
+    vi.resetAllMocks();
+    storage.get.mockResolvedValue(undefined);
+    storage.set.mockResolvedValue(undefined);
+    storage.setMany.mockResolvedValue(undefined);
+  });
+  afterEach(() => setDatabaseForTests(null));
+
+  it('preserva bytes originais e não publica migração V5 se a gravação atômica falhar; permite retry', async () => {
+    const SQL = await initSqlJs();
+    const legacy = new SQL.Database(new Uint8Array(readFileSync(resolve(process.cwd(),'src/lib/__tests__/fixtures/schema-v1.sqlite'))));
+    let original: Uint8Array;
+    try {
+      initializeSchema(legacy);
+      legacy.run('DELETE FROM schema_migrations WHERE version >= 6');
+      legacy.run('ALTER TABLE uncertainty_items DROP COLUMN evidence_json');
+      legacy.run('DROP TABLE resource_scenarios');
+      original = legacy.export();
+    } finally { legacy.close(); }
+
+    const durable = new Map<string, Uint8Array>([['validametodo.sqlite.v1', original]]);
+    storage.get.mockImplementation(async (key: string) => durable.get(key));
+    storage.setMany.mockRejectedValueOnce(new Error('quota'));
+    storage.setMany.mockImplementation(async (entries: Array<[string, Uint8Array]>) => {
+      for (const [key, bytes] of entries) durable.set(key, bytes);
+    });
+
+    await expect(initDb()).rejects.toThrow('quota');
+    expect(() => exportDatabase()).toThrow(/não inicializado/);
+    expect(getPersistenceStatus()).toBe('error');
+    expect(durable.get('validametodo.sqlite.v1')).toEqual(original);
+    expect(durable.has('validametodo.sqlite.v1.pre-v7')).toBe(false);
+    expect(storage.set).not.toHaveBeenCalled();
+
+    const active = await initDb();
+    try {
+      expect(getSchemaVersion(active)).toBe(7);
+      expect(await exportRecoveryBackup('migration')).toEqual(original);
+      const saved = new SQL.Database(durable.get('validametodo.sqlite.v1')!);
+      const before = new SQL.Database(original);
+      try {
+        expect(getSchemaVersion(before)).toBe(5);
+        expect(getSchemaVersion(saved)).toBe(7);
+        for (const table of ['measurements','reports','validation_versions','audit_logs','analyses','designs']) {
+          expect(saved.exec('SELECT * FROM '+table+' ORDER BY rowid')).toEqual(before.exec('SELECT * FROM '+table+' ORDER BY rowid'));
+        }
+        expect(saved.exec('PRAGMA foreign_key_check')).toEqual([]);
+      } finally { saved.close(); before.close(); }
+      expect(getPersistenceStatus()).toBe('saved');
+    } finally { active.close(); }
+  });
+
+  it('rejeita backup vazio ou SQLite alheio sem substituir o banco ativo', async () => {
+    const active = await initDb();
+    const SQL = await initSqlJs();
+    const unrelated = new SQL.Database();
+    try {
+      unrelated.run('CREATE TABLE unrelated (value TEXT)');
+      unrelated.run("INSERT INTO unrelated VALUES ('foreign')");
+      const before = exportDatabase();
+      const calls = storage.set.mock.calls.length;
+      await expect(importDatabase(new Uint8Array())).rejects.toThrow(/backup vazio/i);
+      await expect(importDatabase(unrelated.export())).rejects.toThrow(/incompatível/);
+      expect(await initDb()).toBe(active);
+      expect(exportDatabase()).toEqual(before);
+      expect(storage.set.mock.calls.length).toBe(calls);
+      expect(storage.setMany).not.toHaveBeenCalled();
+    } finally { unrelated.close(); active.close(); }
+  });
+
+  it('não trata snapshot local de zero bytes como instalação nova', async () => {
+    storage.get.mockResolvedValue(new Uint8Array());
+    await expect(initDb()).rejects.toThrow(/Backup local vazio/);
+    expect(storage.set).not.toHaveBeenCalled();
+    expect(storage.setMany).not.toHaveBeenCalled();
+    expect(() => exportDatabase()).toThrow(/não inicializado/);
+  });
+
+  it('bloqueia mutação, segunda importação, reset e inicialização até publicar o candidato', async () => {
+    const active = await initDb();
+    run('CREATE TABLE vm07_probe(value INTEGER)');
+    run('INSERT INTO vm07_probe VALUES (1)');
+    await flush();
+    const SQL = await initSqlJs();
+    const next = new SQL.Database(exportDatabase());
+    next.run('UPDATE vm07_probe SET value=2');
+    const bytes = next.export();
+    next.close();
+
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    storage.setMany.mockImplementationOnce(async () => gate);
+    const operation = importDatabase(bytes);
+    try {
+      await vi.waitFor(() => expect(storage.setMany).toHaveBeenCalledTimes(1));
+      expect(active.exec('SELECT value FROM vm07_probe')[0].values).toEqual([[1]]);
+      expect(() => run('UPDATE vm07_probe SET value=3')).toThrow(/Importação em andamento/);
+      expect(() => transaction(() => 1)).toThrow(/Importação em andamento/);
+      await expect(importDatabase(bytes)).rejects.toThrow(/Importação em andamento/);
+      await expect(resetDatabase()).rejects.toThrow(/Importação em andamento/);
+      await expect(initDb()).rejects.toThrow(/Substituição do banco em andamento/);
+    } finally {
+      release();
+      await operation;
+    }
+    const published = await initDb();
+    try {
+      expect(published.exec('SELECT value FROM vm07_probe')[0].values).toEqual([[2]]);
+      expect(published.exec('PRAGMA foreign_keys')[0].values).toEqual([[1]]);
+    } finally { published.close(); }
   });
 });
