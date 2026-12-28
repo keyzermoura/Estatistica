@@ -12,7 +12,8 @@
  *   3 — encadeamento da auditoria.
  *   4 — fabricante.
  *   5 — vínculo opcional entre medição e execução planejada.
- *   6 — snapshots independentes de simulação PE-05.
+ *   6 — variantes históricas: simulação PE-05 ou evidência VM-SEFI.
+ *   7 — reconciliação das duas variantes, sem reescrever histórico.
  */
 
 import type { Database } from 'sql.js';
@@ -273,6 +274,30 @@ export function listAppliedMigrations(db: Database): number[] {
   return result[0]?.values.map((row) => Number(row[0])) ?? [];
 }
 
+// Tabelas obrigatórias desde o schema inicial. Nunca recriar silenciosamente
+// uma tabela ausente de um arquivo existente: isso mascararia perda de dados.
+const CORE_TABLES = [
+  'methods', 'validations', 'validation_parameters', 'designs', 'measurements',
+  'analyses', 'uncertainty_items', 'reports', 'validation_versions',
+  'audit_logs', 'settings',
+] as const;
+
+export function assertExistingDatabase(db: Database): void {
+  const missing = CORE_TABLES.filter(table => !tableExists(db, table));
+  if (missing.length) {
+    throw new Error('Backup ValidaMétodo incompleto ou incompatível: tabelas ausentes — ' + missing.join(', '));
+  }
+}
+
+// As duas variantes V6 podem ter descrições distintas. A sequência numérica,
+// entretanto, deve ser íntegra; não reconstruir registros históricos ausentes.
+function assertMigrationHistory(db: Database, version: number): void {
+  const applied = listAppliedMigrations(db);
+  if (applied.length !== version || applied.some((value, index) => value !== index + 1)) {
+    throw new Error('Histórico de migrações incompleto ou incompatível');
+  }
+}
+
 function assertIntegratedSchema(db: Database): void {
   const evidence = db.exec('PRAGMA table_info(uncertainty_items)')[0]?.values.find(r => r[1] === 'evidence_json');
   if (!evidence || String(evidence[2]).toUpperCase() !== 'TEXT' || Number(evidence[3]) !== 0) throw new Error('Schema V7: evidence_json incompatível');
@@ -391,6 +416,8 @@ const MIGRATIONS: Migration[] = [
 export function applyMigrations(db: Database): MigrationResult {
   const from = getSchemaVersion(db);
   if (from > LATEST_SCHEMA_VERSION) throw new Error('Versão futura de banco incompatível');
+  assertMigrationHistory(db, from);
+  if (from > 0) assertExistingDatabase(db);
   ensureMigrationsTable(db);
   const applied: number[] = [];
   const addedColumns: string[] = [];
@@ -428,6 +455,8 @@ export function applyMigrations(db: Database): MigrationResult {
 export function initializeSchema(db: Database): MigrationResult {
   const version = getSchemaVersion(db);
   if (version > LATEST_SCHEMA_VERSION) throw new Error('Versão futura de banco incompatível');
+  assertMigrationHistory(db, version);
+  if (version > 0) assertExistingDatabase(db);
   if (version === LATEST_SCHEMA_VERSION) assertIntegratedSchema(db);
   db.run(SCHEMA);
   return applyMigrations(db);
