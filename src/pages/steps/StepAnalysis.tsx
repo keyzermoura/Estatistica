@@ -293,10 +293,16 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   };
 
   const overlap = budgetReview(items, bundle.method.family === 'physical-destructive');
-  const uncertaintyPreview = useMemo(
-    () => computeUncertainty(items.map((item) => ({ ...item, id: item.id }))),
-    [items],
-  );
+  // An empty budget is a legitimate workflow state, not a zero uncertainty.
+  // Keep the strict motor contract; invalid drafts must remain editable.
+  const { result: uncertaintyPreview, error: uncertaintyError } = useMemo(() => {
+    if (!items.length) return { result: null, error: null };
+    try {
+      return { result: computeUncertainty(items), error: null };
+    } catch (error) {
+      return { result: null, error: error instanceof Error ? error.message : 'Orçamento de incerteza inválido.' };
+    }
+  }, [items]);
 
   const parsedLsl = useMemo(() => {
     if (lslInput.trim() === '') return null;
@@ -317,7 +323,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   }, [massFractionInput]);
 
   const targetUncertaintyPreview = useMemo(() => {
-    const currentU = items.length ? uncertaintyPreview.expanded : null;
+    if (uncertaintyError) return null;
+    const currentU = uncertaintyPreview?.expanded ?? null;
     if (parsedLsl === null && parsedUsl === null && parsedMassFraction === null) {
       return null;
     }
@@ -325,16 +332,15 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       lsl: parsedLsl,
       usl: parsedUsl,
       massFraction: parsedMassFraction,
-      coverageFactor: items.length ? uncertaintyPreview.coverageFactor : 2,
+      coverageFactor: uncertaintyPreview?.coverageFactor ?? 2,
       currentExpandedUncertainty: currentU,
     });
   }, [
     parsedLsl,
     parsedUsl,
     parsedMassFraction,
-    items.length,
-    uncertaintyPreview.expanded,
-    uncertaintyPreview.coverageFactor,
+    uncertaintyPreview,
+    uncertaintyError,
   ]);
 
   const conformityPreview = useMemo(() => {
@@ -342,10 +348,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     if (xVal === null || !Number.isFinite(xVal)) return null;
     if (parsedLsl === null && parsedUsl === null) return null;
     if (parsedLsl !== null && parsedUsl !== null && parsedLsl >= parsedUsl) return null;
-    const stdU = items.length
-      ? uncertaintyPreview.combined
-      : (analysis.qc.descriptive.sd ?? 0);
-    const covK = items.length ? uncertaintyPreview.coverageFactor : 2;
+    // Descriptive dispersion is not a measurement uncertainty budget.
+    if (!uncertaintyPreview || uncertaintyPreview.dofComplete === false) return null;
+    const stdU = uncertaintyPreview.combined;
+    const covK = uncertaintyPreview.coverageFactor;
     try {
       return conformityDecision(
         {
@@ -365,12 +371,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
   }, [
     analysis.qc.descriptive.mean,
-    analysis.qc.descriptive.sd,
     parsedLsl,
     parsedUsl,
-    items.length,
-    uncertaintyPreview.combined,
-    uncertaintyPreview.coverageFactor,
+    uncertaintyPreview,
     conformityRule,
     guardBandFactor,
     probabilityThreshold,
@@ -534,7 +537,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   };
 
   const runMonteCarlo = async () => {
-    if (!items.length) return;
+    if (!uncertaintyPreview) return;
     try {
       const expr = measurandExpr.trim();
       const nominalVars = resolveNominalVars();
@@ -609,6 +612,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
   const saveUncertainty = async () => {
     if (locked) return;
+    if (uncertaintyError) {
+      toast.push(uncertaintyError, 'danger');
+      return;
+    }
     if (items.some((item) => !item.source.trim())) {
       toast.push('Toda fonte de incerteza precisa de um nome.', 'danger');
       return;
@@ -1115,6 +1122,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           toleranceProfile={toleranceProfile}
           profileId={profile.id}
           uncertaintyPreview={uncertaintyPreview}
+          uncertaintyError={uncertaintyError}
           mcResult={mcResult}
           mcTrials={mcTrials}
           setMcTrials={setMcTrials}
@@ -1137,6 +1145,13 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         />
       ) : null}
 
+      {activeTab === 'conformity' && (!uncertaintyPreview || uncertaintyPreview.dofComplete === false) ? (
+        <Alert tone="warning" title="Decisão de conformidade não avaliada nesta prévia">
+          {uncertaintyError ?? (uncertaintyPreview
+            ? 'Graus de liberdade incompletos: a abrangência ainda não foi demonstrada.'
+            : 'Informe um orçamento de incerteza válido. O desvio-padrão descritivo não substitui a incerteza de medição.')}
+        </Alert>
+      ) : null}
       {activeTab === 'conformity' ? (
         <AnalysisConformityTab
           supportsConformityCard={supportsConformityCard}
