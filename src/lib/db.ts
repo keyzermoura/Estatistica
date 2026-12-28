@@ -9,7 +9,7 @@
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { get, set, setMany } from 'idb-keyval';
-import { initializeSchema, getSchemaVersion, LATEST_SCHEMA_VERSION } from './schema';
+import { assertExistingDatabase, initializeSchema, getSchemaVersion, LATEST_SCHEMA_VERSION } from './schema';
 import { PersistenceController } from './persistenceController';
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
@@ -139,8 +139,10 @@ async function initializeDatabase(): Promise<Database> {
   try {
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const persisted = await get<Uint8Array>(STORAGE_KEY);
-    candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
+    if (persisted !== undefined && !persisted.byteLength) throw new Error('Backup local vazio; recuperação necessária');
+    candidate = persisted ? new SQL.Database(persisted) : new SQL.Database();
     candidate.run('PRAGMA foreign_keys = ON');
+    if (persisted) assertExistingDatabase(candidate);
     const previousVersion = getSchemaVersion(candidate);
     initializeSchema(candidate);
     // Não publicar a instância até confirmar a gravação do schema.
@@ -211,8 +213,10 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
   let next: Database | null = null;
   try {
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    if (!bytes.byteLength) throw new Error('Arquivo de backup vazio');
     next = new SQL.Database(bytes);
     next.run('PRAGMA foreign_keys = ON');
+    assertExistingDatabase(next);
     initializeSchema(next);
     const serialized = serialize(next);
     const check = new SQL.Database(serialized);
