@@ -1,15 +1,65 @@
-# VM-INT-SCHEMA-007 — revisão 00
-Estado: implementação inicial, não qualificada. G3/G4 pendentes.
-Base candidata: codex/pe09-precisao-externa (PR 52). Referência metrológica: PR 39.
+# VM-INT-SCHEMA-007 — revisão 01 (28/12/2026)
+
+Estado: qualificação técnica incremental; homologação não concluída. G3/G4 pendentes.
+Base candidata: `feat/vm-integrated-baseline-v1` (PR #53), derivada de `codex/pe09-precisao-externa` (PR #52). Referência metrológica: PR #39.
+
+## Escopo e premissas
+
 V6 tem duas variantes incompatíveis: evidence_json e resource_scenarios. V7 garante ambas sem reescrever os registros históricos de migração. Verifica tipos, nulabilidade, PK, FK, índice e integridade SQLite. Bloqueia versões futuras.
+
+Na VM-INT-07A, arquivos existentes com tabelas obrigatórias ausentes, histórico numérico de migrações descontínuo, backup vazio e SQLite alheio são rejeitados antes de completar/publicar o schema. A instalação realmente nova continua permitida. O backup original e o candidato são encaminhados juntos à operação de persistência atômica; falha de gravação não publica o candidato. Não há correção automática de registros históricos.
+
 ## Reconciliação
-- schema.ts: V7 reconciliadora.
+
+- schema.ts: V7 reconciliadora e verificação prévia de tabelas/versões.
 - repository.ts: incorporar evidência preservando invalidateDerivedResults e cenários.
 - StepAnalysis.tsx: preservar reconciliação e retirar substituições metrológicas sem evidência; hash versionado.
-- migration.test.ts: preservar testes históricos e cobrir origens V5/V6.
+- migration.test.ts: fixtures simuladas V5/V6 e fixture binária V1; comparar todas as colunas originalmente existentes, incluindo identificação de execução, hashes, evidências, snapshots e assinaturas; confirmar reabertura e histórico anterior.
 - repository.test.ts: testar evidência, isolamento e invalidação.
-- ci.yml: habilitar branch integrada; segurança e E2E ainda pendentes.
-## Qualificação
-T01 banco novo; T02 V5; T03 V6 metrologia; T04 V6 recursos; T05 V6 ambas; T06 idempotência; T07 evidências; T08 cenários; T09 medições; T10 planejamentos; T11 relatórios; T12 assinaturas; T13 auditoria; T14 FK; T15 índices; T16 rollback; T17 versão futura; T18 incompatibilidade; T19 exportação/reimportação; T20 recuperação original; T21 JSON inválido; T22 isolamento; T23 invalidação; T24 V7 danificado.
-Aceitação: todos os casos aprovados, zero perda ou alteração indevida de registros/hashes e zero novas violações referenciais.
-Fixtures V5/V6 simuladas; obter backups representativos antes de homologação. Testes ainda não confirmados. Migrações individuais não equivalem a atomicidade global. db.ts requer revisão de importação, backup e publicação somente após persistência bem-sucedida. Não alterar main nem realizar merge.
+- db-persistence.test.ts: simular falha de gravação, retorno ao original e retry; bloquear operações concorrentes durante substituição.
+- ci.yml: branch integrada, auditoria de dependências, TypeScript, referências PE, testes, build e Chromium.
+
+## Evidência de baseline
+
+CI #499 (commit 99eeb90fa121cfef007d8d35cb4e33f6550124bf): 652/652 unitários, 36/36 Chromium, 12 casos PE-06/PE-09 reproduzidos por igualdade exata, build e auditoria npm sem vulnerabilidades detectadas. Esta execução é anterior à VM-INT-07A.
+
+https://github.com/keyzermoura/Estatistica/actions/runs/52295687886
+
+## Matriz de qualificação
+
+As referências abaixo identificam a cobertura de teste disponível após a implementação da VM-INT-07A; não são declarações de execução. Resultado da nova CI e seu commit devem constar no PR antes do encerramento técnico.
+
+| ID | Critério | Evidência automatizada prevista | Limite |
+|---|---|---|---|
+| T01 | Banco novo V7, sequência 1–7 | migration.test: cria banco novo com histórico completo | Inicialização lógica |
+| T02 | V5 conserva todas as colunas existentes | migration.test: preserves records from v5 | Fixture simulada |
+| T03 | V6 metrologia conserva evidência | migration.test: preserves records from v6-metrology | Fixture simulada; campo opaco |
+| T04 | V6 recursos conserva cenário | migration.test: preserves records from v6-resources | Fixture simulada; payload opaco |
+| T05 | V6 ambas conserva ambos | migration.test: preserves records from v6-both | Fixture simulada |
+| T06 | Idempotência e histórico anterior intacto | migration.test: reabertura e comparação de histórico nos quatro casos | Não reproduz todos os backups históricos |
+| T07 | Evidência de precisão persistida | repository.test: VM-SEFI persists structured uncertainty evidence and audit trail | Dado fictício |
+| T08 | Cenários PE-05 persistidos/isolation | repository.test: PE-05 preserva o plano, isola estudos e audita snapshots | Premissas fictícias |
+| T09 | Medições e planned_run_id intactos | migration.test: comparação integral das colunas originais | Identidade sintética |
+| T10 | Planejamentos mantidos | migration.test: designs; repository.test: PE-05 preserva o plano | Não qualifica delineamento científico |
+| T11 | Relatórios preservados | migration.test: reports em todas as origens, reabertura | Fixture antiga |
+| T12 | Assinaturas preservadas | migration.test: campos de reports; repository.test: assinatura e invalidação | Não implica conformidade regulatória |
+| T13 | Auditoria e hashes não reescritos | migration.test: campos originais e hashes sintéticos; repository.test: hash-chaining | Comparação de valores, não validação criptográfica dos hashes sintéticos |
+| T14 | Integridade e FK | migration.test: PRAGMA foreign_key_check e rejeição de órfão; db-persistence.test: A1-FK | FKs declaradas |
+| T15 | Índice V7 | migration.test: rejeita V7 sem índice | Não é auditoria completa de índices |
+| T16 | Rollback V7 incompatível | migration.test: rolls back V7 | Migração individual |
+| T17 | Versão futura rejeitada | migration.test: rejects future versions | Caso sintético |
+| T18 | Estrutura incompatível rejeitada | migration.test: ausência de tabela V6/V7 e histórico com lacuna; db-persistence.test: SQLite alheio/vazio | Não certifica todas as DDLs |
+| T19 | Exportação/reabertura e preservação | migration.test: reabertura de todas as origens; db-persistence.test: publishes candidate | SQLite em Node/WASM e armazenamento simulado |
+| T20 | Original preservado e retry após falha | db-persistence.test: falha atômica em V5, backup byte a byte e retry | Adaptador de armazenamento simulado |
+| T21 | JSON inválido recusado | repository.test: rejects malformed evidence | Leitura/gravação de evidência; não valida todos os JSONs na importação |
+| T22 | Isolamento entre estudos e operações | repository.test: PE-05 isolamento; db-persistence.test: bloqueia mutação/substituição concorrente | Não cobre todos os cenários multiaba |
+| T23 | Invalidação de assinaturas/resultados | repository.test: invalida assinaturas; PE-08 revisões | Casos automatizados, não aceitação científica |
+| T24 | V7 estruturalmente danificado rejeitado | migration.test: índice ausente, tabela ausente, histórico incompleto | Não é detecção de todos os possíveis danos |
+
+## Critérios de aceitação e lacunas
+
+- CI da cabeça do PR integralmente verde; novos testes não ignorados. Zero perda ou alteração indevida de registros/hashes comparados e zero novas violações referenciais nos casos simulados.
+- A sequência 1–7 é obrigatória; descrições de V6 não são normalizadas. Tabelas nucleares ausentes exigem recuperação manual a partir de backup íntegro, não reparo silencioso. Um arquivo SQLite vazio ou alheio não é backup válido.
+- Antes da homologação, obter backups representativos **autorizados, desidentificados ou sanitizados** de V5, V6 metrologia, V6 recursos e V6 ambas, ou registrar a indisponibilidade de cada origem. Executar em ambiente isolado, preservando original somente leitura, SHA-256 de entrada/saída, contagens, comparações de colunas e verificações de auditoria. Não utilizar banco de produção.
+- Fixtures V5/V6 são derivadas do schema e não são backups de produção; a guarda estrutural não certifica todas as colunas, tipos, constraints, conteúdo JSON ou cadeia de assinaturas. Migrações individuais não equivalem a atomicidade global. A simulação de falhas de armazenamento não substitui teste de recuperação com IndexedDB real e backup representativo.
+- Nenhuma conclusão de adequação normativa, metrológica ou científica decorrente dessa matriz; G3/G4 pendentes. Não alterar main nem realizar merge.
