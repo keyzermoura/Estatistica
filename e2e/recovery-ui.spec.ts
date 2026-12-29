@@ -7,6 +7,12 @@ const synchronized = (page: Page) => expect(page.getByText('Offline · SQLite si
 const selectFile = (page: Page, bytes: Buffer, name = 'backup.sqlite') => panel(page).getByLabel('Arquivo SQLite para restauração').setInputFiles({ name, mimeType: 'application/x-sqlite3', buffer: bytes });
 const confirm = (page: Page) => panel(page).getByRole('checkbox', { name: /Confirmo a substituição/ }).check();
 const restore = (page: Page) => panel(page).getByRole('button', { name: 'Restaurar arquivo selecionado' });
+async function restoreAndWait(page: Page) {
+  const navigation = page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() });
+  await restore(page).click();
+  await navigation;
+  await synchronized(page);
+}
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 test('VM-INT-07D • falha de abertura permite resgatar bytes e restaurar sem reset silencioso', async ({ page }) => {
@@ -57,8 +63,7 @@ test('VM-INT-07D • falha de abertura permite resgatar bytes e restaurar sem re
   expect(preserved).toBe(0);
   await selectFile(page, Buffer.from(valid));
   await confirm(page);
-  await restore(page).click();
-  await synchronized(page);
+  await restoreAndWait(page);
   const recovered = await page.evaluate(async () => {
     const path = '/src/lib/db.ts';
     const db = await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
@@ -100,8 +105,7 @@ test('VM-INT-07D • Configurações: exporta backup exato, cancela e só restau
   expect(await probe()).toEqual([{ value: 1 }]);
   await selectFile(page, bytes);
   await confirm(page);
-  await restore(page).click();
-  await synchronized(page);
+  await restoreAndWait(page);
   await expect(panel(page)).toBeVisible();
   expect(await probe()).toEqual([{ value: 2 }]);
 });
@@ -120,8 +124,7 @@ test('VM-INT-07D • restauração de base válida e vazia não injeta demonstra
   });
   await selectFile(page, Buffer.from(empty));
   await confirm(page);
-  await restore(page).click();
-  await synchronized(page);
+  await restoreAndWait(page);
   await expect(panel(page)).toBeVisible();
   const count = await page.evaluate(async () => {
     const path = '/src/lib/db.ts';
