@@ -1,4 +1,4 @@
-# VM-INT-SCHEMA-007 — revisão 02 (29/12/2026)
+# VM-INT-SCHEMA-007 — revisão 03 (29/12/2026)
 
 Estado: qualificação técnica incremental; homologação não concluída. G3/G4 pendentes.
 Base candidata: `feat/vm-integrated-baseline-v1` (PR #53), derivada de `codex/pe09-precisao-externa` (PR #52). Referência metrológica: PR #39.
@@ -77,3 +77,14 @@ As referências abaixo identificam a cobertura de teste disponível após a impl
 - Antes da homologação, obter backups representativos **autorizados, desidentificados ou sanitizados** de V5, V6 metrologia, V6 recursos e V6 ambas, ou registrar a indisponibilidade de cada origem. Executar em ambiente isolado, preservando original somente leitura, SHA-256 de entrada/saída, contagens, comparações de colunas e verificações de auditoria. Não utilizar banco de produção.
 - Fixtures V5/V6 são derivadas do schema e não são backups de produção; a guarda estrutural não certifica todas as colunas, tipos, constraints, conteúdo JSON ou cadeia de assinaturas. Migrações individuais não equivalem a atomicidade global. Os abortos no IndexedDB real foram confirmados com fixtures sintéticas; ainda falta qualificar com backups representativos.
 - Nenhuma conclusão de adequação normativa, metrológica ou científica decorrente dessa matriz; G3/G4 pendentes. Não alterar main nem realizar merge.
+
+## VM-INT-07D — recuperação pelo usuário
+
+**Baseline anterior:** CI #509, commit `053d9928573d2c09f952ee6cbb36e7a0a364c125`, 661 testes unitários, 40 fluxos Chromium, 12 referências PE-06/09, build/typecheck e auditoria npm sem vulnerabilidades. Qualificação incremental da interface nova: verificar CI da cabeça do PR antes do aceite técnico.
+
+- Painel compartilhado entre Configurações e falha de abertura. Exportação bruta sob demanda de cópia gravada, backup pré-V7 e último pré-importação; sem tentar abrir SQLite. Distingue uma cópia ausente de uma cópia com zero bytes; SHA-256 real quando SubtleCrypto disponível, sem fallback não criptográfico. Hash não comprova validade estrutural.
+- Restauração por seleção de arquivo e confirmação explícita. Substituição somente por importDatabase, mantendo exclusividade Web Locks e persistência atômica. Em falha permanece a possibilidade de resgatar os dados e tentar novamente.
+- Preserva inclusive a cópia anterior com zero bytes. Cópias pré-importação são um único slot, não histórico versionado; recomenda-se baixar externamente antes de nova restauração. Arquivos podem conter dados laboratoriais: guardar em local controlado.
+- A instalação realmente nova recebe demonstrações; após restauração de banco válido intencionalmente vazio, a abertura não injeta demonstrações. O reset explícito de Configurações continua sendo a ação de reiniciar com demonstrações.
+- Evidência prevista: e2e/recovery-ui.spec.ts (resgate bruto na falha de abertura, hash/ausência, rejeição e recuperação, exportação exata do pré-import, cancelamento, confirmação, banco vazio). Permanecem os ensaios de falha atômica e bloqueio de escrita A3.
+- Limites: a exportação bruta não inclui alterações ainda em memória; não recupera o que foi apagado do navegador nem certifica dados científicos. Backups representativos autorizados e homologação ainda pendentes. G3/G4 permanecem pendentes e main intocada.
