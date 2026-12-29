@@ -26,6 +26,10 @@ let database: Database | null = null;
 let initialization: Promise<Database> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let memoryOnly = false;
+let newInstallation = false;
+
+/** Diferencia primeira instalação de uma base existente intencionalmente vazia. */
+export function isNewInstallation(): boolean { return newInstallation; }
 let writerLease: WriterLease | null = null;
 
 // O SQLite em memória é um snapshot integral. Duas abas com escrita
@@ -151,6 +155,7 @@ export function setDatabaseForTests(next: Database | null): void {
     saveTimer = null;
   }
   database = next;
+  newInstallation = false;
   controller = newController();
   memoryOnly = next !== null;
   txDepth = 0;
@@ -188,6 +193,7 @@ async function initializeDatabase(): Promise<Database> {
       await set(STORAGE_KEY, serialize(candidate));
     }
     database = candidate;
+    newInstallation = persisted === undefined;
     candidate = null;
     controller = newController();
     setPersistenceStatus('saved');
@@ -265,13 +271,14 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
     if (!memoryOnly) {
       setPersistenceStatus('saving');
       const backup = (previous ? serialize(previous) : undefined) ?? await get<Uint8Array>(STORAGE_KEY);
-      if (backup?.byteLength) {
+      if (backup !== undefined) {
         await setMany([[IMPORT_BACKUP_KEY, backup], [STORAGE_KEY, serialized]]);
       } else {
         await set(STORAGE_KEY, serialized);
       }
     }
     database = next;
+    newInstallation = false;
     next = null;
     controller = newController();
     txDepth = 0;
@@ -288,8 +295,17 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
   listeners.forEach(listener => listener());
 }
 
+/** Leitura bruta, sem abrir o SQLite ou adquirir direito de escrita. */
+export async function exportStoredSnapshot(kind: 'current' | 'migration' | 'import'): Promise<Uint8Array | undefined> {
+  const key = kind === 'current' ? STORAGE_KEY : kind === 'migration' ? MIGRATION_BACKUP_KEY : IMPORT_BACKUP_KEY;
+  const value = await get<unknown>(key);
+  if (value === undefined) return undefined;
+  if (!(value instanceof Uint8Array)) throw new Error('A cópia local não contém bytes SQLite exportáveis.');
+  return value;
+}
+
 export async function exportRecoveryBackup(kind: 'migration' | 'import'): Promise<Uint8Array | undefined> {
-  return get<Uint8Array>(kind === 'migration' ? MIGRATION_BACKUP_KEY : IMPORT_BACKUP_KEY);
+  return exportStoredSnapshot(kind);
 }
 
 export async function resetDatabase(): Promise<void> {
