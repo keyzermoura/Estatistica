@@ -11,6 +11,7 @@ import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { get, set, setMany } from 'idb-keyval';
 import { assertExistingDatabase, initializeSchema, getSchemaVersion, LATEST_SCHEMA_VERSION } from './schema';
 import { PersistenceController } from './persistenceController';
+import { acquireWriterLease, type WriterLease } from './writerLease';
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
 const MIGRATION_BACKUP_KEY = STORAGE_KEY + '.pre-v7';
@@ -25,16 +26,47 @@ let database: Database | null = null;
 let initialization: Promise<Database> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let memoryOnly = false;
+let writerLease: WriterLease | null = null;
+
+// O SQLite em memória é um snapshot integral. Duas abas com escrita
+// simultânea podem gravar versões divergentes, mesmo com transações locais.
+function requiresWriterLease(): boolean {
+  return typeof window !== 'undefined' && !memoryOnly;
+}
+
+async function acquireLocalWriter(): Promise<boolean> {
+  if (!requiresWriterLease() || writerLease) return false;
+  writerLease = await acquireWriterLease(navigator.locks);
+  return true;
+}
+
+async function releaseLocalWriter(): Promise<void> {
+  const lease = writerLease;
+  writerLease = null;
+  if (lease) await lease.release();
+}
+
+function assertLocalWriter(): void {
+  if (requiresWriterLease() && !writerLease) {
+    throw new Error('Banco local sem exclusividade de escrita.');
+  }
+}
+
 let controller = newController();
 function newController(): PersistenceController {
   return new PersistenceController(async () => {
+    assertLocalWriter();
     await set(STORAGE_KEY, serialize(db()));
   });
 }
 let txDepth = 0;
 let mutationGuard: () => void = () => {};
 export function setMutationGuard(guard: () => void): void { mutationGuard = guard; }
-function assertMutationAllowed(): void { if (importing) throw new Error('Importação em andamento'); mutationGuard(); }
+function assertMutationAllowed(): void {
+  if (importing) throw new Error('Importação em andamento');
+  if (database) assertLocalWriter();
+  mutationGuard();
+}
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
@@ -136,7 +168,11 @@ export function initDb(): Promise<Database> {
 async function initializeDatabase(): Promise<Database> {
   setPersistenceStatus('saving');
   let candidate: Database | null = null;
+  let acquired = false;
   try {
+    // Adquirir antes de consultar o IndexedDB; não carregar snapshot antigo
+    // enquanto outra aba mantém direito de gravar.
+    acquired = await acquireLocalWriter();
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const persisted = await get<Uint8Array>(STORAGE_KEY);
     if (persisted !== undefined && !persisted.byteLength) throw new Error('Backup local vazio; recuperação necessária');
@@ -160,6 +196,7 @@ async function initializeDatabase(): Promise<Database> {
     return database;
   } catch (error) {
     candidate?.close();
+    if (acquired) await releaseLocalWriter();
     setPersistenceStatus('error');
     throw error;
   }
@@ -211,7 +248,9 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
   if (txDepth !== 0) throw new Error('Importação durante transação');
   importing = true;
   let next: Database | null = null;
+  let acquired = false;
   try {
+    acquired = await acquireLocalWriter();
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     if (!bytes.byteLength) throw new Error('Arquivo de backup vazio');
     next = new SQL.Database(bytes);
@@ -240,6 +279,7 @@ export async function importDatabase(bytes: Uint8Array): Promise<void> {
     setPersistenceStatus(memoryOnly ? 'memory_only' : 'saved');
   } catch (error) {
     next?.close();
+    if (acquired) await releaseLocalWriter();
     setPersistenceStatus(memoryOnly ? 'memory_only' : 'error');
     throw error;
   } finally {
