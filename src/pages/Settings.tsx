@@ -26,12 +26,12 @@ import {
 } from '../lib/repository';
 import {
   getStoragePersistenceState,
-  importDatabase,
   requestStoragePersistence,
   resetDatabase,
   type StoragePersistenceState,
 } from '../lib/db';
 import { evaluateBackupReminder } from '../lib/backupReminder';
+import { RecoveryPanel } from '../components/RecoveryPanel';
 import { seedIfEmpty } from '../lib/seed';
 import { downloadBytes, readFileAsDataUrl } from '../lib/utils';
 import {
@@ -54,11 +54,9 @@ export function Settings() {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [saved, setSaved] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const [importing, setImporting] = useState(false);
   const [persistenceState, setPersistenceState] = useState<StoragePersistenceState>('unsupported');
   const [requestingPersistence, setRequestingPersistence] = useState(false);
   const logoInput = useRef<HTMLInputElement>(null);
-  const dbInput = useRef<HTMLInputElement>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -115,26 +113,6 @@ export function Settings() {
     );
     toast.push('Banco SQLite exportado e data de backup atualizada.');
     bumpRefresh();
-  };
-
-  const importDb = async (file: File | null) => {
-    if (!file) return;
-    setImporting(true);
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      await importDatabase(bytes);
-      const reloaded = loadSettings();
-      setDraft(reloaded);
-      await updateSettings(reloaded);
-      bumpRefresh();
-      bumpData();
-      toast.push('Banco importado. Dados recarregados.');
-    } catch (error) {
-      toast.push(error instanceof Error ? error.message : 'Falha ao importar banco.', 'danger');
-    } finally {
-      setImporting(false);
-      if (dbInput.current) dbInput.current.value = '';
-    }
   };
 
   const reset = async () => {
@@ -276,20 +254,12 @@ export function Settings() {
               <Button variant="outline" onClick={() => void downloadDb()}>
                 <Download className="h-4 w-4" /> Exportar banco (.sqlite)
               </Button>
-              <input
-                ref={dbInput}
-                type="file"
-                accept=".sqlite,.db,application/x-sqlite3,application/octet-stream"
-                className="hidden"
-                onChange={(e) => void importDb(e.target.files?.[0] ?? null)}
-              />
-              <Button variant="outline" loading={importing} onClick={() => dbInput.current?.click()}>
-                <Upload className="h-4 w-4" /> Importar banco
-              </Button>
               <Button variant="danger" onClick={() => setResetOpen(true)}>
                 <RotateCcw className="h-4 w-4" /> Reiniciar dados
               </Button>
             </div>
+
+            <RecoveryPanel onRestored={() => window.location.reload()} />
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-ink-200 p-3 dark:border-ink-800">
