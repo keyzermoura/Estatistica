@@ -27,6 +27,9 @@ function Splash({ error }: { error?: string | null }) {
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-left text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100">
             <p className="font-semibold">Não foi possível iniciar o banco local.</p>
             <p className="mt-1 break-words text-xs">{error}</p>
+            <p className="mt-2 text-xs">
+              Se o ValidaMétodo estiver aberto em outra aba, feche a outra aba e recarregue esta. Não limpe os dados do navegador para resolver a falha.
+            </p>
             <button
               onClick={() => window.location.reload()}
               className="mt-3 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white"
