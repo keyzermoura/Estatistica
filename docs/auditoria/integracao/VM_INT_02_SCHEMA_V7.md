@@ -1,4 +1,4 @@
-# VM-INT-SCHEMA-007 — revisão 01 (28/12/2026)
+# VM-INT-SCHEMA-007 — revisão 02 (29/12/2026)
 
 Estado: qualificação técnica incremental; homologação não concluída. G3/G4 pendentes.
 Base candidata: `feat/vm-integrated-baseline-v1` (PR #53), derivada de `codex/pe09-precisao-externa` (PR #52). Referência metrológica: PR #39.
@@ -25,6 +25,20 @@ CI #499 (commit 99eeb90fa121cfef007d8d35cb4e33f6550124bf): 652/652 unitários, 3
 
 https://github.com/keyzermoura/Estatistica/actions/runs/52295687886
 
+## Evidência VM-INT-07A e 07B
+
+CI #504 (commit c0098bdf1a696682b09a80c4cbf692489eaf1923): 661/661 unitários, 36/36 Chromium, 12 referências exatas; build, typecheck e auditoria npm bem-sucedidos.
+https://github.com/keyzermoura/Estatistica/actions/runs/52324472831
+
+CI #505 (commit 405bfeda4c3b208d5c3e7070470b7eab10cca783): 661/661 unitários e 38/38 Chromium. Em `e2e/v7-recovery.spec.ts`, abortos de transação no IndexedDB real preservaram o snapshot V5 e, em importação, as duas chaves (principal e backup anterior). Confirmados SHA-256, não publicação de candidato abortado, retry e reabertura. Dados sintéticos, não backups históricos representativos.
+https://github.com/keyzermoura/Estatistica/actions/runs/52325197762
+
+## VM-INT-07C — exclusividade no fluxo real
+
+O teste A3 original qualificava a primitiva Web Locks isoladamente, mas o banco da aplicação ainda não a adquiria. O módulo `db.ts` passa a adquirir o lease exclusivo antes de ler/gravar o snapshot local, a mantê-lo durante a vida do documento e a liberá-lo quando a abertura falha. Importação sem banco inicializado também deve adquirir o lease. Sem Web Locks ou com outra aba detentora, a inicialização gravável falha de forma fechada. Não há modo concorrente de leitura nesta entrega; feche a outra aba e recarregue. O controle cobre abas cooperantes da mesma origem/partição, não processos externos nem mecanismos que escrevam diretamente no IndexedDB.
+
+A3-E2E-01 continua verificando a primitiva em páginas isoladas; A3-E2E-02 verifica abertura/importação concorrente pelo fluxo real, preservação da alteração da primeira aba e acesso após fechamento; A3-E2E-03 verifica bloqueio sem Web Locks. Resultado do novo CI ainda pendente na revisão 02.
+
 ## Matriz de qualificação
 
 As referências abaixo identificam a cobertura de teste disponível após a implementação da VM-INT-07A; não são declarações de execução. Resultado da nova CI e seu commit devem constar no PR antes do encerramento técnico.
@@ -49,10 +63,10 @@ As referências abaixo identificam a cobertura de teste disponível após a impl
 | T16 | Rollback V7 incompatível | migration.test: rolls back V7 | Migração individual |
 | T17 | Versão futura rejeitada | migration.test: rejects future versions | Caso sintético |
 | T18 | Estrutura incompatível rejeitada | migration.test: ausência de tabela V6/V7 e histórico com lacuna; db-persistence.test: SQLite alheio/vazio | Não certifica todas as DDLs |
-| T19 | Exportação/reabertura e preservação | migration.test: reabertura de todas as origens; db-persistence.test: publishes candidate | SQLite em Node/WASM e armazenamento simulado |
-| T20 | Original preservado e retry após falha | db-persistence.test: falha atômica em V5, backup byte a byte e retry | Adaptador de armazenamento simulado |
+| T19 | Exportação/reabertura e preservação | migration.test: reabertura de todas as origens; db-persistence.test: publishes candidate | SQLite e Chromium; origens ainda sintéticas |
+| T20 | Original preservado e retry após falha | db-persistence.test: falha atômica em V5, backup byte a byte e retry | Abortos simulados em IndexedDB real e adaptador de teste |
 | T21 | JSON inválido recusado | repository.test: rejects malformed evidence | Leitura/gravação de evidência; não valida todos os JSONs na importação |
-| T22 | Isolamento entre estudos e operações | repository.test: PE-05 isolamento; db-persistence.test: bloqueia mutação/substituição concorrente | Não cobre todos os cenários multiaba |
+| T22 | Isolamento entre estudos e operações | repository.test: PE-05 isolamento; db-persistence.test: bloqueia mutação/substituição concorrente | A3-E2E-02/03 previstos; não cobre todos os cenários multiaba |
 | T23 | Invalidação de assinaturas/resultados | repository.test: invalida assinaturas; PE-08 revisões | Casos automatizados, não aceitação científica |
 | T24 | V7 estruturalmente danificado rejeitado | migration.test: índice ausente, tabela ausente, histórico incompleto | Não é detecção de todos os possíveis danos |
 
@@ -61,5 +75,5 @@ As referências abaixo identificam a cobertura de teste disponível após a impl
 - CI da cabeça do PR integralmente verde; novos testes não ignorados. Zero perda ou alteração indevida de registros/hashes comparados e zero novas violações referenciais nos casos simulados.
 - A sequência 1–7 é obrigatória; descrições de V6 não são normalizadas. Tabelas nucleares ausentes exigem recuperação manual a partir de backup íntegro, não reparo silencioso. Um arquivo SQLite vazio ou alheio não é backup válido.
 - Antes da homologação, obter backups representativos **autorizados, desidentificados ou sanitizados** de V5, V6 metrologia, V6 recursos e V6 ambas, ou registrar a indisponibilidade de cada origem. Executar em ambiente isolado, preservando original somente leitura, SHA-256 de entrada/saída, contagens, comparações de colunas e verificações de auditoria. Não utilizar banco de produção.
-- Fixtures V5/V6 são derivadas do schema e não são backups de produção; a guarda estrutural não certifica todas as colunas, tipos, constraints, conteúdo JSON ou cadeia de assinaturas. Migrações individuais não equivalem a atomicidade global. A simulação de falhas de armazenamento não substitui teste de recuperação com IndexedDB real e backup representativo.
+- Fixtures V5/V6 são derivadas do schema e não são backups de produção; a guarda estrutural não certifica todas as colunas, tipos, constraints, conteúdo JSON ou cadeia de assinaturas. Migrações individuais não equivalem a atomicidade global. Os abortos no IndexedDB real foram confirmados com fixtures sintéticas; ainda falta qualificar com backups representativos.
 - Nenhuma conclusão de adequação normativa, metrológica ou científica decorrente dessa matriz; G3/G4 pendentes. Não alterar main nem realizar merge.
