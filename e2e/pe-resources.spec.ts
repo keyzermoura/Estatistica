@@ -134,13 +134,23 @@ for (const destructive of [false, true]) {
     try {
       const other = await isolated.newPage();
       await other.goto(new URL('/#/settings', url).href);
-      const upload = other.locator('input[type=file][accept*="sqlite"]');
+      const recovery = other.getByRole('region', { name: 'Recuperação de dados locais' });
+      const upload = recovery.getByLabel('Arquivo SQLite para restauração');
+      const confirmRestore = async () => {
+        const restore = recovery.getByRole('button', { name: 'Restaurar arquivo selecionado' });
+        await expect(restore).toBeDisabled();
+        await recovery.getByRole('checkbox', { name: /Confirmo a substituição/ }).check();
+        const navigation = other.waitForEvent('framenavigated', { predicate: frame => frame === other.mainFrame() });
+        await restore.click();
+        await navigation;
+        await expect(other.getByText('Offline · SQLite sincronizado', { exact: true })).toBeVisible();
+      };
       await upload.setInputFiles({
         name: 'teste.sqlite',
         mimeType: 'application/octet-stream',
         buffer: backup,
       });
-      await expect(other.getByText('Banco importado. Dados recarregados.')).toBeVisible();
+      await confirmRestore();
       await other.goto(url);
       await other.reload();
       const section = other.getByRole('region', { name: 'Simulação de recursos' });
@@ -195,7 +205,7 @@ for (const destructive of [false, true]) {
             mimeType: 'application/octet-stream',
             buffer: Buffer.from(db.export()),
           });
-          await expect(other.getByText('Banco importado. Dados recarregados.')).toBeVisible();
+          await confirmRestore();
           await other.goto(url);
           await other.reload();
           await section.getByLabel('Fonte das premissas').fill('Teste bloqueado');
