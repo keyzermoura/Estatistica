@@ -1,6 +1,6 @@
-# VM-INT-08 — Reconciliação PE-08 · revisão 01 (30/12/2026)
+# VM-INT-08 — Reconciliação PE-08 · revisão 02 (30/12/2026)
 
-**Estado:** entrega incremental 08A em verificação técnica, sem aceite científico. PR #53, branch `feat/vm-integrated-baseline-v1`, base PE-09 (#52). Main e G3/G4 preservados.
+**Estado:** 08A verificada tecnicamente; 08B em verificação técnica, sem aceite científico. PR #53, branch `feat/vm-integrated-baseline-v1`, base PE-09 (#52). Main e G3/G4 preservados.
 
 ## Baseline verificada e referências
 
@@ -24,8 +24,8 @@ A proteção de delineamento é deliberadamente conservadora: o plano de um estu
 
 | Bloco | Entrega | Situação |
 |---|---|---|
-| 08A | Imutabilidade semântica e histórico de versão | Implementado; CI requerida |
-| 08B | Contrato de congelamento no repositório, conferir entradas correntes após cálculo assíncrono, vincular relatório/evidência à análise válida | Pendente |
+| 08A | Imutabilidade semântica e histórico de versão | CI #525 aprovada |
+| 08B | Contrato de congelamento no repositório, entradas correntes e vínculo do relatório/evidência | Implementado; CI requerida |
 | 08C | Registro consistente de desvios em operações individuais e lote, autoria/motivo, revisão formal e histórico | Pendente |
 | 08D | Revalidar CA-08/T08 com 144 execuções, perda/extra, duplicação, pendência, reordenação e substituições; impacto por desenho e comparação independente | Pendente |
 | 08E | Estimabilidade multifatorial, efeito de perdas informativas vs aleatórias; qualificação independente e decisão científica | Pendente, sem habilitar inferência ampliada |
@@ -35,3 +35,16 @@ Testes 08A: `src/lib/__tests__/repository.test.ts` e `e2e/pe08-version-history.s
 ## Ocorrência de segurança durante qualificação
 
 CI #522 (commit `46e5b2614a865efbfba2ea78a8cf5832418c0020`) interrompida antes de typecheck/testes pelo novo alerta npm moderado GHSA-p9q2-3w37-w9wr em minimatch 11.0.22 (intervalo informado: >=11.0.0 <11.0.25). `npm update minimatch --package-lock-only --ignore-scripts --no-audit --no-fund` regenerou o lockfile; apenas minimatch 11.0.22 → 11.0.31 e @isaacs/nonrecursive-glob-match 1.1.10 → 1.1.14 foram alterados. `npm audit --audit-level=low` local retornou 0 vulnerabilidades. Nenhuma alteração de package.json ou relaxamento do gate. Reexecutar CI integral após correção. Evidência anterior: https://github.com/keyzermoura/Estatistica/actions/runs/52755064803
+
+
+## VM-INT-08B — contrato de congelamento e proveniência
+
+Baseline 08A: [CI #525](https://github.com/keyzermoura/Estatistica/actions/runs/52755502567), commit `c063a0e9f20a52891ccb209943b8c27718cb0e17`: 664/664 unitários, 44/44 Chromium, 12/12 referências exatas; typecheck/build/lockfile OK, npm audit 0 vulnerabilidades detectadas.
+
+- `analysisSnapshot.ts` centraliza a configuração de analyzeValidation, antes exclusiva de ValidationWizard. V3 (VM-AN-INPUT/3) vincula estudo e versão, método, parâmetros e critérios, plano, medições, incerteza e configuração e identificação do relatório. Exclui horário/etapa de navegação, estado de persistência e trilha de auditoria. SHA-256 síncrono real (auditChain); a serialização canônica estrita mantém o comportamento V2 sem alterar hashes antigos. Array order preservada. Hash por parâmetro e hash da representação JSON persistida do resultado. Juntos, identificam entradas e conteúdo, não autenticam autoria ou validade científica.
+- `freezeAnalyses` recebe somente identidade, hash do snapshot exibido e ator; confronta o hash das entradas vigentes **dentro** da transação e recalcula pelo mesmo motor. Recusa estudo inexistente/bloqueado, hash divergente, reconciliação física pendente, modelo apenas descritivo e seleção vazia. Arquiva análises anteriores, invalida assinaturas, grava conjunto novo e audit log de congelamento em uma única transação. O helper de inserção/remoção de análises fica privado; fixtures legadas são inseridas explicitamente em testes.
+- Revisão de parâmetros, delineamento, medições, incerteza e método já invalidava resultados. Mudança de configuração/identificação do relatório também invalida em transação, conservadoramente mesmo se não afetar o estimador. Mudança de versão preserva histórico (08A).
+- Binding VM-AN-BIND/1 classifica `frozen`, `preview` ou `unverified` mediante identidade do estudo/versão, snapshot, cobertura de parâmetros e integridade dos resultados. Relatório calculado novamente a partir de configuração efetivamente salva; quando vinculado a congelamento, compara as saídas recalculadas com os campos persistidos, excluindo apenas o horário do cálculo. Relatório, assinatura e exportação oficiais novos requerem binding corrente. Evidência ZIP distingue recálculo e registros congelados, registra vínculo e SHA-256. Relatórios antigos não são reescritos; relatório sem binding não pode ser assinado/exportado pelo fluxo corrente sem regeneração. Versões bloqueadas históricas permanecem nos snapshots, sem migração ou desbloqueio.
+- A prévia atual pode ser registrada e assinada como prévia (política existente), explicitamente sem congelamento quando aplicável; nenhum aceite G3/G4 é produzido. Não é decisão de liberar inferência ampliada nem mecanismo de aprovação formal de desvios. Proteger contra alteração maliciosa do navegador requer controles externos e não é contemplado aqui.
+
+Critérios 08B: rejeitar snapshot anterior/outro estudo/versão sem alteração do banco; reproduzir resultados a partir do repositório, testar transação e rollback; impedir congelamento incompleto/expandido; distinguir prévia e congelamento, detectar manipulação simulada dos resultados, recusar relatório desatualizado e recálculo divergente; verificar reabertura e ZIP no Chromium. Testes em `repository.test.ts` e `e2e/pe08-freeze-binding.spec.ts`. Resultado de CI integral a registrar no PR. Permanecem 08C–08E, backups representativos autorizados e revisão científica.
