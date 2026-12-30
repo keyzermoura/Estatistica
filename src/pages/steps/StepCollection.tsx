@@ -16,7 +16,8 @@ import {
   Upload,
 } from 'lucide-react';
 import type { Measurement } from '../../lib/types';
-import { retireSpecimen, replaceMeasurements, updateValidation } from '../../lib/repository';
+import { DeviationReviewPanel } from './DeviationReviewPanel';
+import { getDeclaredActor, retireSpecimen, replaceMeasurements, updateValidation } from '../../lib/repository';
 import { importSource, type ImportSource, type Review } from '../../lib/importReview';
 import { ImportReviewDialog, type PendingFile } from './collection/ImportReviewDialog';
 import {
@@ -482,7 +483,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
     if (locked) return false;
     setSaving(true);
     try {
-      const actor = bundle.validation.responsible.trim() || 'sistema';
+      const actor = getDeclaredActor() || bundle.validation.responsible.trim() || 'sistema';
       const normalized = measurements.map((row, index) => ({
         ...row,
         runOrder: row.runOrder || index + 1,
@@ -1015,7 +1016,7 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
                 </option>)}
               </select>
             </label>
-            {chosen && <label>Justificativa da troca ou mudança de analista, dia, lote ou ordem
+            {chosen && <label>Justificativa da troca ou mudança de fatores (analista, dia, lote, ordem, equipamento, amostra, peça ou corpo)
               <textarea className="block w-full rounded border bg-transparent p-2"
                 value={justification[executionKey(chosen)] || ''}
                 onChange={e => setJustification({ ...justification, [executionKey(chosen)]: e.target.value })} />
@@ -1049,17 +1050,18 @@ export function StepCollection({ bundle, goTo, reload }: StepProps) {
               return <p key={e.id}>{stamp}Análises arquivadas · {e.reason}. Recalcule antes de usar.</p>;
             if (e.entity !== 'measurements') return null;
             const data = e.after as { replacements?: Replacement[]; justification?: string;
-              deviations?: { key: string; field: 'analyst' | 'day' | 'lot' | 'runOrder';
+              deviations?: { key: string; field: 'analyst' | 'day' | 'lot' | 'runOrder' | 'equipment' | 'sample' | 'partId' | 'specimen';
               from: string | number; to: string | number; reason: string }[] } | null;
             return <div key={e.id}>
               {data?.replacements?.map((d, i) => <p key={i}>{stamp}{d.run} · {d.from} → {d.to} ·
                 Ordem {d.order} · {d.equipment} · {d.reason || data.justification}</p>)}
               {data?.deviations?.map((d, i) => <p key={'d' + i}>{stamp}{d.key} ·
-                {{ analyst: 'Analista', day: 'Dia', lot: 'Lote', runOrder: 'Ordem' }[d.field]} ·
+                {{ analyst: 'Analista', day: 'Dia', lot: 'Lote', runOrder: 'Ordem', equipment: 'Equipamento', sample: 'Amostra', partId: 'Peça', specimen: 'Corpo' }[d.field]} ·
                 {d.from} → {d.to} · {d.reason}</p>)}
             </div>;
           })}
         </details>}
+        {physical && <DeviationReviewPanel bundle={bundle} reload={reload} dirty={!unchanged || saving} />}
         {/* Barra de busca, filtros rápidos e controle da tabela */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-100 bg-ink-50/50 px-3 py-2 text-xs dark:border-ink-800 dark:bg-ink-950/30">
           <div className="flex flex-wrap items-center gap-2">
