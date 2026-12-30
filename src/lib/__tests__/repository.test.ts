@@ -21,6 +21,7 @@ import {
   listVersions,
   newVersion,
   retireSpecimen,
+  reviewExperimentalDeviation,
   freezeAnalyses,
   listAnalyses,
   replaceMeasurements,
@@ -40,6 +41,7 @@ import { composeReport } from '../report';
 import { EXPANDED_MODEL_WARNING } from '../../stats/physicalSchedule';
 import { seedSutureVerification } from '../seed';
 import { setDatabaseForTests, transaction, run } from '../db';
+import { experimentalDeviations } from '../experimentalDeviations';
 import { analysisBindingForBundle, analysisSnapshotHash, analyzeBundle } from '../analysisSnapshot';
 import { initializeSchema } from '../schema';
 import {
@@ -591,6 +593,87 @@ describe('repositório e persistência SQLite', () => {
         expect(analysisBindingForBundle(getBundle(id)!).state).toBe('frozen');
       }
     }
+  });
+
+  it('VM-INT-08C: registro individual, revisão independente, escalonamento e nova versão', () => {
+    const method = saveMethod({ ...makeMethod('vm08c'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo 08C', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1,
+      nLots: 1, nAnalysts: 2, nSamples: 2, nReplicates: 2 };
+    const plan = buildDesign(input, { profileId: method.family });
+    saveDesign({ id: 'vm08c-design', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt });
+    const data = plan.runs.map((r, i): Measurement => ({ ...makeMeasurement(id, 'vm08c-' + i, r.runOrder),
+      plannedRunId: r.plannedRunId, level: r.level, day: r.day, lot: r.lot, sample: r.sample,
+      analyst: r.analyst, equipment: r.equipment, specimen: r.specimen, destructive: true, replicate: r.replicate }));
+    replaceMeasurements(id, data, 'Ana');
+    expect(experimentalDeviations(listAudit(id))).toEqual([]);
+    const changed = { ...getBundle(id)!.measurements[0], equipment: 'Equipamento alternativo' };
+    expect(() => updateMeasurement(changed, 'Ana')).toThrow(/Justifique/);
+    updateMeasurement(changed, 'Ana', 'Troca durante execução');
+    const [record] = experimentalDeviations(listAudit(id));
+    expect(record).toMatchObject({ source: 'update', kind: 'factor', field: 'equipment', author: 'Ana',
+      status: 'pending', version: 1, study: id, reason: 'Troca durante execução', scientificApproval: false });
+    const initial = analysisSnapshotHash(getBundle(id)!);
+    expect(() => freezeAnalyses(id, initial, 'Ana')).toThrow(/Desvios experimentais/);
+    expect(() => reviewExperimentalDeviation(id, record.id, 'documented', 'Motivo', ' ana ')).toThrow();
+    expect(() => reviewExperimentalDeviation(id, record.id, 'documented', ' ', 'Bia')).toThrow();
+    reviewExperimentalDeviation(id, record.id, 'escalated', 'Verificar impacto', 'Bia');
+    expect(analysisSnapshotHash(getBundle(id)!)).not.toBe(initial);
+    expect(experimentalDeviations(listAudit(id))[0].status).toBe('escalated');
+    expect(() => freezeAnalyses(id, analysisSnapshotHash(getBundle(id)!), 'Ana')).toThrow(/Desvios experimentais/);
+    newVersion(id, 'Revisão do estudo', 'Ana');
+    expect(experimentalDeviations(listAudit(id))[0].status).toBe('escalated');
+    reviewExperimentalDeviation(id, record.id, 'documented', 'Circunstância e impacto registrados; sem aceite científico', 'Carlos');
+    const final = experimentalDeviations(listAudit(id))[0];
+    expect(final).toMatchObject({ status: 'documented', version: 1, scientificApproval: false,
+      reviews: [{ outcome: 'escalated', version: 1 }, { outcome: 'documented', version: 2 }] });
+    expect(() => reviewExperimentalDeviation(id, record.id, 'escalated', 'Outra', 'Bia')).toThrow();
+    expect(freezeAnalyses(id, analysisSnapshotHash(getBundle(id)!), 'Ana').length).toBeGreaterThan(0);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('VM-INT-08C: baixa, substituição e remoção não recebem aprovação nem liberam reconciliação', () => {
+    const method = saveMethod({ ...makeMethod('vm08c-loss'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Perda de corpo', 'Ana');
+    const other = createValidation(method.id, 'Outro estudo', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1, nLots: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    saveDesign({ id: 'vm08c-loss', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt });
+    const r = plan.runs[0];
+    const first = { ...makeMeasurement(id, 'vm08c-loss-1', r.runOrder), plannedRunId: r.plannedRunId,
+      specimen: r.specimen, analyst: r.analyst, day: r.day, lot: r.lot, sample: r.sample,
+      equipment: r.equipment, destructive: true, replicate: r.replicate, value: null };
+    addMeasurement(first, 'Ana');
+    retireSpecimen(id, first.id, r.specimen!, 'Perda', 'Perda na montagem', 'Ana');
+    expect(() => deleteMeasurement({ ...first, validationId: other.id }, 'Ana')).toThrow(/Medição/);
+    const swap = { ...first, specimen: 'CP-REPOSICAO', value: 10 };
+    expect(() => updateMeasurement(swap, 'Ana')).toThrow(/Justifique/);
+    updateMeasurement(swap, 'Ana', 'Reposição física');
+    deleteMeasurement({ ...swap, specimen: 'CP-FALSO' }, 'Ana');
+    const records = experimentalDeviations(listAudit(id));
+    expect(records.map(d => d.kind)).toEqual(['removal', 'replacement', 'disposition']);
+    expect(records[0]).toMatchObject({ source: 'delete', reason: null, from: { specimen: 'CP-REPOSICAO' } });
+    expect(() => addMeasurement({ ...first, id: 'reuso', value: 10 }, 'Ana')).toThrow(/indisponível/);
+    for (const d of records) reviewExperimentalDeviation(id, d.id, 'documented', 'Ocorrência esclarecida; impacto ainda sujeito a avaliação', 'Bia');
+    expect(experimentalDeviations(listAudit(id)).every(d => d.scientificApproval === false)).toBe(true);
+    expect(() => freezeAnalyses(id, analysisSnapshotHash(getBundle(id)!), 'Ana')).toThrow(/Reconciliação/);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('VM-INT-08C: registra diferenças iniciais, remoção em lote e motivo por execução', () => {
+    const method = saveMethod({ ...makeMethod('vm08c-batch'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Coleta em lote', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    saveDesign({ id: 'vm08c-batch', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt });
+    const r = plan.runs[0], key = 'run:' + r.plannedRunId;
+    const m = { ...makeMeasurement(id, 'vm08c-batch-1', r.runOrder + 1),
+      plannedRunId: r.plannedRunId, specimen: 'CP-ALTERNATIVO', destructive: true, replicate: r.replicate };
+    replaceMeasurements(id, [m], 'Ana');
+    expect(experimentalDeviations(listAudit(id)).map(d => d.kind)).toEqual(['planned_mismatch', 'planned_mismatch']);
+    replaceMeasurements(id, [], 'Ana', 'Remoção de lote', undefined, { [key]: 'Execução indisponível' });
+    expect(experimentalDeviations(listAudit(id))[0]).toMatchObject({ source: 'replace', kind: 'removal', reason: 'Execução indisponível', key });
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
   it('VM-INT-08B: distingue análise congelada e prévia, bloqueia relatório antigo e detecta resultado alterado', () => {
