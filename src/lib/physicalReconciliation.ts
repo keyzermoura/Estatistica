@@ -96,7 +96,7 @@ export type Disposition = {
   equipment: string;
   order: number;
 };
-export const tracked = ['analyst', 'day', 'lot', 'runOrder'] as const;
+export const tracked = ['analyst', 'day', 'lot', 'runOrder', 'equipment', 'sample', 'partId', 'specimen'] as const;
 export type Reasons = Record<string, string>;
 
 export function factorChanges(events: AuditLog[], current: Measurement[], next: Measurement[]) {
