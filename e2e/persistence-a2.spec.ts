@@ -74,7 +74,7 @@ for (const id of [3,4,5,6]) {
           r.signReport(v.id,'approval','Carla');
         }
         if(id===4) r.approveValidation(v.id,'Carla');
-        if(id===6) r.saveAnalysis({validationId:v.id,parameterKey:'repeatability',kind:'auto',inputHash:'original',results:{value:1}});
+        if(id===6) f.freezeCurrent(v.id);
         return v;
       });
       const before=r.getBundle(v.id)!;
@@ -87,8 +87,7 @@ for (const id of [3,4,5,6]) {
           if(id===4) r.newVersion(v.id,'Nova versão','Carla');
           if(id===5) r.signReport(v.id,'elaboration','Ana');
           if(id===6) {
-            r.clearAnalyses(v.id);
-            r.saveAnalysis({validationId:v.id,parameterKey:'repeatability',kind:'auto',inputHash:'replacement',results:{value:2}});
+            f.freezeCurrent(v.id);
             throw new Error('rollback de análise');
           }
         });
