@@ -1,3 +1,5 @@
+import { analysisBindingForBundle, analysisSnapshotHash } from '../../src/lib/analysisSnapshot';
+import { freezeAnalyses, getBundle } from '../../src/lib/repository';
 import { DEFAULT_REPORT_CONFIG, type Method, type Measurement, type ReportRecord } from '../../src/lib/types';
 export function makeMethod(id: string): Method {
   const now = '2026-01-10T10:00:00.000Z';
@@ -52,6 +54,7 @@ export function makeDraftReport(validationId: string, version: number): ReportRe
     version,
     status: 'draft',
     content: {
+      analysisBinding: analysisBindingForBundle(getBundle(validationId)!),
       title: 'Relatório de Teste',
       subtitle: 'Validação teste',
       laboratory: {
@@ -101,3 +104,7 @@ export function makeDraftReport(validationId: string, version: number): ReportRe
   };
 }
 
+
+export function freezeCurrent(validationId: string) {
+  return freezeAnalyses(validationId, analysisSnapshotHash(getBundle(validationId)!), 'Ana');
+}
