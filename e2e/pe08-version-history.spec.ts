@@ -25,11 +25,14 @@ test('VM-INT-08A • histórico vinculado e resultados arquivados persistem apó
     };
     repository.replaceMeasurements(study.id, [measurement], 'Operador teste');
     repository.replaceMeasurements(study.id, [], 'Operador teste', 'Excluir coleta fictícia');
-    const frozen = repository.saveAnalysis({ validationId: study.id, kind: 'auto', parameterKey: 'global',
-      inputHash: 'fixture-historica', results: { value: 42 } });
+    // Representa uma linha histórica pré-V3; a coleta física incompleta não
+    // seria elegível ao novo contrato de congelamento.
+    const frozenId = 'vm08a-legacy-analysis';
+    db.run('INSERT INTO analyses (id, validation_id, parameter_key, kind, input_hash, results_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [frozenId, study.id, 'global', 'auto', 'fixture-historica', '{"value":42}', '2026-01-10T10:00:00.000Z']);
     const next = repository.newVersion(study.id, 'Revisão de teste', 'Operador teste');
     await db.flush();
-    return { id: study.id, version: next.version, frozenId: frozen.id, designId: design.id };
+    return { id: study.id, version: next.version, frozenId, designId: design.id };
   });
   await page.reload();
   await expect(page.getByText('Offline · SQLite sincronizado', { exact: true })).toBeVisible();
