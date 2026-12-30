@@ -25,8 +25,8 @@ A proteção de delineamento é deliberadamente conservadora: o plano de um estu
 | Bloco | Entrega | Situação |
 |---|---|---|
 | 08A | Imutabilidade semântica e histórico de versão | CI #525 aprovada |
-| 08B | Contrato de congelamento no repositório, entradas correntes e vínculo do relatório/evidência | Implementado; CI requerida |
-| 08C | Registro consistente de desvios em operações individuais e lote, autoria/motivo, revisão formal e histórico | Pendente |
+| 08B | Contrato de congelamento no repositório, entradas correntes e vínculo do relatório/evidência | CI #526 aprovada |
+| 08C | Registro consistente de desvios em operações individuais e lote, autoria/motivo, revisão formal e histórico | Implementado; CI requerida |
 | 08D | Revalidar CA-08/T08 com 144 execuções, perda/extra, duplicação, pendência, reordenação e substituições; impacto por desenho e comparação independente | Pendente |
 | 08E | Estimabilidade multifatorial, efeito de perdas informativas vs aleatórias; qualificação independente e decisão científica | Pendente, sem habilitar inferência ampliada |
 
@@ -48,3 +48,15 @@ Baseline 08A: [CI #525](https://github.com/keyzermoura/Estatistica/actions/runs/
 - A prévia atual pode ser registrada e assinada como prévia (política existente), explicitamente sem congelamento quando aplicável; nenhum aceite G3/G4 é produzido. Não é decisão de liberar inferência ampliada nem mecanismo de aprovação formal de desvios. Proteger contra alteração maliciosa do navegador requer controles externos e não é contemplado aqui.
 
 Critérios 08B: rejeitar snapshot anterior/outro estudo/versão sem alteração do banco; reproduzir resultados a partir do repositório, testar transação e rollback; impedir congelamento incompleto/expandido; distinguir prévia e congelamento, detectar manipulação simulada dos resultados, recusar relatório desatualizado e recálculo divergente; verificar reabertura e ZIP no Chromium. Testes em `repository.test.ts` e `e2e/pe08-freeze-binding.spec.ts`. Resultado de CI integral a registrar no PR. Permanecem 08C–08E, backups representativos autorizados e revisão científica.
+
+
+## VM-INT-08C — Registro formal de desvios operacionais
+
+Baseline 08B: CI #526, commit `7bc192f26a5c82d22f54d7ffe14635701aaecbfa`: 669 unitários, 45 Chromium, 12 referências reproduzidas; audit npm sem vulnerabilidades detectadas.
+
+- Esquema lógico PE08-DEV/1 na trilha de auditoria (sem migração SQLite): estudo/versão, plano e hash, chave da execução, origem da operação, campo, valores anterior e novo, equipamento, motivo, autoria declarada, horário. Registra substituição, mudança de fator, baixa sem resultado, remoção e diferença inicial de ordem ou corpo frente ao plano. Mudanças de analista, dia, lote, ordem, equipamento, amostra, peça ou corpo em execução vinculada exigem motivo por execução; individual e lote usam o mesmo contrato. O registro de códigos biunívocos iniciais permanece permitido; ausências iniciais da coleta em andamento são computadas pela reconciliação e não são presumidas como perda.
+- Uma remoção explícita previamente vinculada ou com valor numérico gera evento; motivo ausente fica nulo, nunca inventado. A exclusão individual verifica o estudo e usa o registro efetivamente persistido, não a cópia fornecida pelo solicitante. Eventos negados/rollback não são registrados como ocorrências aceitas.
+- PE08-REVIEW/1: revisão documental por identificador declarado diferente do autor (sem autenticação de identidade), fundamento obrigatório e resultado documentado ou escalado. Escalonamento pode receber nova revisão; documentação final não é sobrescrita. Pendências sobrevivem à nova versão; revisão posterior registra a versão corrente. Histórico anterior a 08C permanece visível, sem migração, aprovação retroativa ou atribuição de motivos.
+- Pendências ou escalonamentos impedem congelamento; documentação apenas retira esse impedimento administrativo, sem superar reconciliação estrutural ou modelo descritivo. Registro e revisão incluem scientificApproval=false; não habilitam G3/G4. A revisão não muda medições; invalida resultados/assinaturas por mudança de evidência. Hash V3 inclui a projeção do registro formal quando existente, preservando o hash anterior de estudos sem eventos novos; resultado congelado e limitações do relatório trazem contexto documental. A separação de identidades é declaratória; não constitui RBAC ou assinatura eletrônica autenticada.
+- Interface na coleta: lista/contagem, histórico, revisão e escalonamento, impedimento de revisão com edição não salva, alerta de impacto e estado. Mantém histórico legado.
+- Critérios: motivo por execução; dados anteriores e novos; rejeição de exclusão cruzada, autorrevisão e revisões vacias; preservação de escalonamento entre versões; invalidação com alteração de evidência; revisão não contorna bloqueios físicos; trilha íntegra; persistência Chromium. Testes em repository.test.ts e pe-planning.spec.ts. CI integral a verificar, sem aprovação científica. Próximos: 08D (reconciliação CA-08/T08 independente e casos de 144 execuções), 08E (estimabilidade/qualificação).
