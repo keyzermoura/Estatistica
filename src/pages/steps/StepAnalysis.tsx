@@ -1,4 +1,4 @@
-import { analysisInputHashV2 } from '../../lib/analysisInputHash';
+import { analysisSnapshotHash } from '../../lib/analysisSnapshot';
 import { diagnoseContributionCoverage } from '../../stats/uncertaintyOverlap';
 import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { budgetReview } from '../../stats/budgetReview';
@@ -23,15 +23,12 @@ import type {
   UncertaintyDistribution,
 } from '../../lib/types';
 import {
-  clearAnalyses,
+  freezeAnalyses,
   replaceUncertainty,
-  saveAnalysis,
   updateValidation,
 } from '../../lib/repository';
-import { executionReview, planFingerprint } from '../../lib/physicalReconciliation';
 import { validateConformityForm } from '../../lib/conformityValidation';
 import { getProfileForMethod } from '../../profiles/index';
-import { resolveCriteria } from '../../lib/criteria';
 import {
   computeTopDownUncertainty,
   computeUncertainty,
@@ -655,55 +652,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     setFreezing(true);
     try {
       if (JSON.stringify(items) !== JSON.stringify(bundle.uncertainty)) throw new Error('Salve ou descarte o orçamento alterado antes de congelar os resultados.');
-      const design = bundle.design;
-      const reconciliation = design?.plan.physicalSchedule
-        ? executionReview(design.plan.runs, bundle.measurements) : null;
-      if (reconciliation?.requiresReview) {
-        throw new Error('Reconciliação experimental com pendências. Revise a coleta antes de congelar os resultados.');
-      }
-      const context = reconciliation && design ? {
-        study: bundle.validation.id, version: bundle.validation.version, designId: design.id,
-        planHash: planFingerprint(design), reconciliation, scientificApproval: false,
-      } : null;
-      const records = await Promise.all(analysis.parameters.map(async (parameter) => ({
-          validationId: bundle.validation.id,
-          parameterKey: parameter.key,
-          kind: 'auto' as const,
-          inputHash: await analysisInputHashV2({
-            ...(context ? { experimentalContext: context } : {}),
-            hashVersion: 2,
-            method: bundle.method,
-            design: bundle.design,
-            reportConfig: bundle.validation.reportConfig,
-            uncertainty: bundle.uncertainty,
-            measurements: bundle.measurements,
-            parameter: parameter.key,
-            criteria: resolveCriteria(
-              bundle.method.criteria,
-              bundle.parameters.find((item) => item.key === parameter.key)?.criteria ?? [],
-              parameter.key,
-            ),
-          }),
-          results: {
-            inputHashVersion: 2,
-            ...(context ? { experimentalContext: context } : {}),
-            verdict: parameter.verdict,
-            summary: parameter.summary,
-            metrics: parameter.metrics,
-            rawMetrics: parameter.rawMetrics,
-            tables: parameter.tables,
-            warnings: parameter.warnings,
-            notes: parameter.notes,
-            reference: parameter.reference,
-            results: parameter.results,
-            generatedAt: analysis.generatedAt,
-          },
-      })));
-      await criticalDatabase.execute(() => {
-        clearAnalyses(bundle.validation.id);
-        for (const record of records) saveAnalysis(record);
-      });
-      toast.push(`${analysis.parameters.length} resultado(s) congelado(s) no banco.`);
+      const snapshotHash = analysisSnapshotHash(bundle);
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      const records = await criticalDatabase.execute(() => freezeAnalyses(bundle.validation.id, snapshotHash, actor));
+      toast.push(`${records.length} resultado(s) congelado(s) no banco.`);
       reload();
     } catch (error) {
       toast.push(error instanceof Error ? error.message : 'Falha ao registrar análise.', 'danger');
