@@ -441,7 +441,19 @@ export interface ReportDesignRisk {
   notes: string;
 }
 
+export interface AnalysisBinding {
+  schema: 'VM-AN-BIND/1';
+  study: string;
+  version: number;
+  snapshotHash: string;
+  state: 'frozen' | 'preview' | 'unverified';
+  records: Array<{ id: string; parameter: ParamKey | 'global'; inputHash: string; resultHash: string }>;
+  scientificApproval: false;
+}
+
 export interface ReportContent {
+  /** Ausente em relatórios históricos, sem reescrever o conteúdo assinado. */
+  analysisBinding?: AnalysisBinding;
   title: string;
   subtitle: string;
   laboratory: {
