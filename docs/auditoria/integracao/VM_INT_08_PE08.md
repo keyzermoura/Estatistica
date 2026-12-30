@@ -31,3 +31,7 @@ A proteção de delineamento é deliberadamente conservadora: o plano de um estu
 | 08E | Estimabilidade multifatorial, efeito de perdas informativas vs aleatórias; qualificação independente e decisão científica | Pendente, sem habilitar inferência ampliada |
 
 Testes 08A: `src/lib/__tests__/repository.test.ts` e `e2e/pe08-version-history.spec.ts`. Após execução CI, registrar hash/resultado no PR, inclusive qualquer falha. Dados sintéticos, nenhum banco de produção. Este bloco não certifica o motor estatístico, aprovação de desvios, adequação normativa ou G3/G4.
+
+## Ocorrência de segurança durante qualificação
+
+CI #522 (commit `46e5b2614a865efbfba2ea78a8cf5832418c0020`) interrompida antes de typecheck/testes pelo novo alerta npm moderado GHSA-p9q2-3w37-w9wr em minimatch 11.0.22 (intervalo informado: >=11.0.0 <11.0.25). `npm update minimatch --package-lock-only --ignore-scripts --no-audit --no-fund` regenerou o lockfile; apenas minimatch 11.0.22 → 11.0.31 e @isaacs/nonrecursive-glob-match 1.1.10 → 1.1.14 foram alterados. `npm audit --audit-level=low` local retornou 0 vulnerabilidades. Nenhuma alteração de package.json ou relaxamento do gate. Reexecutar CI integral após correção. Evidência anterior: https://github.com/keyzermoura/Estatistica/actions/runs/52755064803
