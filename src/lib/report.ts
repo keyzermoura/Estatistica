@@ -1,3 +1,4 @@
+import { analysisBindingForBundle, assertFrozenOutputsMatch, bindingLabel } from './analysisSnapshot';
 import { budgetReview } from '../stats/budgetReview';
 import { lossReview } from '../stats/lossReview';
 /**
@@ -240,7 +241,10 @@ export async function composeReport(
         ? `Relatório de Verificação de Método — ${bundle.method.name}`
         : configuredTitle
       : configuredTitle || `Relatório de Validação — ${bundle.method.name}`;
+  const analysisBinding = analysisBindingForBundle(bundle);
+  assertFrozenOutputsMatch(bundle, analysis);
   const content: ReportContent = {
+    analysisBinding,
     title,
     subtitle: bundle.validation.title,
     laboratory: {
@@ -270,7 +274,7 @@ export async function composeReport(
       ? (analysis.descriptiveOnly && analysis.warnings.includes(INCOMPLETE_PLAN_WARNING)
           ? INCOMPLETE_PLAN_WARNING : EXPANDED_MODEL_WARNING)
       : conclusionFor(analysis, bundle.method.validationType),
-    limitations: [...new Set(limitations)],
+    limitations: [...new Set([...limitations, bindingLabel(analysisBinding) + '. O vínculo técnico não constitui aprovação científica.'])],
     assumptions: [
       ...new Set([
         ...analysis.assumptions,
@@ -331,6 +335,7 @@ export async function composeReport(
     generatedAt,
     version: String(bundle.validation.version),
     auditHash: await objectHash({
+      analysisBinding,
       validation: bundle.validation,
       method: bundle.method,
       parameters: bundle.parameters,
