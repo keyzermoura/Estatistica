@@ -74,7 +74,7 @@ for (const id of [3,4,5,6]) {
           r.signReport(v.id,'approval','Carla');
         }
         if(id===4) r.approveValidation(v.id,'Carla');
-        if(id===6) r.saveAnalysis({validationId:v.id,parameterKey:'repeatability',kind:'auto',inputHash:'original',results:{value:1}});
+        if(id===6) f.freezeCurrent(v.id);
         return v;
       });
       const before=r.getBundle(v.id)!;
@@ -87,8 +87,7 @@ for (const id of [3,4,5,6]) {
           if(id===4) r.newVersion(v.id,'Nova versão','Carla');
           if(id===5) r.signReport(v.id,'elaboration','Ana');
           if(id===6) {
-            r.clearAnalyses(v.id);
-            r.saveAnalysis({validationId:v.id,parameterKey:'repeatability',kind:'auto',inputHash:'replacement',results:{value:2}});
+            f.freezeCurrent(v.id);
             throw new Error('rollback de análise');
           }
         });
@@ -178,10 +177,15 @@ test('A2-E2E-09: browser download of complete evidence archive',async ({page})=>
  expect(result.measurements).toBe(3);
 });
 
-test('A3-E2E-01: exclusive writer lease across real tabs',async ({page,context})=>{
- await page.goto('/');
+test('A3-E2E-01: exclusive writer lease primitive across isolated real tabs',async ({page,context})=>{
+ // Test the primitive without booting the application, which now holds
+ // its own lease for the entire lifetime of the database.
+ await context.route('**/a3-lease.html', route=>route.fulfill({
+  contentType:'text/html',body:'<!doctype html><title>A3 lease primitive</title>',
+ }));
+ await page.goto('/a3-lease.html');
  const second=await context.newPage();
- await second.goto('/');
+ await second.goto('/a3-lease.html');
  const acquire=async (tab:Page)=>tab.evaluate(async()=>{
   const path='/src/lib/writerLease.ts';
   const {acquireWriterLease}=await import(/* @vite-ignore */ path) as typeof import('../src/lib/writerLease');
@@ -198,4 +202,54 @@ test('A3-E2E-01: exclusive writer lease across real tabs',async ({page,context})
  expect(await acquire(second)).toBe('acquired');
  await second.close();
  await expect.poll(()=>acquire(page)).toBe('acquired');
+});
+
+test('A3-E2E-02: aplicação impede segunda aba de abrir ou importar e recupera após liberação',async ({page,context})=>{
+ await page.goto('/');
+ await expect(page.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ const bytes=await page.evaluate(async()=>{
+  const path='/src/lib/db.ts';
+  const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  db.run('CREATE TABLE a3_app_probe(value INTEGER)');
+  db.run('INSERT INTO a3_app_probe VALUES (1)');
+  await db.flush();
+  return Array.from(db.exportDatabase());
+ });
+ const second=await context.newPage();
+ await second.goto('/');
+ await expect(second.getByText('Outra aba possui a exclusividade de escrita.',{exact:true})).toBeVisible();
+ await expect(second.getByRole('heading',{name:'Validações em andamento'})).toHaveCount(0);
+ const denied=await second.evaluate(async bytes=>{
+  const path='/src/lib/db.ts';
+  const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  try {await db.importDatabase(new Uint8Array(bytes));return 'unexpected success';}
+  catch(error){return (error as Error).message;}
+ },bytes);
+ expect(denied).toContain('Outra aba');
+ await page.evaluate(async()=>{
+  const path='/src/lib/db.ts';
+  const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  db.run('UPDATE a3_app_probe SET value=2');
+  await db.flush();
+ });
+ await second.reload();
+ await expect(second.getByText('Outra aba possui a exclusividade de escrita.',{exact:true})).toBeVisible();
+ await page.close();
+ await second.reload();
+ await expect(second.getByText('Offline · SQLite sincronizado',{exact:true})).toBeVisible();
+ const values=await second.evaluate(async()=>{
+  const path='/src/lib/db.ts';
+  const db=await import(/* @vite-ignore */ path) as typeof import('../src/lib/db');
+  return db.rows('SELECT value FROM a3_app_probe');
+ });
+ expect(values).toEqual([{value:2}]);
+});
+
+test('A3-E2E-03: navegador sem Web Locks não abre banco gravável',async ({page})=>{
+ await page.addInitScript(()=>Object.defineProperty(navigator,'locks',{get:()=>undefined,configurable:true}));
+ await page.goto('/');
+ await expect(page.getByText('Exclusividade de escrita indisponível neste navegador.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Validações em andamento'})).toHaveCount(0);
+ const databases=await page.evaluate(async()=>indexedDB.databases());
+ expect(databases.some(db=>db.name==='keyval-store')).toBe(false);
 });

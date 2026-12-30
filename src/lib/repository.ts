@@ -1,3 +1,4 @@
+import { experimentalDeviations, type DeviationChange, type DeviationRecord, type DeviationReview, type ReviewOutcome } from './experimentalDeviations';
 import { dispositions, executionKey, factorChanges, type Disposition, type Reasons } from './physicalReconciliation';
 import { checkConsumption, physicalBalance, planFingerprint } from './physicalReconciliation';
 import { isPhysicalDesign, physicalInputIssue, physicalSchedule } from '../stats/physicalSchedule';
@@ -5,6 +6,8 @@ import { simulateResources } from '../stats/resourceSimulation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
+import { analysisSnapshotHash, assertReportAnalysisBinding, buildFrozenRecords } from './analysisSnapshot';
+import { canonicalAnalysisJson } from './analysisInputHash';
 /**
  * Repositório: CRUD tipado, auditoria e versionamento.
  *
@@ -59,7 +62,7 @@ import {
   run,
   transaction,
 } from './db';
-import { nowIso, uid } from './utils';
+import { nowIso, stableStringify, uid } from './utils';
 import { DEFAULT_PROFILE_ID, getProfile, getProfileForMethod } from '../profiles/index';
 
 type Row = Record<string, unknown>;
@@ -286,6 +289,24 @@ function mapAnalysis(r: Row): AnalysisRecord {
   };
 }
 
+function parseUncertaintyEvidence(raw: unknown): UncertaintyItem['evidence'] {
+  if (raw === null || raw === undefined) return undefined;
+  const e = JSON.parse(String(raw)) as NonNullable<UncertaintyItem['evidence']>;
+  if (!e || typeof e !== 'object' ||
+      ![e.studyId,e.evidenceId,e.unit].every(v=>typeof v==='string' && v.trim().length>0) ||
+      !Array.isArray(e.effects) || !e.effects.every(v=>typeof v==='string' && v.trim().length>0) ||
+      !['individual','mean'].includes(e.target) ||
+      !Number.isInteger(e.n) || e.n<1 ||
+      typeof e.independenceJustification!=='string' ||
+      (e.target==='individual' && e.n!==1) ||
+      (e.target==='mean' && (e.n<2 || !e.independenceJustification.trim())) ||
+      !Number.isFinite(e.studySd) || e.studySd<0 ||
+      (e.studyDof!==null && (!Number.isFinite(e.studyDof) || e.studyDof<=0))) {
+    throw new Error('Metadados de evidência de incerteza inválidos');
+  }
+  return e;
+}
+
 function mapUncertainty(r: Row): UncertaintyItem {
   return {
     id: str(r.id),
@@ -297,6 +318,7 @@ function mapUncertainty(r: Row): UncertaintyItem {
     divisor: num(r.divisor, 1),
     sensitivity: num(r.sensitivity, 1),
     stdUncertainty: num(r.std_uncertainty),
+    ...(r.evidence_json != null ? { evidence: parseUncertaintyEvidence(r.evidence_json) } : {}),
     dof: maybeNum(r.dof),
     notes: str(r.notes),
   };
@@ -690,8 +712,14 @@ export function updateValidation(
   const before = getValidation(validation.id);
   if (!before) throw new Error('Validação não encontrada.');
   if (before.locked) throw new Error('Validação aprovada e bloqueada; crie uma nova versão.');
+  if (validation.version !== before.version) throw new Error('Use a operação de nova versão para preservar o histórico.');
   const next: Validation = { ...validation, updatedAt: nowIso() };
-  run(
+  const analysisChanged = before.methodId !== next.methodId ||
+    canonicalAnalysisJson(before.reportConfig) !== canonicalAnalysisJson(next.reportConfig) ||
+    before.title !== next.title || before.objective !== next.objective || before.scope !== next.scope ||
+    before.responsible !== next.responsible || before.reviewer !== next.reviewer || before.approver !== next.approver;
+  transaction(() => {
+    run(
     `UPDATE validations SET method_id=?, title=?, objective=?, scope=?, status=?, current_step=?,
        version=?, responsible=?, reviewer=?, approver=?, approved_at=?, locked=?, report_config_json=?, updated_at=?
      WHERE id=?`,
@@ -713,7 +741,9 @@ export function updateValidation(
       next.id,
     ],
   );
-  logAudit(next.id, 'validation', 'update', actor, before, next, reason);
+    if (analysisChanged) invalidateDerivedResults(next.id, actor, 'Configuração, identificação ou método da validação alterado');
+    logAudit(next.id, 'validation', 'update', actor, before, next, reason);
+  });
   return next;
 }
 
@@ -866,15 +896,18 @@ export function getDesign(validationId: string): DesignRecord | null {
 export function saveDesign(design: DesignRecord, actor = 'sistema', reason = ''): DesignRecord {
   assertUnlocked(design.validationId);
   const before = getDesign(design.validationId);
-  if (before) {
-    const linked = listMeasurements(design.validationId).filter((m) => m.plannedRunId);
-    if (linked.length) {
-      const sequence = (record: DesignRecord) => record.plan.runs.map((run) => run.plannedRunId);
-      if (before.seed !== design.seed ||
-          JSON.stringify(sequence(before)) !== JSON.stringify(sequence(design))) {
-        throw new Error('Há medições vinculadas. Preserve o sorteio e a estrutura deste plano ou crie outro estudo.');
-      }
+  if (hasLinkedCollection(design.validationId)) {
+    // Compare a representação persistida inteira, exceto o instante de geração
+    // do plano. IDs iguais não provam igualdade de fatores, ordem ou premissas.
+    const structure = (record: DesignRecord) => {
+      const { createdAt: _generated, ...plan } = record.plan;
+      return stableStringify(JSON.parse(JSON.stringify({ ...record, plan })));
+    };
+    if (!before || structure(before) !== structure(design)) {
+      throw new Error('Há medições vinculadas atuais ou históricas. Preserve o delineamento original ou crie outro estudo.');
     }
+    // Uma gravação equivalente não modifica o plano histórico nem seus hashes.
+    return before;
   }
   transaction(() => {
     run('DELETE FROM designs WHERE validation_id = ?', [design.validationId]);
@@ -924,6 +957,19 @@ function collectionHistory(id: string) {
   ).map(mapAudit);
 }
 
+/** A exclusão da coleta não apaga a identidade já atribuída ao estudo. */
+function hasLinkedCollection(id: string): boolean {
+  const linked = (value: unknown): boolean => {
+    if (!value || typeof value !== 'object') return false;
+    const record = value as { plannedRunId?: unknown; measurements?: unknown };
+    if (typeof record.plannedRunId === 'string' && record.plannedRunId.trim()) return true;
+    return Array.isArray(record.measurements) && record.measurements.some(linked);
+  };
+  return listMeasurements(id).some(linked) ||
+    collectionHistory(id).some(event => linked(event.before) || linked(event.after));
+}
+
+
 export function retireSpecimen(id: string, measurementId: string, expected: string,
   status: Disposition['status'], reason: string, actor: string) {
   assertUnlocked(id);
@@ -939,6 +985,8 @@ export function retireSpecimen(id: string, measurementId: string, expected: stri
   transaction(() => {
     invalidateDerivedResults(id, actor, 'Baixa de corpo de prova');
     logAudit(id, 'specimen', 'retire', actor, m, item, reason.trim());
+    registerDeviations(id, actor, 'retire', [{ key: item.key, kind: 'disposition', field: 'specimen',
+      from: item.specimen, to: item.status, equipment: item.equipment, reason: reason.trim() }]);
   });
 }
 
@@ -949,7 +997,8 @@ function reviewConsumption(id: string, next: Measurement[], reasons: string | Re
   const history = collectionHistory(id);
   const current = listMeasurements(id);
   const swaps = family === 'physical-destructive' ? checkConsumption(history, current, next) : [];
-  const factors = factorChanges(history, current, next);
+  const factors = factorChanges(history, current, next).filter(d =>
+    d.field !== 'specimen' || !swaps.some(swap => swap.key === d.key));
   const affected = new Set([...swaps, ...factors].map(d => d.key));
   function reasonFor(key: string) {
     const reason = typeof reasons === 'string' ? (affected.size === 1 ? reasons : '') : reasons[key];
@@ -960,6 +1009,80 @@ function reviewConsumption(id: string, next: Measurement[], reasons: string | Re
     changes: swaps.map(d => ({ ...d, reason: reasonFor(d.key) })),
     deviations: factors.map(d => ({ ...d, reason: reasonFor(d.key) })),
   };
+}
+
+function registerDeviations(id: string, actor: string, source: DeviationRecord['source'], changes: DeviationChange[]) {
+  if (!changes.length) return;
+  const validation = getValidation(id);
+  if (!validation) throw new Error('Validação não encontrada.');
+  const design = getDesign(id);
+  for (const change of changes) {
+    const record: DeviationRecord = { ...change, schema: 'PE08-DEV/1', id: uid('dev'), study: id,
+      version: validation.version, designId: design?.id ?? null, planHash: design ? planFingerprint(design) : null,
+      source, scientificApproval: false };
+    logAudit(id, 'experimental_deviation', 'register', actor, null, record, change.reason ?? '');
+  }
+}
+
+function collectionDeviations(id: string, next: Measurement[], reviewed: ReturnType<typeof reviewConsumption>,
+  removed: Measurement[] = [], removalReasons: string | Reasons = ''): DeviationChange[] {
+  const family = methodFamilyForValidation(id);
+  if (family !== 'physical-destructive' && family !== 'physical-nondestructive') return [];
+  const changes: DeviationChange[] = [
+    ...reviewed.changes.map(d => ({ key: d.key, kind: 'replacement' as const, field: 'specimen',
+      from: d.from, to: d.to, equipment: d.equipment, reason: d.reason })),
+    ...reviewed.deviations.map(d => ({ ...d, kind: 'factor' as const })),
+  ];
+  for (const m of removed) {
+    if (!m.plannedRunId && !Number.isFinite(m.value)) continue;
+    const key = executionKey(m);
+    const reason = typeof removalReasons === 'string' ? removalReasons : removalReasons[key];
+    changes.push({ key, kind: 'removal', field: 'execution', from: m, to: null,
+      equipment: m.equipment, reason: reason?.trim() || null });
+  }
+  // Primeiro registro: não transforma códigos de fatores biunívocos em desvios.
+  // A diferença de corpo ou ordem deve constar no histórico, ainda que sem motivo informado.
+  const known = new Set<string>();
+  for (const event of collectionHistory(id)) {
+    if (event.entity === 'measurement' && event.after) known.add(executionKey(event.after as Measurement));
+    else if (event.entity === 'measurements') {
+      (event.after as { measurements?: Measurement[] } | null)?.measurements?.forEach(m => known.add(executionKey(m)));
+    }
+  }
+  for (const m of listMeasurements(id)) known.add(executionKey(m));
+  const plan = new Map(getDesign(id)?.plan.runs.map(r => [r.plannedRunId, r]));
+  for (const m of next) {
+    const key = executionKey(m);
+    const expected = m.plannedRunId && plan.get(m.plannedRunId);
+    if (!expected || known.has(key)) continue;
+    for (const field of ['runOrder', 'specimen'] as const) {
+      if (field === 'specimen' && (family !== 'physical-destructive' || !m.specimen?.trim())) continue;
+      if (m[field] === expected[field]) continue;
+      changes.push({ key, kind: 'planned_mismatch', field, from: expected[field], to: m[field],
+        equipment: m.equipment, reason: null });
+    }
+  }
+  return changes;
+}
+
+/** Review append-only, with declared (not authenticated) identity, no data correction or scientific approval. */
+export function reviewExperimentalDeviation(id: string, deviationId: string, outcome: ReviewOutcome,
+  rationale: string, reviewer: string) {
+  assertUnlocked(id);
+  const validation = getValidation(id);
+  const record = experimentalDeviations(listAudit(id)).find(d => d.id === deviationId);
+  const actor = reviewer.trim();
+  if (!validation || !record || record.version > validation.version || record.status === 'documented' ||
+      !['documented', 'escalated'].includes(outcome) || !rationale.trim() || !actor ||
+      actor.toLowerCase() === 'sistema' || actor.toLowerCase() === record.author.trim().toLowerCase()) {
+    throw new Error('Selecione um desvio pendente, revisor diferente do autor e fundamento da revisão.');
+  }
+  transaction(() => {
+    const review: DeviationReview = { schema: 'PE08-REVIEW/1', deviationId, version: validation.version,
+      outcome, rationale: rationale.trim(), scientificApproval: false };
+    invalidateDerivedResults(id, actor, 'Revisão documental de desvio experimental');
+    logAudit(id, 'experimental_deviation', 'review', actor, { status: record.status }, review, review.rationale);
+  });
 }
 
 export function replaceMeasurements(
@@ -993,7 +1116,11 @@ export function replaceMeasurements(
     }
   }
   assertCollection(validationId, normalized);
-  const { changes, deviations } = reviewConsumption(validationId, normalized, justification);
+  const reviewed = reviewConsumption(validationId, normalized, justification);
+  const { changes, deviations } = reviewed;
+  const retainedKeys = new Set(normalized.map(executionKey));
+  const formal = collectionDeviations(validationId, normalized, reviewed,
+    before.filter(m => !retainedKeys.has(executionKey(m))), justification);
   const design = getDesign(validationId);
   const plan = design?.plan;
   const balance = plan?.physicalSchedule ? physicalBalance(plan.runs, normalized) : null;
@@ -1058,16 +1185,17 @@ export function replaceMeasurements(
       },
       reason,
     );
+    registerDeviations(validationId, actor, 'replace', formal);
   });
   return listMeasurements(validationId);
 }
 
-export function addMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
+export function addMeasurement(measurement: Measurement, actor = 'sistema', justification: string | Reasons = ''): Measurement {
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
   assertCollection(next.validationId, [...listMeasurements(next.validationId), next]);
-  reviewConsumption(next.validationId, [next]);
+  const formal = collectionDeviations(next.validationId, [next], reviewConsumption(next.validationId, [next], justification));
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
@@ -1104,11 +1232,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
       'Medições alteradas após assinatura do relatório',
     );
     logAudit(measurement.validationId, 'measurement', 'create', actor, null, next);
+    registerDeviations(next.validationId, actor, 'create', formal);
   });
   return next;
 }
 
-export function updateMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
+export function updateMeasurement(measurement: Measurement, actor = 'sistema', justification: string | Reasons = ''): Measurement {
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
   const next = normalizeMeasurement(measurement);
@@ -1117,7 +1246,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
     throw new Error('A identidade da execução vinculada não pode ser alterada.');
   }
   assertCollection(next.validationId, [...listMeasurements(next.validationId).filter((m) => m.id !== next.id), next]);
-  reviewConsumption(next.validationId, [next]);
+  const formal = collectionDeviations(next.validationId, [next], reviewConsumption(next.validationId, [next], justification));
   transaction(() => {
     run(
       `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, planned_run_id=?
@@ -1160,20 +1289,26 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
       before ? mapMeasurement(before) : null,
       next,
     );
+    registerDeviations(next.validationId, actor, 'update', formal);
   });
   return next;
 }
 
 export function deleteMeasurement(measurement: Measurement, actor = 'sistema', reason = '') {
   assertUnlocked(measurement.validationId);
+  const persisted = row('SELECT * FROM measurements WHERE id = ? AND validation_id = ?', [measurement.id, measurement.validationId]);
+  if (!persisted) throw new Error('Medição não encontrada nesta validação.');
+  const actual = mapMeasurement(persisted);
+  const formal = collectionDeviations(measurement.validationId, [], { changes: [], deviations: [] }, [actual], reason);
   transaction(() => {
-    run('DELETE FROM measurements WHERE id = ?', [measurement.id]);
+    run('DELETE FROM measurements WHERE id = ? AND validation_id = ?', [actual.id, actual.validationId]);
     invalidateDerivedResults(
       measurement.validationId,
       actor,
       'Medições alteradas após assinatura do relatório',
     );
-    logAudit(measurement.validationId, 'measurement', 'delete', actor, measurement, null, reason);
+    logAudit(actual.validationId, 'measurement', 'delete', actor, actual, null, reason);
+    registerDeviations(actual.validationId, actor, 'delete', formal);
   });
 }
 
@@ -1185,7 +1320,7 @@ export function listAnalyses(validationId: string): AnalysisRecord[] {
   ]).map(mapAnalysis);
 }
 
-export function saveAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): AnalysisRecord {
+function insertFrozenAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): AnalysisRecord {
   assertUnlocked(record.validationId);
   const full: AnalysisRecord = { ...record, id: uid('an'), createdAt: nowIso() };
   run(
@@ -1204,7 +1339,33 @@ export function saveAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): 
   return full;
 }
 
-export function clearAnalyses(validationId: string) {
+/**
+ * Confere o snapshot exibido no início da transação e recalcula exclusivamente
+ * a partir das entradas correntes. Nenhum resultado ou hash por parâmetro é
+ * recebido da interface. A troca e a auditoria são atômicas no SQLite.
+ */
+export function freezeAnalyses(validationId: string, expectedSnapshotHash: string, actor = 'sistema'): AnalysisRecord[] {
+  return transaction(() => {
+    assertUnlocked(validationId);
+    const bundle = getBundle(validationId);
+    if (!bundle) throw new Error('Validação não encontrada.');
+    const currentHash = analysisSnapshotHash(bundle);
+    if (currentHash !== expectedSnapshotHash) {
+      throw new Error('Entradas da análise alteradas. Recarregue o estudo antes de congelar.');
+    }
+    const candidates = buildFrozenRecords(bundle, currentHash);
+    const previous = bundle.analyses;
+    invalidateDerivedResults(validationId, actor, 'Novo congelamento dos resultados');
+    const saved = candidates.map(insertFrozenAnalysis);
+    logAudit(validationId, 'analyses', 'freeze', actor, previous, {
+      schema: 'VM-AN-FREEZE/3', study: validationId, version: bundle.validation.version,
+      snapshotHash: currentHash, scientificApproval: false, records: saved,
+    }, 'Congelamento a partir das entradas atuais');
+    return saved;
+  });
+}
+
+function clearAnalyses(validationId: string) {
   assertUnlocked(validationId);
   run('DELETE FROM analyses WHERE validation_id = ?', [validationId]);
 }
@@ -1223,13 +1384,17 @@ export function replaceUncertainty(
   actor = 'sistema',
 ): UncertaintyItem[] {
   assertUnlocked(validationId);
+  for (const item of items) {
+    if (item.validationId !== validationId) throw new Error('Evidência pertence a outro estudo');
+    if (item.evidence !== undefined) parseUncertaintyEvidence(JSON.stringify(item.evidence));
+  }
   const before = listUncertainty(validationId);
   transaction(() => {
     run('DELETE FROM uncertainty_items WHERE validation_id = ?', [validationId]);
     for (const item of items) {
       run(
-        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO uncertainty_items (id, validation_id, source, type, distribution, value, divisor, sensitivity, std_uncertainty, dof, notes, evidence_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           item.id,
           validationId,
@@ -1242,6 +1407,7 @@ export function replaceUncertainty(
           item.stdUncertainty,
           item.dof,
           item.notes,
+          item.evidence ? JSON.stringify(item.evidence) : null,
         ],
       );
     }
@@ -1272,7 +1438,15 @@ export function getLatestReport(validationId: string): ReportRecord | null {
 
 export function saveReport(report: ReportRecord, actor = 'sistema'): ReportRecord {
   assertUnlocked(report.validationId);
+  const validation = getValidation(report.validationId);
+  if (!validation || report.version !== validation.version) {
+    throw new Error('Relatório de versão anterior ou de outro estudo não pode ser alterado.');
+  }
   const existing = row('SELECT * FROM reports WHERE id = ?', [report.id]);
+  if (existing && (existing.validation_id !== report.validationId || Number(existing.version) !== report.version)) {
+    throw new Error('A identidade do relatório já pertence a outro estudo ou versão.');
+  }
+  assertReportAnalysisBinding(getBundle(report.validationId), report);
   run(
     `INSERT INTO reports (id, validation_id, version, status, content_json, elaborated_by, reviewed_by, approved_by, elaborated_at, reviewed_at, approved_at, locked, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1319,7 +1493,8 @@ export function signReport(
   actor = 'sistema',
 ): ReportRecord | null {
   assertUnlocked(validationId);
-  const report = getLatestReport(validationId);
+  const version = getValidation(validationId)?.version;
+  const report = listReports(validationId).find(item => item.version === version);
   if (!report) return null;
   const timestamp = nowIso();
   const next: ReportRecord = { ...report, updatedAt: timestamp };
@@ -1470,19 +1645,29 @@ export function newVersion(
   const validation = getValidation(validationId);
   if (!validation) throw new Error('Validação não encontrada.');
   if (!reason.trim()) throw new Error('Informe a justificativa da nova versão.');
-  createVersionSnapshot(validationId, reason, actor);
-  const timestamp = nowIso();
-  run(
-    `UPDATE validations SET status='in_progress', version=?, locked=0, approved_at=NULL, current_step=0, updated_at=? WHERE id=?`,
-    [validation.version + 1, timestamp, validationId],
-  );
-  const next = getValidation(validationId)!;
-  logAudit(validationId, 'validation', 'new_version', actor, validation, next, reason);
-  return next;
+  return transaction(() => {
+    // Preserve inclusive os resultados congelados da versão anterior antes da
+    // transição. O histórico e as assinaturas antigas permanecem intocados.
+    createVersionSnapshot(validationId, reason, actor);
+    const frozen = listAnalyses(validationId);
+    const timestamp = nowIso();
+    run(
+      `UPDATE validations SET status='in_progress', version=?, locked=0, approved_at=NULL, current_step=0, updated_at=? WHERE id=?`,
+      [validation.version + 1, timestamp, validationId],
+    );
+    const next = getValidation(validationId)!;
+    if (frozen.length) {
+      logAudit(validationId, 'analyses', 'invalidate', actor, frozen, null,
+        'Nova versão: resultados anteriores preservados no snapshot; recongelamento requerido');
+      clearAnalyses(validationId);
+    }
+    logAudit(validationId, 'validation', 'new_version', actor, validation, next, reason);
+    return next;
+  });
 }
 
 export function listAudit(validationId: string): AuditLog[] {
-  return rows('SELECT * FROM audit_logs WHERE validation_id = ? ORDER BY timestamp DESC', [
+  return rows('SELECT * FROM audit_logs WHERE validation_id = ? ORDER BY timestamp DESC, rowid DESC', [
     validationId,
   ]).map(mapAudit);
 }

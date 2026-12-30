@@ -6,8 +6,7 @@ import type { ValidationBundle } from '../lib/types';
 import { STATUS_LABELS } from '../lib/types';
 import { getBundle, setValidationStep } from '../lib/repository';
 import { EXPANDED_MODEL_WARNING } from '../stats/physicalSchedule';
-import { analyzeValidation } from '../stats/analysis';
-import { getProfileForMethod } from '../profiles/index';
+import { analyzeBundle } from '../lib/analysisSnapshot';
 import { useApp } from '../lib/app-context';
 import { formatDate } from '../lib/utils';
 import { Stepper, WIZARD_STEPS } from '../components/wizard';
@@ -89,61 +88,7 @@ export function ValidationWizard() {
 
   const analysis = useMemo(() => {
     if (!bundle) return null;
-    const profile = getProfileForMethod(bundle.method);
-    const toleranceProfile =
-      profile.id === 'dimensional' ||
-      profile.id === 'physical-destructive' ||
-      profile.id === 'physical-nondestructive';
-    return analyzeValidation(
-      bundle.parameters,
-      bundle.measurements,
-      bundle.method.criteria,
-      {
-        alpha: bundle.design?.input.alpha ?? 0.05,
-        confidence: bundle.design?.input.confidence ?? 0.95,
-        margin: bundle.design?.input.margin,
-        plans: bundle.design?.plan.parameterPlans,
-        physicalSchedule: bundle.design?.plan.physicalSchedule,
-        uncertaintyItems: bundle.uncertainty,
-        rangeMin: bundle.method.rangeMin,
-        rangeMax: bundle.method.rangeMax,
-        profileId: profile.id,
-        lsl: bundle.method.lsl,
-        usl: bundle.method.usl,
-        resolution: bundle.method.resolution,
-        unit: bundle.method.unit,
-        processVariation: bundle.validation.reportConfig.processVariation ?? null,
-        includeMethodComparison: true,
-        homogeneity:
-          profile.id === 'physical-destructive'
-            ? {
-                enabled: bundle.validation.reportConfig.homogeneityCheck === true,
-                justification:
-                  bundle.validation.reportConfig.homogeneityJustification ?? null,
-              }
-            : undefined,
-        nestedModel:
-          profile.id === 'physical-destructive'
-            ? {
-                poolNonSignificantSamples:
-                  bundle.validation.reportConfig.nestedPoolNonSignificant === true,
-                operatorEffect:
-                  bundle.validation.reportConfig.nestedOperatorEffect ?? 'random',
-                ciMethod:
-                  bundle.validation.reportConfig.nestedCiMethod ?? 'satterthwaite',
-              }
-            : undefined,
-        conformity: toleranceProfile
-          ? {
-              rule: bundle.validation.reportConfig.conformityRule ?? 'guard_band',
-              coverageFactor: 2,
-              guardBandFactor: bundle.validation.reportConfig.guardBandFactor ?? 1,
-              probabilityThreshold: bundle.validation.reportConfig.probabilityThreshold ?? 0.95,
-              individualLsl: bundle.validation.reportConfig.individualLsl ?? null,
-            }
-          : undefined,
-      },
-    );
+    return analyzeBundle(bundle);
   }, [bundle]);
 
   const goTo = (target: number) => {

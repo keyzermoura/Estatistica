@@ -8,26 +8,69 @@
 
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
-import { get, set, del } from 'idb-keyval';
-import { initializeSchema } from './schema';
+import { get, set, setMany } from 'idb-keyval';
+import { assertExistingDatabase, initializeSchema, getSchemaVersion, LATEST_SCHEMA_VERSION } from './schema';
 import { PersistenceController } from './persistenceController';
+import { acquireWriterLease, type WriterLease } from './writerLease';
 
 const STORAGE_KEY = 'validametodo.sqlite.v1';
+const MIGRATION_BACKUP_KEY = STORAGE_KEY + '.pre-v7';
+const IMPORT_BACKUP_KEY = STORAGE_KEY + '.pre-import';
+let importing = false;
+function serialize(d: Database): Uint8Array {
+  if (txDepth !== 0) throw new Error('Exportação durante transação');
+  try { return d.export(); } finally { d.run('PRAGMA foreign_keys = ON'); }
+}
 let SQL: SqlJsStatic | null = null;
 let database: Database | null = null;
 let initialization: Promise<Database> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let memoryOnly = false;
+let newInstallation = false;
+
+/** Diferencia primeira instalação de uma base existente intencionalmente vazia. */
+export function isNewInstallation(): boolean { return newInstallation; }
+let writerLease: WriterLease | null = null;
+
+// O SQLite em memória é um snapshot integral. Duas abas com escrita
+// simultânea podem gravar versões divergentes, mesmo com transações locais.
+function requiresWriterLease(): boolean {
+  return typeof window !== 'undefined' && !memoryOnly;
+}
+
+async function acquireLocalWriter(): Promise<boolean> {
+  if (!requiresWriterLease() || writerLease) return false;
+  writerLease = await acquireWriterLease(navigator.locks);
+  return true;
+}
+
+async function releaseLocalWriter(): Promise<void> {
+  const lease = writerLease;
+  writerLease = null;
+  if (lease) await lease.release();
+}
+
+function assertLocalWriter(): void {
+  if (requiresWriterLease() && !writerLease) {
+    throw new Error('Banco local sem exclusividade de escrita.');
+  }
+}
+
 let controller = newController();
 function newController(): PersistenceController {
   return new PersistenceController(async () => {
-    await set(STORAGE_KEY, db().export());
+    assertLocalWriter();
+    await set(STORAGE_KEY, serialize(db()));
   });
 }
 let txDepth = 0;
 let mutationGuard: () => void = () => {};
 export function setMutationGuard(guard: () => void): void { mutationGuard = guard; }
-function assertMutationAllowed(): void { mutationGuard(); }
+function assertMutationAllowed(): void {
+  if (importing) throw new Error('Importação em andamento');
+  if (database) assertLocalWriter();
+  mutationGuard();
+}
 let lifecycleRegistered = false;
 const listeners = new Set<() => void>();
 
@@ -112,6 +155,7 @@ export function setDatabaseForTests(next: Database | null): void {
     saveTimer = null;
   }
   database = next;
+  newInstallation = false;
   controller = newController();
   memoryOnly = next !== null;
   txDepth = 0;
@@ -119,6 +163,7 @@ export function setDatabaseForTests(next: Database | null): void {
 }
 
 export function initDb(): Promise<Database> {
+  if (importing) return Promise.reject(new Error('Substituição do banco em andamento'));
   if (initialization) return initialization;
   if (database) return Promise.resolve(database);
   initialization = initializeDatabase().finally(() => { initialization = null; });
@@ -128,15 +173,27 @@ export function initDb(): Promise<Database> {
 async function initializeDatabase(): Promise<Database> {
   setPersistenceStatus('saving');
   let candidate: Database | null = null;
+  let acquired = false;
   try {
+    // Adquirir antes de consultar o IndexedDB; não carregar snapshot antigo
+    // enquanto outra aba mantém direito de gravar.
+    acquired = await acquireLocalWriter();
     if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
     const persisted = await get<Uint8Array>(STORAGE_KEY);
-    candidate = persisted?.byteLength ? new SQL.Database(persisted) : new SQL.Database();
+    if (persisted !== undefined && !persisted.byteLength) throw new Error('Backup local vazio; recuperação necessária');
+    candidate = persisted ? new SQL.Database(persisted) : new SQL.Database();
     candidate.run('PRAGMA foreign_keys = ON');
+    if (persisted) assertExistingDatabase(candidate);
+    const previousVersion = getSchemaVersion(candidate);
     initializeSchema(candidate);
     // Não publicar a instância até confirmar a gravação do schema.
-    await set(STORAGE_KEY, candidate.export());
+    if (persisted?.byteLength && previousVersion < LATEST_SCHEMA_VERSION) {
+      await setMany([[MIGRATION_BACKUP_KEY, persisted], [STORAGE_KEY, serialize(candidate)]]);
+    } else {
+      await set(STORAGE_KEY, serialize(candidate));
+    }
     database = candidate;
+    newInstallation = persisted === undefined;
     candidate = null;
     controller = newController();
     setPersistenceStatus('saved');
@@ -145,6 +202,7 @@ async function initializeDatabase(): Promise<Database> {
     return database;
   } catch (error) {
     candidate?.close();
+    if (acquired) await releaseLocalWriter();
     setPersistenceStatus('error');
     throw error;
   }
@@ -187,32 +245,80 @@ export async function flush(): Promise<void> {
 }
 
 export function exportDatabase(): Uint8Array {
-  return db().export();
+  return serialize(db());
 }
 
 export async function importDatabase(bytes: Uint8Array): Promise<void> {
   assertMutationAllowed();
-  if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  const next = new SQL.Database(bytes);
-  next.run('PRAGMA foreign_keys = ON');
-  initializeSchema(next);
-  database = next;
-  txDepth = 0;
-  controller.mark();
-  await persist();
-  listeners.forEach((listener) => listener());
+  if (initialization) throw new Error('Inicialização em andamento');
+  if (txDepth !== 0) throw new Error('Importação durante transação');
+  importing = true;
+  let next: Database | null = null;
+  let acquired = false;
+  try {
+    acquired = await acquireLocalWriter();
+    if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
+    if (!bytes.byteLength) throw new Error('Arquivo de backup vazio');
+    next = new SQL.Database(bytes);
+    next.run('PRAGMA foreign_keys = ON');
+    assertExistingDatabase(next);
+    initializeSchema(next);
+    const serialized = serialize(next);
+    const check = new SQL.Database(serialized);
+    try { initializeSchema(check); } finally { check.close(); }
+    await flush();
+    const previous = database;
+    if (!memoryOnly) {
+      setPersistenceStatus('saving');
+      const backup = (previous ? serialize(previous) : undefined) ?? await get<Uint8Array>(STORAGE_KEY);
+      if (backup !== undefined) {
+        await setMany([[IMPORT_BACKUP_KEY, backup], [STORAGE_KEY, serialized]]);
+      } else {
+        await set(STORAGE_KEY, serialized);
+      }
+    }
+    database = next;
+    newInstallation = false;
+    next = null;
+    controller = newController();
+    txDepth = 0;
+    previous?.close();
+    setPersistenceStatus(memoryOnly ? 'memory_only' : 'saved');
+  } catch (error) {
+    next?.close();
+    if (acquired) await releaseLocalWriter();
+    setPersistenceStatus(memoryOnly ? 'memory_only' : 'error');
+    throw error;
+  } finally {
+    importing = false;
+  }
+  listeners.forEach(listener => listener());
+}
+
+/** Leitura bruta, sem abrir o SQLite ou adquirir direito de escrita. */
+export async function exportStoredSnapshot(kind: 'current' | 'migration' | 'import'): Promise<Uint8Array | undefined> {
+  const key = kind === 'current' ? STORAGE_KEY : kind === 'migration' ? MIGRATION_BACKUP_KEY : IMPORT_BACKUP_KEY;
+  const value = await get<unknown>(key);
+  if (value === undefined) return undefined;
+  if (!(value instanceof Uint8Array)) throw new Error('A cópia local não contém bytes SQLite exportáveis.');
+  return value;
+}
+
+export async function exportRecoveryBackup(kind: 'migration' | 'import'): Promise<Uint8Array | undefined> {
+  return exportStoredSnapshot(kind);
 }
 
 export async function resetDatabase(): Promise<void> {
   assertMutationAllowed();
-  if (!SQL) SQL = await initSqlJs({ locateFile: () => wasmUrl });
-  database = new SQL.Database();
-  initializeSchema(database);
-  await del(STORAGE_KEY);
-  txDepth = 0;
-  controller.mark();
-  await persist();
-  listeners.forEach((listener) => listener());
+  if (initialization || txDepth !== 0) throw new Error('Banco ocupado');
+  // Preparação síncrona após carregar o motor; importDatabase faz a troca
+  // somente depois de validar e persistir o candidato e o backup.
+  if (!SQL) throw new Error('Banco não inicializado');
+  const empty = new SQL.Database();
+  try {
+    initializeSchema(empty);
+    await importDatabase(serialize(empty));
+  } finally { empty.close(); }
 }
 
 export function onDatabaseChange(listener: () => void): () => void {

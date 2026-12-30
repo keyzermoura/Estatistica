@@ -237,8 +237,8 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
     setSaving(true);
     try {
       const actor = bundle.validation.responsible.trim() || 'sistema';
-      await criticalDatabase.execute(() => {
-        saveDesign(
+      const persisted = await criticalDatabase.execute(() => {
+        const savedDesign = saveDesign(
           {
             id: bundle.design?.id ?? uid('design'),
             validationId: bundle.validation.id,
@@ -253,9 +253,11 @@ export function StepDesign({ bundle, goTo, reload }: StepProps) {
         if (bundle.validation.status === 'draft') {
           updateValidation({ ...bundle.validation, status: 'in_progress' }, actor);
         }
+        return savedDesign;
       });
-      setInput(normalized);
-      setPlan(nextPlan);
+      // A gravação equivalente de plano já vinculado devolve o registro original.
+      setInput(persisted.input);
+      setPlan(persisted.plan);
       setDirty(false);
       toast.push('Delineamento salvo.');
       reload();

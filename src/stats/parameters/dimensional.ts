@@ -712,7 +712,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
     const sigmaRep = mixedStudy.budget.repeatability.sd;
     const dfRep = mixedStudy.budget.repeatability.df;
     const totalVar = mixedStudy.components.reduce((sum, c) => sum + c.variance, 0);
-    const evPct = totalVar > 0 ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+    const evPct = totalVar > 0 ? (100 * sigmaRep) / Math.sqrt(totalVar) : null;
     const raw = {
       ev_pct: evPct,
       sigma_rep: sigmaRep,
@@ -745,7 +745,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
           'ev_pct',
           raw.ev_pct,
           criteria,
-          '%EV = 100·σ²_rep/σ²_total',
+          '%EV = 100·σ_rep/σ_total',
           MIXED_ANOVA_REFERENCE,
         ),
       ],
@@ -779,7 +779,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
     const dfRep = result.anova.dfE;
     const totalVar = result.components.find((c) => c.key === 'total')?.variance ?? 0;
     const evPct =
-      totalVar > 0 && sigmaRep !== null ? (100 * (sigmaRep * sigmaRep)) / totalVar : null;
+      totalVar > 0 && sigmaRep !== null ? (100 * sigmaRep) / Math.sqrt(totalVar) : null;
     const grrMetric = result.metrics.find((m) => m.key === 'grr_pct');
     const ndcMetric = result.metrics.find((m) => m.key === 'ndc');
 
@@ -809,7 +809,7 @@ export const dimensionalRepeatabilityAnalysis: AnalysisModule = ({
           'ev_pct',
           raw.ev_pct,
           criteria,
-          '%EV = 100·σ²_rep/σ²_total',
+          '%EV = 100·σ_rep/σ_total',
           NESTED_ANOVA_REFERENCE,
         ),
         buildMetric(
@@ -1871,7 +1871,7 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     summary: parameterSummary(
       parameter.label,
       verdict,
-      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${fmt(result.coverageFactor)}${isDofIncomplete ? ' provisório' : ''}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.${isDofIncomplete ? ' GL Tipo A ausentes: conformidade não avaliada.' : ''}`,
+      `u_c = ${fmt(result.combined)} ${unitOf(context.options)}; U = ${fmt(result.expanded)} ${unitOf(context.options)}${isDofIncomplete ? ' (provisório)' : ''} (k = ${fmt(result.coverageFactor)}${isDofIncomplete ? ' provisório' : ''}); T = ${tolerance === null ? '— (unilateral)' : fmt(tolerance)}; U_rel = ${relative === null ? '—' : `${fmt(relative)}%`}; %P/T = ${raw.pct_pt === null ? '—' : `${fmt(raw.pct_pt)}%`}; TUR/TAR = ${raw.tur === null ? '—' : fmt(raw.tur)}.${isDofIncomplete ? ' GL Tipo A ausentes ou inválidos, ou GL Tipo B inválidos: conformidade não avaliada.' : ''}`,
     ),
     metrics: [
       buildMetric(
@@ -1969,7 +1969,7 @@ export const dimensionalUncertaintyAnalysis: AnalysisModule = ({
     notes: [
       ...(isDofIncomplete
         ? [
-            'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).',
+            'O parâmetro de incerteza de medição permanece Não Avaliado porque existem fontes experimentais (Tipo A) com graus de liberdade ausentes ou inválidos, ou fontes Tipo B com graus de liberdade explícitos inválidos, impedindo a determinação formal de ν_eff e do fator de abrangência k pela fórmula de Welch–Satterthwaite (JCGM 100:2008 §G.4).',
           ]
         : []),
       ...(tolerance === null

@@ -1,3 +1,6 @@
+import { analysisSnapshotHash } from '../../lib/analysisSnapshot';
+import { diagnoseContributionCoverage } from '../../stats/uncertaintyOverlap';
+import { assertPrecisionUnit, precisionContributionFromEvidence } from '../../stats/uncertaintyEvidence';
 import { budgetReview } from '../../stats/budgetReview';
 import { PhysicalImpactPanel } from './PhysicalImpactPanel';
 import { criticalDatabase } from '../../lib/criticalDatabase';
@@ -20,22 +23,17 @@ import type {
   UncertaintyDistribution,
 } from '../../lib/types';
 import {
-  clearAnalyses,
+  freezeAnalyses,
   replaceUncertainty,
-  saveAnalysis,
   updateValidation,
 } from '../../lib/repository';
-import { executionReview, planFingerprint } from '../../lib/physicalReconciliation';
 import { validateConformityForm } from '../../lib/conformityValidation';
 import { getProfileForMethod } from '../../profiles/index';
-import { resolveCriteria } from '../../lib/criteria';
 import {
   computeTopDownUncertainty,
   computeUncertainty,
   defaultDivisor,
 } from '../../stats/uncertainty';
-import { dimensionalUncertaintyBudget } from '../../stats/parameters/dimensional';
-import { physicalUncertaintyBudget } from '../../stats/parameters/physical';
 import {
   buildConformityDensityData,
   computeTargetUncertainty,
@@ -54,7 +52,7 @@ import {
   computeHistogramWithNormalCurve,
   computeNormalProbabilityPlot,
 } from '../../stats/normality';
-import { cn, objectHash, uid } from '../../lib/utils';
+import { cn, uid } from '../../lib/utils';
 import type { DecisionGuideId } from '../../lib/decisionGuides';
 import { StepShell } from '../../components/wizard';
 import {
@@ -132,6 +130,38 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   );
 
   const [items, setItems] = useState<UncertaintyItem[]>(bundle.uncertainty);
+  const coverageFindings = useMemo(() => diagnoseContributionCoverage(items.map(item =>
+    item.evidence ? {id:item.id,studyId:item.evidence.studyId,evidenceId:item.evidence.evidenceId,effects:item.evidence.effects} : {id:item.id,studyId:'',evidenceId:'',effects:[]}
+  )), [items]);
+  const [declaredEffects, setDeclaredEffects] = useState('');
+  const [precisionEvidence, setPrecisionEvidence] = useState({studyId:'', evidenceId:'', unit:'', sd:'', df:'', target:'individual', n:'', justification:''});
+  const addEvidencePrecision = () => {
+    if (locked) return;
+    try {
+      if (!precisionEvidence.sd.trim()) throw new Error('Informe o desvio-padrão do estudo.');
+      const p = precisionEvidence;
+      assertPrecisionUnit(p.unit, bundle.method.unit ?? '');
+      const item = precisionContributionFromEvidence({
+        studyId:p.studyId, evidenceId:p.evidenceId, unit:p.unit, sd:Number(p.sd),
+        studyDof:p.df.trim() ? Number(p.df) : null,
+        target:p.target === 'individual' ? {kind:'individual'} : {kind:'independent_mean',n:Number(p.n),independenceJustification:p.justification},
+      });
+      const id = uid('u');
+      const effects = [...new Set(declaredEffects.split(',').map(e=>e.trim()).filter(Boolean))];
+      if (!effects.length) throw new Error('Declare os efeitos contemplados pelo estudo.');
+      setItems(prev => [...prev, {
+        id, validationId:bundle.validation.id, source:item.source, type:item.type,
+        distribution:item.distribution, value:item.value, divisor:item.divisor ?? 1,
+        sensitivity:item.sensitivity ?? 1, stdUncertainty:item.value/(item.divisor ?? 1),
+        dof:item.dof ?? null, notes:item.notes ?? '',
+        evidence:{studyId:p.studyId,evidenceId:p.evidenceId,unit:p.unit,effects,target:p.target==='individual'?'individual':'mean',n:p.target==='individual'?1:Number(p.n),independenceJustification:p.justification,studySd:Number(p.sd),studyDof:p.df.trim()?Number(p.df):null},
+      }]);
+      toast.push('Contribuição adicionada ao rascunho. Revise unidade, evidências e possível dupla contagem antes de salvar.');
+    } catch (error) {
+      toast.push(error instanceof Error ? error.message : 'Evidência inválida.', 'danger');
+    }
+  };
+
   const [savingUncertainty, setSavingUncertainty] = useState(false);
   const [freezing, setFreezing] = useState(false);
   const [conformityRule, setConformityRule] = useState<NonNullable<ReportConfig['conformityRule']>>(
@@ -260,10 +290,16 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   };
 
   const overlap = budgetReview(items, bundle.method.family === 'physical-destructive');
-  const uncertaintyPreview = useMemo(
-    () => computeUncertainty(items.map((item) => ({ ...item, id: item.id }))),
-    [items],
-  );
+  // An empty budget is a legitimate workflow state, not a zero uncertainty.
+  // Keep the strict motor contract; invalid drafts must remain editable.
+  const { result: uncertaintyPreview, error: uncertaintyError } = useMemo(() => {
+    if (!items.length) return { result: null, error: null };
+    try {
+      return { result: computeUncertainty(items), error: null };
+    } catch (error) {
+      return { result: null, error: error instanceof Error ? error.message : 'Orçamento de incerteza inválido.' };
+    }
+  }, [items]);
 
   const parsedLsl = useMemo(() => {
     if (lslInput.trim() === '') return null;
@@ -284,7 +320,8 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   }, [massFractionInput]);
 
   const targetUncertaintyPreview = useMemo(() => {
-    const currentU = items.length ? uncertaintyPreview.expanded : null;
+    if (uncertaintyError) return null;
+    const currentU = uncertaintyPreview?.expanded ?? null;
     if (parsedLsl === null && parsedUsl === null && parsedMassFraction === null) {
       return null;
     }
@@ -292,16 +329,15 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       lsl: parsedLsl,
       usl: parsedUsl,
       massFraction: parsedMassFraction,
-      coverageFactor: items.length ? uncertaintyPreview.coverageFactor : 2,
+      coverageFactor: uncertaintyPreview?.coverageFactor ?? 2,
       currentExpandedUncertainty: currentU,
     });
   }, [
     parsedLsl,
     parsedUsl,
     parsedMassFraction,
-    items.length,
-    uncertaintyPreview.expanded,
-    uncertaintyPreview.coverageFactor,
+    uncertaintyPreview,
+    uncertaintyError,
   ]);
 
   const conformityPreview = useMemo(() => {
@@ -309,10 +345,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     if (xVal === null || !Number.isFinite(xVal)) return null;
     if (parsedLsl === null && parsedUsl === null) return null;
     if (parsedLsl !== null && parsedUsl !== null && parsedLsl >= parsedUsl) return null;
-    const stdU = items.length
-      ? uncertaintyPreview.combined
-      : (analysis.qc.descriptive.sd ?? 0);
-    const covK = items.length ? uncertaintyPreview.coverageFactor : 2;
+    // Descriptive dispersion is not a measurement uncertainty budget.
+    if (!uncertaintyPreview || uncertaintyPreview.dofComplete === false) return null;
+    const stdU = uncertaintyPreview.combined;
+    const covK = uncertaintyPreview.coverageFactor;
     try {
       return conformityDecision(
         {
@@ -332,12 +368,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
   }, [
     analysis.qc.descriptive.mean,
-    analysis.qc.descriptive.sd,
     parsedLsl,
     parsedUsl,
-    items.length,
-    uncertaintyPreview.combined,
-    uncertaintyPreview.coverageFactor,
+    uncertaintyPreview,
     conformityRule,
     guardBandFactor,
     probabilityThreshold,
@@ -456,99 +489,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
   const loadProfileModelBudget = () => {
     if (locked || !toleranceProfile) return;
-    const repParam = analysis.parameters.find((p) => p.key === 'repeatability');
-    const reproParam = analysis.parameters.find((p) => p.key === 'reproducibility');
-    const resolution =
-      bundle.method.resolution ??
-      (bundle.method.lsl !== null &&
-      bundle.method.usl !== null &&
-      bundle.method.usl > bundle.method.lsl
-        ? (bundle.method.usl - bundle.method.lsl) / 100
-        : 0.01);
-    const calU = resolution * 2;
-    const sigmaRep = repParam?.rawMetrics.sigma_rep ?? analysis.qc.descriptive.sd ?? resolution;
-    const sigmaOper = reproParam?.rawMetrics.sigma_oper ?? null;
-
-    const mixedAnova =
-      (repParam?.results?.mixedAnova as any) ??
-      (reproParam?.results?.mixedAnova as any) ??
-      null;
-
-    const nestedStudy =
-      (repParam?.results?.nested as any) ??
-      (reproParam?.results?.nested as any) ??
-      null;
-
-    const isNestedDay =
-      repParam?.results?.study === 'nested_day' ||
-      reproParam?.results?.study === 'nested_day';
-
-    const repDof =
-      mixedAnova?.budget?.repeatability?.df ??
-      nestedStudy?.anova?.dfE ??
-      (typeof repParam?.rawMetrics?.df_rep === 'number' && repParam.rawMetrics.df_rep > 0
-        ? repParam.rawMetrics.df_rep
-        : ((repParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'repeatability')?.df ??
-          null));
-
-    const reproDof =
-      mixedAnova?.budget?.analyst?.df ??
-      (typeof reproParam?.rawMetrics?.df_oper === 'number' && reproParam.rawMetrics.df_oper > 0
-        ? reproParam.rawMetrics.df_oper
-        : ((reproParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'operator')?.df ??
-          (reproParam?.results?.gageRR as any)?.components?.find((c: any) => c.key === 'operator')?.interval?.df ??
-          null));
-
-    const daySd =
-      mixedAnova?.budget?.day?.sd ??
-      (nestedStudy
-        ? (nestedStudy.components?.find((c: any) => c.key === 'operator')?.standardDeviation ?? null)
-        : (typeof reproParam?.rawMetrics?.sigma_day === 'number' ? reproParam.rawMetrics.sigma_day : null));
-
-    const dayDof =
-      mixedAnova?.budget?.day?.df ??
-      (nestedStudy
-        ? (nestedStudy.components?.find((c: any) => c.key === 'operator')?.df ?? null)
-        : (typeof reproParam?.rawMetrics?.df_day === 'number' ? reproParam.rawMetrics.df_day : null));
-
-    const modelItems =
-      profile.id === 'dimensional'
-        ? dimensionalUncertaintyBudget({
-            validationId: bundle.validation.id,
-            resolution,
-            calibrationUncertainty: calU,
-            coverageFactor: 2,
-            repeatabilitySd: sigmaRep,
-            repeatabilityDof: repDof,
-            nReplicates: bundle.design?.input.nReplicates ?? 3,
-            reproducibilitySd: isNestedDay ? null : sigmaOper,
-            reproducibilityDof: isNestedDay ? null : reproDof,
-            daySd,
-            dayDof,
-            referenceUncertainty: calU,
-          })
-        : physicalUncertaintyBudget({
-            validationId: bundle.validation.id,
-            resolution,
-            calibrationUncertainty: calU,
-            coverageFactor: 2,
-            repeatabilitySd: sigmaRep,
-            nReplicates: bundle.design?.input.nReplicates ?? 3,
-            reproducibilitySd: sigmaOper,
-            alignment: resolution * 5,
-            testSpeed: resolution * 2,
-            temperatureEffect: resolution * 2,
-          });
-
-    setItems(
-      modelItems.map((item) => ({
-        ...item,
-        id: uid('u'),
-      })),
-    );
-    toast.push(
-      `Orçamento-modelo (${profile.id === 'dimensional' ? 'Dimensional' : 'Físico'}) carregado. Substitua os valores de exemplo pelos certificados reais e clique em "Salvar orçamento".`,
-    );
+    toast.push('Orçamento automático suspenso: informe contribuições sustentadas por certificados e estudos reais.', 'danger');
   };
 
   const resolveNominalVars = () => {
@@ -576,6 +517,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         const ci = numericalSensitivity(expr, vars, key);
         return {
           ...item,
+          evidence: undefined,
           sensitivity: Number.isFinite(ci) ? Number(ci.toPrecision(6)) : item.sensitivity,
         };
       });
@@ -592,7 +534,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
   };
 
   const runMonteCarlo = async () => {
-    if (!items.length) return;
+    if (!uncertaintyPreview) return;
     try {
       const expr = measurandExpr.trim();
       const nominalVars = resolveNominalVars();
@@ -644,6 +586,9 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
       prev.map((item) => {
         if (item.id !== id) return item;
         const next = { ...item, ...patch };
+        if (item.evidence && (['source','type','distribution','value','divisor','sensitivity','dof','stdUncertainty'] as const).some(key => key in patch && patch[key] !== item[key])) {
+          delete next.evidence;
+        }
         if (patch.distribution && !patch.divisor) {
           next.divisor = defaultDivisor(patch.distribution);
         }
@@ -664,6 +609,10 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
 
   const saveUncertainty = async () => {
     if (locked) return;
+    if (uncertaintyError) {
+      toast.push(uncertaintyError, 'danger');
+      return;
+    }
     if (items.some((item) => !item.source.trim())) {
       toast.push('Toda fonte de incerteza precisa de um nome.', 'danger');
       return;
@@ -702,49 +651,11 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
     }
     setFreezing(true);
     try {
-      const design = bundle.design;
-      const reconciliation = design?.plan.physicalSchedule
-        ? executionReview(design.plan.runs, bundle.measurements) : null;
-      if (reconciliation?.requiresReview) {
-        throw new Error('Reconciliação experimental com pendências. Revise a coleta antes de congelar os resultados.');
-      }
-      const context = reconciliation && design ? {
-        study: bundle.validation.id, version: bundle.validation.version, designId: design.id,
-        planHash: planFingerprint(design), reconciliation, scientificApproval: false,
-      } : null;
-      const records = await Promise.all(analysis.parameters.map(async (parameter) => ({
-          validationId: bundle.validation.id,
-          parameterKey: parameter.key,
-          kind: 'auto' as const,
-          inputHash: await objectHash({
-            ...(context ? { experimentalContext: context } : {}),
-            measurements: bundle.measurements,
-            parameter: parameter.key,
-            criteria: resolveCriteria(
-              bundle.method.criteria,
-              bundle.parameters.find((item) => item.key === parameter.key)?.criteria ?? [],
-              parameter.key,
-            ),
-          }),
-          results: {
-            ...(context ? { experimentalContext: context } : {}),
-            verdict: parameter.verdict,
-            summary: parameter.summary,
-            metrics: parameter.metrics,
-            rawMetrics: parameter.rawMetrics,
-            tables: parameter.tables,
-            warnings: parameter.warnings,
-            notes: parameter.notes,
-            reference: parameter.reference,
-            results: parameter.results,
-            generatedAt: analysis.generatedAt,
-          },
-      })));
-      await criticalDatabase.execute(() => {
-        clearAnalyses(bundle.validation.id);
-        for (const record of records) saveAnalysis(record);
-      });
-      toast.push(`${analysis.parameters.length} resultado(s) congelado(s) no banco.`);
+      if (JSON.stringify(items) !== JSON.stringify(bundle.uncertainty)) throw new Error('Salve ou descarte o orçamento alterado antes de congelar os resultados.');
+      const snapshotHash = analysisSnapshotHash(bundle);
+      const actor = bundle.validation.responsible.trim() || 'sistema';
+      const records = await criticalDatabase.execute(() => freezeAnalyses(bundle.validation.id, snapshotHash, actor));
+      toast.push(`${records.length} resultado(s) congelado(s) no banco.`);
       reload();
     } catch (error) {
       toast.push(error instanceof Error ? error.message : 'Falha ao registrar análise.', 'danger');
@@ -1132,6 +1043,29 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           <p>Triagem pelos nomes das fontes. Nenhum termo foi excluído do cálculo.</p>
         </section>
       )}
+      {activeTab === 'uncertainty' && !locked ? (
+        <section className="rounded-lg border p-4 space-y-3">
+          <h3 className="font-semibold">Contribuição de precisão com evidência</h3>
+          <p className="text-sm">Informe dados do estudo na unidade do mensurando. A inclusão não comprova independência nem ausência de dupla contagem.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([['studyId','Identificador do estudo'],['evidenceId','Identificador da evidência'],['unit','Unidade'],['sd','Desvio-padrão'],['df','GL do estudo (vazio se desconhecido)']] as const).map(([key,label])=>(
+              <label key={key} className="text-sm">{label}<input className="block w-full rounded border p-2" value={precisionEvidence[key]} onChange={e=>setPrecisionEvidence(p=>({...p,[key]:e.target.value}))}/></label>
+            ))}
+            <label className="text-sm">Resultado reportado<select className="block w-full rounded border p-2" value={precisionEvidence.target} onChange={e=>setPrecisionEvidence(p=>({...p,target:e.target.value}))}><option value="individual">Individual</option><option value="mean">Média independente</option></select></label>
+            {precisionEvidence.target === 'mean' ? <>
+              <label className="text-sm">Número de resultados<input className="block w-full rounded border p-2" value={precisionEvidence.n} onChange={e=>setPrecisionEvidence(p=>({...p,n:e.target.value}))}/></label>
+              <label className="text-sm">Justificativa de independência<input className="block w-full rounded border p-2" value={precisionEvidence.justification} onChange={e=>setPrecisionEvidence(p=>({...p,justification:e.target.value}))}/></label>
+            </> : null}
+          </div>
+          <label className="block text-sm">Efeitos contemplados (separados por vírgula; ex.: repetibilidade, analista, dia)<input className="block w-full rounded border p-2" value={declaredEffects} onChange={e=>setDeclaredEffects(e.target.value)}/></label>
+          <p className="text-sm">Cobertura declarada será armazenada ao salvar o orçamento.</p>
+          {coverageFindings.length ? <div role="status" className="rounded border p-2 text-sm">
+            <strong>Diagnóstico preliminar de cobertura</strong>
+            {coverageFindings.map((f,i)=><p key={i}>{f.kind==='duplicate_evidence'?'Possível duplicidade de evidência':f.kind==='possible_overlap'?'Possível sobreposição':'Cobertura desconhecida'}: {f.ids.map(id=>items.find(item=>item.id===id)?.source || id).join(' × ')} {f.effects.join(', ')}</p>)}
+          </div> : <p className="text-sm">Nenhum alerta entre os efeitos declarados; não comprova ausência de dupla contagem.</p>}
+          <button type="button" className="rounded border px-3 py-2" onClick={addEvidencePrecision}>Adicionar contribuição ao rascunho</button>
+        </section>
+      ) : null}
       {activeTab === 'uncertainty' ? (
         <AnalysisUncertaintyTab
           items={items}
@@ -1140,6 +1074,7 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
           toleranceProfile={toleranceProfile}
           profileId={profile.id}
           uncertaintyPreview={uncertaintyPreview}
+          uncertaintyError={uncertaintyError}
           mcResult={mcResult}
           mcTrials={mcTrials}
           setMcTrials={setMcTrials}
@@ -1162,6 +1097,13 @@ export function StepAnalysis({ bundle, analysis, goTo, reload }: StepProps) {
         />
       ) : null}
 
+      {activeTab === 'conformity' && (!uncertaintyPreview || uncertaintyPreview.dofComplete === false) ? (
+        <Alert tone="warning" title="Decisão de conformidade não avaliada nesta prévia">
+          {uncertaintyError ?? (uncertaintyPreview
+            ? 'Graus de liberdade incompletos: a abrangência ainda não foi demonstrada.'
+            : 'Informe um orçamento de incerteza válido. O desvio-padrão descritivo não substitui a incerteza de medição.')}
+        </Alert>
+      ) : null}
       {activeTab === 'conformity' ? (
         <AnalysisConformityTab
           supportsConformityCard={supportsConformityCard}

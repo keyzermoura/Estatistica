@@ -130,6 +130,17 @@ for (const destructive of [false, true]) {
       await page.reload();
       await page.getByText('Desvios por execução e histórico da coleta').click();
       await expect(page.getByText(/Ana · run:.*Perda durante montagem/)).toBeVisible();
+      const register = page.getByRole('region', { name: 'Registro formal de desvios' });
+      await expect(register.getByTestId('pe08-deviation-count')).toHaveText('1 registro(s) · 1 pendente(s) ou escalado(s)');
+      await register.getByLabel('Desvio para revisão').selectOption({ index: 1 });
+      await register.getByLabel(/Identificação declarada do revisor/).fill('Bia');
+      await register.getByLabel(/Fundamento da revisão/).fill('Perda documentada; avaliar viabilidade do plano.');
+      await register.getByRole('button', { name: 'Registrar revisão documental' }).click();
+      await expect(register.getByTestId('pe08-deviation-count')).toHaveText('1 registro(s) · 0 pendente(s) ou escalado(s)');
+      await page.reload();
+      await expect(register.getByTestId('pe08-deviation-count')).toHaveText('1 registro(s) · 0 pendente(s) ou escalado(s)');
+      await register.getByText('Consultar registros e revisões').click();
+      await expect(register.getByText(/Documentado · v1 · Bia/)).toBeVisible();
     }
     await page.getByRole('button', { name: 'Salvar e analisar' }).click();
     await expect(page.getByTestId('pe08-impact')).toContainText('1 de 144 execuções');
