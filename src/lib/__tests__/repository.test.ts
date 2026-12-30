@@ -17,6 +17,9 @@ import {
   getMethod,
   getValidation,
   listAudit,
+  listReports,
+  listVersions,
+  newVersion,
   retireSpecimen,
   saveAnalysis,
   replaceMeasurements,
@@ -390,6 +393,96 @@ describe('repositório e persistência SQLite', () => {
     expect(saved.analyses).toHaveLength(0);
     expect(saved.audit.find(e => e.entity === 'analyses')?.before).toEqual([frozen]);
     expect(saved.audit.some(e => (e.after as { deviations?: unknown[] } | null)?.deviations?.length === 4)).toBe(true);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('VM-INT-08A: plano com coleta vinculada conserva fatores, ordem, identidade e premissas', () => {
+    const method = saveMethod({ ...makeMethod('vm08a-plan'), family: 'physical-destructive' });
+    const { id } = createValidation(method.id, 'Estudo fictício', 'Ana');
+    const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+    const plan = buildDesign(input, { profileId: method.family });
+    const design = { id: 'vm08a-plan', validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+    saveDesign(design);
+    const run = plan.runs[0];
+    replaceMeasurements(id, [{ ...makeMeasurement(id, 'vm08a-row', 1),
+      plannedRunId: run.plannedRunId, destructive: true, specimen: 'CP-01', replicate: run.replicate }]);
+    const original = getBundle(id)!.design!;
+    const auditCount = listAudit(id).length;
+    // Mesmo ID, mesma semente e comprimento: alterar os fatores ainda é proibido.
+    const variants: DesignRecord[] = [
+      { ...original, id: 'outro-plano' },
+      { ...original, input: { ...original.input, nDays: original.input.nDays + 1 } },
+      { ...original, plan: { ...original.plan, runs: original.plan.runs.map((r, i) =>
+        i ? r : { ...r, analyst: r.analyst + '-alterado' }) } },
+      { ...original, plan: { ...original.plan, runs: original.plan.runs.map((r, i) =>
+        i ? r : { ...r, runOrder: r.runOrder + 100 }) } },
+      { ...original, plan: { ...original.plan, runs: original.plan.runs.map((r, i) =>
+        i ? r : { ...r, specimen: 'CP-ALTERADO' }) } },
+    ];
+    for (const variant of variants) {
+      expect(() => saveDesign(variant, 'Ana')).toThrow(/vinculadas/);
+      expect(getBundle(id)!.design).toEqual(original);
+    }
+    // Uma recomposição idêntica não regrava o plano ou cria evento espúrio.
+    expect(saveDesign({ ...original, plan: { ...original.plan, createdAt: '2026-12-30T00:00:00Z' } }, 'Ana')).toEqual(original);
+    expect(listAudit(id)).toHaveLength(auditCount);
+    expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+  });
+
+  it('VM-INT-08A: apagar linha ou lote não libera reescrita do plano histórico', () => {
+    const method = saveMethod({ ...makeMethod('vm08a-history'), family: 'physical-destructive' });
+    for (const mode of ['individual', 'batch'] as const) {
+      const { id } = createValidation(method.id, 'Histórico fictício ' + mode, 'Ana');
+      const input = { ...DEFAULT_DESIGN_INPUT, designType: 'nested_destructive' as const, nDays: 1 };
+      const plan = buildDesign(input, { profileId: method.family });
+      const design = { id: 'plan-' + mode, validationId: id, input, plan, seed: input.seed, createdAt: method.createdAt };
+      saveDesign(design);
+      const run = plan.runs[0];
+      const measurement = { ...makeMeasurement(id, 'row-' + mode, 1),
+        plannedRunId: run.plannedRunId, destructive: true, specimen: 'CP-01', replicate: run.replicate };
+      if (mode === 'individual') {
+        addMeasurement(measurement, 'Ana');
+        deleteMeasurement(measurement, 'Ana', 'Excluir');
+      } else {
+        replaceMeasurements(id, [measurement], 'Ana');
+        replaceMeasurements(id, [], 'Ana', 'Excluir lote');
+      }
+      expect(getBundle(id)!.measurements).toHaveLength(0);
+      expect(() => saveDesign({ ...design, id: 'replacement-' + mode }, 'Ana')).toThrow(/históricas/);
+      expect(getBundle(id)!.design!.id).toBe(design.id);
+      expect(verifyValidationAuditTrail(id).isValid).toBe(true);
+    }
+  });
+
+  it('VM-INT-08A: nova versão arquiva análise anterior sem alterar relatório assinado', () => {
+    const method = saveMethod(makeMethod('vm08a-version'));
+    const validation = createValidation(method.id, 'Estudo de versão', 'Ana');
+    const id = validation.id;
+    const frozen = saveAnalysis({ validationId: id, kind: 'auto', parameterKey: 'global',
+      inputHash: 'hash-historico', results: { value: 1 } });
+    saveReport(makeDraftReport(id, validation.version), 'Ana');
+    signReport(id, 'elaboration', 'Ana');
+    signReport(id, 'review', 'Bruno');
+    signReport(id, 'approval', 'Carla');
+    approveValidation(id, 'Carla');
+    const oldReport = listReports(id)[0];
+    const next = newVersion(id, 'Revisão de planejamento', 'Ana');
+    expect(next.version).toBe(validation.version + 1);
+    expect(next.locked).toBe(false);
+    expect(getBundle(id)!.analyses).toEqual([]);
+    expect(getBundle(id)!.report).toBeNull();
+    const snapshot = listVersions(id).find(v => v.reason === 'Revisão de planejamento')!;
+    expect(JSON.parse(snapshot.snapshot).analyses).toEqual([frozen]);
+    expect(JSON.parse(snapshot.snapshot).report).toEqual(oldReport);
+    expect(listAudit(id).find(e => e.entity === 'analyses' && e.action === 'invalidate')?.before).toEqual([frozen]);
+    expect(signReport(id, 'elaboration', 'Outro')).toBeNull();
+    expect(() => saveReport({ ...oldReport, status: 'draft' }, 'Outro')).toThrow(/versão anterior/);
+    expect(() => saveReport({ ...oldReport, version: next.version }, 'Outro')).toThrow(/identidade/);
+    expect(listReports(id)).toEqual([oldReport]);
+    expect(() => updateValidation({ ...next, version: next.version + 1 }, 'Ana')).toThrow(/nova versão/);
+    saveReport(makeDraftReport(id, next.version), 'Ana');
+    expect(signReport(id, 'elaboration', 'Ana')?.version).toBe(next.version);
+    expect(listReports(id).find(r => r.version === oldReport.version)).toEqual(oldReport);
     expect(verifyValidationAuditTrail(id).isValid).toBe(true);
   });
 
