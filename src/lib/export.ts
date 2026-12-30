@@ -1,3 +1,4 @@
+import { analyzeBundle, assertFrozenOutputsMatch, assertReportAnalysisBinding, bindingLabel } from './analysisSnapshot';
 import { appendEvidenceFiles, verifyOfficialEvidence } from './evidenceManifest';
 /**
  * Exportações: XLSX/CSV, DOCX, PDF, pacote ZIP de evidências e banco SQLite.
@@ -819,11 +820,14 @@ export function downloadReportPdf(bytes: Uint8Array, bundle: ValidationBundle) {
 
 export async function buildEvidenceZip(
   bundle: ValidationBundle,
-  analysis: ValidationAnalysis,
+  _analysis: ValidationAnalysis,
   report: ReportRecord,
   confirmedSqlite?: Uint8Array,
 ): Promise<Uint8Array> {
   if (!confirmedSqlite?.byteLength) throw new Error('Snapshot SQLite confirmado obrigatório para o pacote de evidências.');
+  assertReportAnalysisBinding(bundle, report);
+  const analysis = analyzeBundle(bundle);
+  assertFrozenOutputsMatch(bundle, analysis);
   const sqlite = confirmedSqlite.slice();
   const zip = new JSZip();
   const folder = zip.folder(baseName(bundle)) ?? zip;
@@ -844,6 +848,9 @@ export async function buildEvidenceZip(
 
   const analysisJson = JSON.stringify(
     {
+      analysisBinding: report.content.analysisBinding,
+      recalculation: 'live',
+      frozenRecords: report.content.analysisBinding?.state === 'frozen' ? bundle.analyses : [],
       generatedAt: analysis.generatedAt,
       overallVerdict: analysis.overallVerdict,
       nTotal: analysis.nTotal,
@@ -871,6 +878,8 @@ export async function buildEvidenceZip(
     `Versão: ${bundle.validation.version}`,
     `Gerado em: ${new Date().toISOString()}`,
     `Hash do relatório: ${report.content.auditHash}`,
+    `Vínculo da análise: ${bindingLabel(report.content.analysisBinding)}`,
+    `Hash das entradas V3: ${report.content.analysisBinding?.snapshotHash ?? '—'}`,
     `Assinaturas 21 CFR Part 11: ${
       report.content.signatures
         .filter((s) => s.signed)
