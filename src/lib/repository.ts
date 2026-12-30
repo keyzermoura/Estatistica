@@ -59,7 +59,7 @@ import {
   run,
   transaction,
 } from './db';
-import { nowIso, uid } from './utils';
+import { nowIso, stableStringify, uid } from './utils';
 import { DEFAULT_PROFILE_ID, getProfile, getProfileForMethod } from '../profiles/index';
 
 type Row = Record<string, unknown>;
@@ -709,6 +709,7 @@ export function updateValidation(
   const before = getValidation(validation.id);
   if (!before) throw new Error('Validação não encontrada.');
   if (before.locked) throw new Error('Validação aprovada e bloqueada; crie uma nova versão.');
+  if (validation.version !== before.version) throw new Error('Use a operação de nova versão para preservar o histórico.');
   const next: Validation = { ...validation, updatedAt: nowIso() };
   run(
     `UPDATE validations SET method_id=?, title=?, objective=?, scope=?, status=?, current_step=?,
@@ -885,15 +886,18 @@ export function getDesign(validationId: string): DesignRecord | null {
 export function saveDesign(design: DesignRecord, actor = 'sistema', reason = ''): DesignRecord {
   assertUnlocked(design.validationId);
   const before = getDesign(design.validationId);
-  if (before) {
-    const linked = listMeasurements(design.validationId).filter((m) => m.plannedRunId);
-    if (linked.length) {
-      const sequence = (record: DesignRecord) => record.plan.runs.map((run) => run.plannedRunId);
-      if (before.seed !== design.seed ||
-          JSON.stringify(sequence(before)) !== JSON.stringify(sequence(design))) {
-        throw new Error('Há medições vinculadas. Preserve o sorteio e a estrutura deste plano ou crie outro estudo.');
-      }
+  if (hasLinkedCollection(design.validationId)) {
+    // Compare a representação persistida inteira, exceto o instante de geração
+    // do plano. IDs iguais não provam igualdade de fatores, ordem ou premissas.
+    const structure = (record: DesignRecord) => {
+      const { createdAt: _generated, ...plan } = record.plan;
+      return stableStringify(JSON.parse(JSON.stringify({ ...record, plan })));
+    };
+    if (!before || structure(before) !== structure(design)) {
+      throw new Error('Há medições vinculadas atuais ou históricas. Preserve o delineamento original ou crie outro estudo.');
     }
+    // Uma gravação equivalente não modifica o plano histórico nem seus hashes.
+    return before;
   }
   transaction(() => {
     run('DELETE FROM designs WHERE validation_id = ?', [design.validationId]);
@@ -942,6 +946,19 @@ function collectionHistory(id: string) {
     [id],
   ).map(mapAudit);
 }
+
+/** A exclusão da coleta não apaga a identidade já atribuída ao estudo. */
+function hasLinkedCollection(id: string): boolean {
+  const linked = (value: unknown): boolean => {
+    if (!value || typeof value !== 'object') return false;
+    const record = value as { plannedRunId?: unknown; measurements?: unknown };
+    if (typeof record.plannedRunId === 'string' && record.plannedRunId.trim()) return true;
+    return Array.isArray(record.measurements) && record.measurements.some(linked);
+  };
+  return listMeasurements(id).some(linked) ||
+    collectionHistory(id).some(event => linked(event.before) || linked(event.after));
+}
+
 
 export function retireSpecimen(id: string, measurementId: string, expected: string,
   status: Disposition['status'], reason: string, actor: string) {
@@ -1296,7 +1313,14 @@ export function getLatestReport(validationId: string): ReportRecord | null {
 
 export function saveReport(report: ReportRecord, actor = 'sistema'): ReportRecord {
   assertUnlocked(report.validationId);
+  const validation = getValidation(report.validationId);
+  if (!validation || report.version !== validation.version) {
+    throw new Error('Relatório de versão anterior ou de outro estudo não pode ser alterado.');
+  }
   const existing = row('SELECT * FROM reports WHERE id = ?', [report.id]);
+  if (existing && (existing.validation_id !== report.validationId || Number(existing.version) !== report.version)) {
+    throw new Error('A identidade do relatório já pertence a outro estudo ou versão.');
+  }
   run(
     `INSERT INTO reports (id, validation_id, version, status, content_json, elaborated_by, reviewed_by, approved_by, elaborated_at, reviewed_at, approved_at, locked, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1343,7 +1367,8 @@ export function signReport(
   actor = 'sistema',
 ): ReportRecord | null {
   assertUnlocked(validationId);
-  const report = getLatestReport(validationId);
+  const version = getValidation(validationId)?.version;
+  const report = listReports(validationId).find(item => item.version === version);
   if (!report) return null;
   const timestamp = nowIso();
   const next: ReportRecord = { ...report, updatedAt: timestamp };
@@ -1494,15 +1519,25 @@ export function newVersion(
   const validation = getValidation(validationId);
   if (!validation) throw new Error('Validação não encontrada.');
   if (!reason.trim()) throw new Error('Informe a justificativa da nova versão.');
-  createVersionSnapshot(validationId, reason, actor);
-  const timestamp = nowIso();
-  run(
-    `UPDATE validations SET status='in_progress', version=?, locked=0, approved_at=NULL, current_step=0, updated_at=? WHERE id=?`,
-    [validation.version + 1, timestamp, validationId],
-  );
-  const next = getValidation(validationId)!;
-  logAudit(validationId, 'validation', 'new_version', actor, validation, next, reason);
-  return next;
+  return transaction(() => {
+    // Preserve inclusive os resultados congelados da versão anterior antes da
+    // transição. O histórico e as assinaturas antigas permanecem intocados.
+    createVersionSnapshot(validationId, reason, actor);
+    const frozen = listAnalyses(validationId);
+    const timestamp = nowIso();
+    run(
+      `UPDATE validations SET status='in_progress', version=?, locked=0, approved_at=NULL, current_step=0, updated_at=? WHERE id=?`,
+      [validation.version + 1, timestamp, validationId],
+    );
+    const next = getValidation(validationId)!;
+    if (frozen.length) {
+      logAudit(validationId, 'analyses', 'invalidate', actor, frozen, null,
+        'Nova versão: resultados anteriores preservados no snapshot; recongelamento requerido');
+      clearAnalyses(validationId);
+    }
+    logAudit(validationId, 'validation', 'new_version', actor, validation, next, reason);
+    return next;
+  });
 }
 
 export function listAudit(validationId: string): AuditLog[] {
