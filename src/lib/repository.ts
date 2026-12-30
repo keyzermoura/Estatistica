@@ -5,6 +5,8 @@ import { simulateResources } from '../stats/resourceSimulation';
 import type { ImportSource } from './importReview';
 import { createLinkCheck } from './validation';
 import { criticalDatabase } from './criticalDatabase';
+import { analysisSnapshotHash, assertReportAnalysisBinding, buildFrozenRecords } from './analysisSnapshot';
+import { canonicalAnalysisJson } from './analysisInputHash';
 /**
  * Repositório: CRUD tipado, auditoria e versionamento.
  *
@@ -711,7 +713,12 @@ export function updateValidation(
   if (before.locked) throw new Error('Validação aprovada e bloqueada; crie uma nova versão.');
   if (validation.version !== before.version) throw new Error('Use a operação de nova versão para preservar o histórico.');
   const next: Validation = { ...validation, updatedAt: nowIso() };
-  run(
+  const analysisChanged = before.methodId !== next.methodId ||
+    canonicalAnalysisJson(before.reportConfig) !== canonicalAnalysisJson(next.reportConfig) ||
+    before.title !== next.title || before.objective !== next.objective || before.scope !== next.scope ||
+    before.responsible !== next.responsible || before.reviewer !== next.reviewer || before.approver !== next.approver;
+  transaction(() => {
+    run(
     `UPDATE validations SET method_id=?, title=?, objective=?, scope=?, status=?, current_step=?,
        version=?, responsible=?, reviewer=?, approver=?, approved_at=?, locked=?, report_config_json=?, updated_at=?
      WHERE id=?`,
@@ -733,7 +740,9 @@ export function updateValidation(
       next.id,
     ],
   );
-  logAudit(next.id, 'validation', 'update', actor, before, next, reason);
+    if (analysisChanged) invalidateDerivedResults(next.id, actor, 'Configuração, identificação ou método da validação alterado');
+    logAudit(next.id, 'validation', 'update', actor, before, next, reason);
+  });
   return next;
 }
 
@@ -1221,7 +1230,7 @@ export function listAnalyses(validationId: string): AnalysisRecord[] {
   ]).map(mapAnalysis);
 }
 
-export function saveAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): AnalysisRecord {
+function insertFrozenAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): AnalysisRecord {
   assertUnlocked(record.validationId);
   const full: AnalysisRecord = { ...record, id: uid('an'), createdAt: nowIso() };
   run(
@@ -1240,7 +1249,33 @@ export function saveAnalysis(record: Omit<AnalysisRecord, 'id' | 'createdAt'>): 
   return full;
 }
 
-export function clearAnalyses(validationId: string) {
+/**
+ * Confere o snapshot exibido no início da transação e recalcula exclusivamente
+ * a partir das entradas correntes. Nenhum resultado ou hash por parâmetro é
+ * recebido da interface. A troca e a auditoria são atômicas no SQLite.
+ */
+export function freezeAnalyses(validationId: string, expectedSnapshotHash: string, actor = 'sistema'): AnalysisRecord[] {
+  return transaction(() => {
+    assertUnlocked(validationId);
+    const bundle = getBundle(validationId);
+    if (!bundle) throw new Error('Validação não encontrada.');
+    const currentHash = analysisSnapshotHash(bundle);
+    if (currentHash !== expectedSnapshotHash) {
+      throw new Error('Entradas da análise alteradas. Recarregue o estudo antes de congelar.');
+    }
+    const candidates = buildFrozenRecords(bundle, currentHash);
+    const previous = bundle.analyses;
+    invalidateDerivedResults(validationId, actor, 'Novo congelamento dos resultados');
+    const saved = candidates.map(insertFrozenAnalysis);
+    logAudit(validationId, 'analyses', 'freeze', actor, previous, {
+      schema: 'VM-AN-FREEZE/3', study: validationId, version: bundle.validation.version,
+      snapshotHash: currentHash, scientificApproval: false, records: saved,
+    }, 'Congelamento a partir das entradas atuais');
+    return saved;
+  });
+}
+
+function clearAnalyses(validationId: string) {
   assertUnlocked(validationId);
   run('DELETE FROM analyses WHERE validation_id = ?', [validationId]);
 }
@@ -1321,6 +1356,7 @@ export function saveReport(report: ReportRecord, actor = 'sistema'): ReportRecor
   if (existing && (existing.validation_id !== report.validationId || Number(existing.version) !== report.version)) {
     throw new Error('A identidade do relatório já pertence a outro estudo ou versão.');
   }
+  assertReportAnalysisBinding(getBundle(report.validationId), report);
   run(
     `INSERT INTO reports (id, validation_id, version, status, content_json, elaborated_by, reviewed_by, approved_by, elaborated_at, reviewed_at, approved_at, locked, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
