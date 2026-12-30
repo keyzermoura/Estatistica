@@ -1,3 +1,4 @@
+import { experimentalDeviations, type DeviationChange, type DeviationRecord, type DeviationReview, type ReviewOutcome } from './experimentalDeviations';
 import { dispositions, executionKey, factorChanges, type Disposition, type Reasons } from './physicalReconciliation';
 import { checkConsumption, physicalBalance, planFingerprint } from './physicalReconciliation';
 import { isPhysicalDesign, physicalInputIssue, physicalSchedule } from '../stats/physicalSchedule';
@@ -984,6 +985,8 @@ export function retireSpecimen(id: string, measurementId: string, expected: stri
   transaction(() => {
     invalidateDerivedResults(id, actor, 'Baixa de corpo de prova');
     logAudit(id, 'specimen', 'retire', actor, m, item, reason.trim());
+    registerDeviations(id, actor, 'retire', [{ key: item.key, kind: 'disposition', field: 'specimen',
+      from: item.specimen, to: item.status, equipment: item.equipment, reason: reason.trim() }]);
   });
 }
 
@@ -994,7 +997,8 @@ function reviewConsumption(id: string, next: Measurement[], reasons: string | Re
   const history = collectionHistory(id);
   const current = listMeasurements(id);
   const swaps = family === 'physical-destructive' ? checkConsumption(history, current, next) : [];
-  const factors = factorChanges(history, current, next);
+  const factors = factorChanges(history, current, next).filter(d =>
+    d.field !== 'specimen' || !swaps.some(swap => swap.key === d.key));
   const affected = new Set([...swaps, ...factors].map(d => d.key));
   function reasonFor(key: string) {
     const reason = typeof reasons === 'string' ? (affected.size === 1 ? reasons : '') : reasons[key];
@@ -1005,6 +1009,80 @@ function reviewConsumption(id: string, next: Measurement[], reasons: string | Re
     changes: swaps.map(d => ({ ...d, reason: reasonFor(d.key) })),
     deviations: factors.map(d => ({ ...d, reason: reasonFor(d.key) })),
   };
+}
+
+function registerDeviations(id: string, actor: string, source: DeviationRecord['source'], changes: DeviationChange[]) {
+  if (!changes.length) return;
+  const validation = getValidation(id);
+  if (!validation) throw new Error('Validação não encontrada.');
+  const design = getDesign(id);
+  for (const change of changes) {
+    const record: DeviationRecord = { ...change, schema: 'PE08-DEV/1', id: uid('dev'), study: id,
+      version: validation.version, designId: design?.id ?? null, planHash: design ? planFingerprint(design) : null,
+      source, scientificApproval: false };
+    logAudit(id, 'experimental_deviation', 'register', actor, null, record, change.reason ?? '');
+  }
+}
+
+function collectionDeviations(id: string, next: Measurement[], reviewed: ReturnType<typeof reviewConsumption>,
+  removed: Measurement[] = [], removalReasons: string | Reasons = ''): DeviationChange[] {
+  const family = methodFamilyForValidation(id);
+  if (family !== 'physical-destructive' && family !== 'physical-nondestructive') return [];
+  const changes: DeviationChange[] = [
+    ...reviewed.changes.map(d => ({ key: d.key, kind: 'replacement' as const, field: 'specimen',
+      from: d.from, to: d.to, equipment: d.equipment, reason: d.reason })),
+    ...reviewed.deviations.map(d => ({ ...d, kind: 'factor' as const })),
+  ];
+  for (const m of removed) {
+    if (!m.plannedRunId && !Number.isFinite(m.value)) continue;
+    const key = executionKey(m);
+    const reason = typeof removalReasons === 'string' ? removalReasons : removalReasons[key];
+    changes.push({ key, kind: 'removal', field: 'execution', from: m, to: null,
+      equipment: m.equipment, reason: reason?.trim() || null });
+  }
+  // Primeiro registro: não transforma códigos de fatores biunívocos em desvios.
+  // A diferença de corpo ou ordem deve constar no histórico, ainda que sem motivo informado.
+  const known = new Set<string>();
+  for (const event of collectionHistory(id)) {
+    if (event.entity === 'measurement' && event.after) known.add(executionKey(event.after as Measurement));
+    else if (event.entity === 'measurements') {
+      (event.after as { measurements?: Measurement[] } | null)?.measurements?.forEach(m => known.add(executionKey(m)));
+    }
+  }
+  for (const m of listMeasurements(id)) known.add(executionKey(m));
+  const plan = new Map(getDesign(id)?.plan.runs.map(r => [r.plannedRunId, r]));
+  for (const m of next) {
+    const key = executionKey(m);
+    const expected = m.plannedRunId && plan.get(m.plannedRunId);
+    if (!expected || known.has(key)) continue;
+    for (const field of ['runOrder', 'specimen'] as const) {
+      if (field === 'specimen' && (family !== 'physical-destructive' || !m.specimen?.trim())) continue;
+      if (m[field] === expected[field]) continue;
+      changes.push({ key, kind: 'planned_mismatch', field, from: expected[field], to: m[field],
+        equipment: m.equipment, reason: null });
+    }
+  }
+  return changes;
+}
+
+/** Review append-only, with declared (not authenticated) identity, no data correction or scientific approval. */
+export function reviewExperimentalDeviation(id: string, deviationId: string, outcome: ReviewOutcome,
+  rationale: string, reviewer: string) {
+  assertUnlocked(id);
+  const validation = getValidation(id);
+  const record = experimentalDeviations(listAudit(id)).find(d => d.id === deviationId);
+  const actor = reviewer.trim();
+  if (!validation || !record || record.version > validation.version || record.status === 'documented' ||
+      !['documented', 'escalated'].includes(outcome) || !rationale.trim() || !actor ||
+      actor.toLowerCase() === 'sistema' || actor.toLowerCase() === record.author.trim().toLowerCase()) {
+    throw new Error('Selecione um desvio pendente, revisor diferente do autor e fundamento da revisão.');
+  }
+  transaction(() => {
+    const review: DeviationReview = { schema: 'PE08-REVIEW/1', deviationId, version: validation.version,
+      outcome, rationale: rationale.trim(), scientificApproval: false };
+    invalidateDerivedResults(id, actor, 'Revisão documental de desvio experimental');
+    logAudit(id, 'experimental_deviation', 'review', actor, { status: record.status }, review, review.rationale);
+  });
 }
 
 export function replaceMeasurements(
@@ -1038,7 +1116,11 @@ export function replaceMeasurements(
     }
   }
   assertCollection(validationId, normalized);
-  const { changes, deviations } = reviewConsumption(validationId, normalized, justification);
+  const reviewed = reviewConsumption(validationId, normalized, justification);
+  const { changes, deviations } = reviewed;
+  const retainedKeys = new Set(normalized.map(executionKey));
+  const formal = collectionDeviations(validationId, normalized, reviewed,
+    before.filter(m => !retainedKeys.has(executionKey(m))), justification);
   const design = getDesign(validationId);
   const plan = design?.plan;
   const balance = plan?.physicalSchedule ? physicalBalance(plan.runs, normalized) : null;
@@ -1103,16 +1185,17 @@ export function replaceMeasurements(
       },
       reason,
     );
+    registerDeviations(validationId, actor, 'replace', formal);
   });
   return listMeasurements(validationId);
 }
 
-export function addMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
+export function addMeasurement(measurement: Measurement, actor = 'sistema', justification: string | Reasons = ''): Measurement {
   const validation = getValidation(measurement.validationId);
   if (validation?.locked) throw new Error('Validação bloqueada.');
   const next = normalizeMeasurement(measurement);
   assertCollection(next.validationId, [...listMeasurements(next.validationId), next]);
-  reviewConsumption(next.validationId, [next]);
+  const formal = collectionDeviations(next.validationId, [next], reviewConsumption(next.validationId, [next], justification));
   transaction(() => {
     run(
       `INSERT INTO measurements (id, validation_id, run_order, level, analyst, day, equipment, lot, sample, part_id, specimen, destructive, condition_json, ref_value, ref_uncertainty, category, replicate, value, reference_value, text_value, notes, manufacturer, planned_run_id)
@@ -1149,11 +1232,12 @@ export function addMeasurement(measurement: Measurement, actor = 'sistema'): Mea
       'Medições alteradas após assinatura do relatório',
     );
     logAudit(measurement.validationId, 'measurement', 'create', actor, null, next);
+    registerDeviations(next.validationId, actor, 'create', formal);
   });
   return next;
 }
 
-export function updateMeasurement(measurement: Measurement, actor = 'sistema'): Measurement {
+export function updateMeasurement(measurement: Measurement, actor = 'sistema', justification: string | Reasons = ''): Measurement {
   assertUnlocked(measurement.validationId);
   const before = row('SELECT * FROM measurements WHERE id = ?', [measurement.id]);
   const next = normalizeMeasurement(measurement);
@@ -1162,7 +1246,7 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
     throw new Error('A identidade da execução vinculada não pode ser alterada.');
   }
   assertCollection(next.validationId, [...listMeasurements(next.validationId).filter((m) => m.id !== next.id), next]);
-  reviewConsumption(next.validationId, [next]);
+  const formal = collectionDeviations(next.validationId, [next], reviewConsumption(next.validationId, [next], justification));
   transaction(() => {
     run(
       `UPDATE measurements SET run_order=?, level=?, analyst=?, day=?, equipment=?, lot=?, sample=?, part_id=?, specimen=?, destructive=?, condition_json=?, ref_value=?, ref_uncertainty=?, category=?, replicate=?, value=?, reference_value=?, text_value=?, notes=?, manufacturer=?, planned_run_id=?
@@ -1205,20 +1289,26 @@ export function updateMeasurement(measurement: Measurement, actor = 'sistema'): 
       before ? mapMeasurement(before) : null,
       next,
     );
+    registerDeviations(next.validationId, actor, 'update', formal);
   });
   return next;
 }
 
 export function deleteMeasurement(measurement: Measurement, actor = 'sistema', reason = '') {
   assertUnlocked(measurement.validationId);
+  const persisted = row('SELECT * FROM measurements WHERE id = ? AND validation_id = ?', [measurement.id, measurement.validationId]);
+  if (!persisted) throw new Error('Medição não encontrada nesta validação.');
+  const actual = mapMeasurement(persisted);
+  const formal = collectionDeviations(measurement.validationId, [], { changes: [], deviations: [] }, [actual], reason);
   transaction(() => {
-    run('DELETE FROM measurements WHERE id = ?', [measurement.id]);
+    run('DELETE FROM measurements WHERE id = ? AND validation_id = ?', [actual.id, actual.validationId]);
     invalidateDerivedResults(
       measurement.validationId,
       actor,
       'Medições alteradas após assinatura do relatório',
     );
-    logAudit(measurement.validationId, 'measurement', 'delete', actor, measurement, null, reason);
+    logAudit(actual.validationId, 'measurement', 'delete', actor, actual, null, reason);
+    registerDeviations(actual.validationId, actor, 'delete', formal);
   });
 }
 
@@ -1577,7 +1667,7 @@ export function newVersion(
 }
 
 export function listAudit(validationId: string): AuditLog[] {
-  return rows('SELECT * FROM audit_logs WHERE validation_id = ? ORDER BY timestamp DESC', [
+  return rows('SELECT * FROM audit_logs WHERE validation_id = ? ORDER BY timestamp DESC, rowid DESC', [
     validationId,
   ]).map(mapAudit);
 }
