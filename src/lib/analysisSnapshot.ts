@@ -1,5 +1,6 @@
 import { canonicalAnalysisJson } from './analysisInputHash';
 import { sha256Sync } from './auditChain';
+import { experimentalDeviations } from './experimentalDeviations';
 import { executionReview, planFingerprint } from './physicalReconciliation';
 import type { AnalysisRecord, AnalysisBinding, ParamKey, ReportRecord, ValidationBundle } from './types';
 import { getProfileForMethod } from '../profiles/index';
@@ -66,8 +67,10 @@ export function analyzeBundle(bundle: ValidationBundle) {
 
 /** V3 vincula o conjunto de entradas à identidade e versão, não ao horário de navegação. */
 export function analysisSnapshotHash(bundle: ValidationBundle): string {
+  const deviations = experimentalDeviations(bundle.audit ?? []);
   return sha256Sync(canonicalAnalysisJson({
     schema: 'VM-AN-INPUT/3',
+    ...(deviations.length ? { deviationRegister: deviations } : {}),
     study: bundle.validation.id,
     version: bundle.validation.version,
     reportContext: { title: bundle.validation.title, objective: bundle.validation.objective, scope: bundle.validation.scope,
@@ -121,12 +124,15 @@ export function buildFrozenRecords(bundle: ValidationBundle, snapshotHash: strin
   if (reconciliation?.requiresReview) {
     throw new Error('Reconciliação experimental com pendências. Revise a coleta antes de congelar os resultados.');
   }
+  const deviations = experimentalDeviations(bundle.audit ?? []);
+  if (deviations.some(d => d.status !== 'documented'))
+    throw new Error('Desvios experimentais pendentes ou escalados. Conclua a revisão documental antes de congelar.');
   const analysis = analyzeBundle(bundle);
   if (analysis.descriptiveOnly) throw new Error('Modelo restrito a descrição; congelamento inferencial indisponível.');
   if (!analysis.parameters.length) throw new Error('Selecione parâmetros antes de congelar os resultados.');
   const context = reconciliation && design ? {
     study: bundle.validation.id, version: bundle.validation.version, designId: design.id,
-    planHash: planFingerprint(design), reconciliation, scientificApproval: false,
+    planHash: planFingerprint(design), reconciliation, deviationRegister: deviations, scientificApproval: false,
   } : null;
   return analysis.parameters.map(parameter => {
     // Persistência JSON já normalizava saídas não finitas para null. O hash de
