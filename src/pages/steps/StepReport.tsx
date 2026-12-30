@@ -1,3 +1,4 @@
+import { analyzeBundle, analysisSnapshotHash, assertReportAnalysisBinding, bindingLabel } from '../../lib/analysisSnapshot';
 import { assertExportFresh } from '../../lib/exportFreshness';
 import { exportDatabase } from '../../lib/db';
 import { criticalDatabase } from '../../lib/criticalDatabase';
@@ -16,7 +17,7 @@ import {
   Save,
   ShieldCheck,
 } from 'lucide-react';
-import type { ReportRecord, ReportSignature, Validation } from '../../lib/types';
+import type { ReportRecord, ReportSignature } from '../../lib/types';
 import { getBundle, saveReport, signReport, updateValidation } from '../../lib/repository';
 import { composeReport } from '../../lib/report';
 import {
@@ -92,6 +93,11 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   }, [bundle.report, bundle.validation]);
 
   const actor = bundle.validation.responsible.trim() || 'sistema';
+  const reportBindingCurrent = (() => {
+    if (!report) return false;
+    try { assertReportAnalysisBinding(bundle, report); return true; }
+    catch { return false; }
+  })();
 
   const patchConfig = (patch: Partial<typeof config>) => setConfig((prev) => ({ ...prev, ...patch }));
 
@@ -111,28 +117,20 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const generateReport = async (): Promise<ReportRecord | null> => {
     setGenerating(true);
     try {
-      const effectiveValidation: Validation = { ...bundle.validation, reportConfig: config };
-      if (!locked) {
-        updateValidation(effectiveValidation, actor, 'Geração de relatório');
+      if (locked) throw new Error('Validação bloqueada.');
+      const before = getBundle(bundle.validation.id);
+      if (!before || analysisSnapshotHash(before) !== analysisSnapshotHash(bundle)) {
+        throw new Error('Entradas alteradas. Recarregue o estudo antes de gerar o relatório.');
       }
-      const generated = await composeReport(
-        { ...bundle, validation: effectiveValidation, report: null },
-        analysis,
-        actor,
-      );
-      const reuse = bundle.report && bundle.report.version === bundle.validation.version;
+      updateValidation({ ...before.validation, reportConfig: config }, actor, 'Geração de relatório');
+      const source = getBundle(bundle.validation.id);
+      if (!source) throw new Error('Validação não encontrada.');
+      // Recalcular com a configuração efetivamente salva, não com o resultado
+      // exibido antes de editar a configuração do relatório.
+      const generated = await composeReport(source, analyzeBundle(source), actor);
+      const reuse = source.report && source.report.version === source.validation.version;
       const record: ReportRecord = reuse
-        ? {
-            ...generated,
-            id: bundle.report!.id,
-            createdAt: bundle.report!.createdAt,
-            elaboratedBy: bundle.report!.elaboratedBy,
-            elaboratedAt: bundle.report!.elaboratedAt,
-            reviewedBy: bundle.report!.reviewedBy,
-            approvedBy: bundle.report!.approvedBy,
-            reviewedAt: bundle.report!.reviewedAt,
-            approvedAt: bundle.report!.approvedAt,
-          }
+        ? { ...generated, id: source.report!.id, createdAt: source.report!.createdAt }
         : generated;
       record.elaboratedBy = bundle.validation.responsible;
       record.elaboratedAt = null;
@@ -163,6 +161,10 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
   const openSignatureModal = (role: ReportSignature['role']) => {
     if (!report) {
       toast.push('Gere a prévia do relatório antes de assinar.', 'danger');
+      return;
+    }
+    if (!reportBindingCurrent) {
+      toast.push('Relatório sem vínculo atual. Regenere a prévia antes de assinar.', 'danger');
       return;
     }
     if (role === 'review' && !report.elaboratedAt) {
@@ -209,6 +211,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
       await criticalDatabase.readConfirmed(async () => {
       const fresh = getBundle(bundle.validation.id);
       assertExportFresh(fresh, bundle, current);
+      assertReportAnalysisBinding(fresh, current);
       if (kind === 'docx') {
         const bytes = await buildReportDocx(bundle, analysis, current);
         downloadReportDocx(bytes, bundle);
@@ -271,6 +274,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
         <div className="flex flex-wrap items-center gap-2">
           {report ? <Badge tone={STATUS_TONE[report.status]}>{report.status === 'draft' ? 'Rascunho' : report.status === 'in_review' ? 'Em revisão' : 'Aprovado'}</Badge> : <Badge tone="neutral">Sem prévia</Badge>}
           {report ? <Badge tone="outline">v{report.version}</Badge> : null}
+          {report ? <Badge tone={reportBindingCurrent && report.content.analysisBinding?.state === 'frozen' ? 'info' : 'warning'}>{reportBindingCurrent || !report.content.analysisBinding ? bindingLabel(report.content.analysisBinding) : 'Vínculo desatualizado — regenere a prévia'}</Badge> : null}
         </div>
       }
       footer={
@@ -297,7 +301,7 @@ export function StepReport({ bundle, analysis, goTo, reload }: StepProps) {
                 <EmptyState
                   icon={<FileText className="h-10 w-10" />}
                   title="Prévia ainda não gerada"
-                  description="Gere o relatório para congelar os resultados atuais. Você poderá revisar o conteúdo, assinar e exportar."
+                  description="Gere o relatório para registrar os resultados atuais. Você poderá revisar o conteúdo, assinar e exportar."
                   action={
                     <Button onClick={() => void generateReport()} loading={generating} disabled={locked}>
                       <FileText className="h-4 w-4" /> Gerar prévia do relatório
