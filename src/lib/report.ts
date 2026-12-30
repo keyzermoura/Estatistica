@@ -1,3 +1,4 @@
+import { experimentalDeviations } from './experimentalDeviations';
 import { analysisBindingForBundle, assertFrozenOutputsMatch, bindingLabel } from './analysisSnapshot';
 import { budgetReview } from '../stats/budgetReview';
 import { lossReview } from '../stats/lossReview';
@@ -182,7 +183,10 @@ export async function composeReport(
         notes: bundle.design?.input.notes?.trim() ?? '',
       }
     : null;
+  const deviations = experimentalDeviations(bundle.audit ?? []);
+  const unresolvedDeviations = deviations.filter(d => d.status !== 'documented').length;
   const limitations = [
+    ...(deviations.length ? [`Registro formal: ${deviations.length} desvio(s), ${unresolvedDeviations} pendente(s) ou escalado(s). Revisão documental sem aceite científico; consulte a trilha de auditoria.`] : []),
     ...(bundle.design?.plan.physicalSchedule
       ? lossReview(bundle.design.plan.runs, bundle.measurements).messages : []),
     ...budgetReview(bundle.uncertainty, bundle.method.family === 'physical-destructive')
